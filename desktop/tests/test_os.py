@@ -285,6 +285,42 @@ def test_cancelar_os_exclui_registro(app, pumpar, pagina, monkeypatch):
     assert _ESCRITAS[-1][1] == "1"
 
 
+def test_cliente_bloqueado_abre_modal_e_bloqueia_salvar(app, pumpar, pagina, monkeypatch):
+    avisos = []
+
+    class Falso:
+        StandardButton = QMessageBox.StandardButton
+
+        @staticmethod
+        def warning(*args, **_kwargs):
+            avisos.append((args[1] if len(args) > 1 else "", args[2] if len(args) > 2 else ""))
+
+        @staticmethod
+        def information(*_args, **_kwargs):
+            return None
+
+        @staticmethod
+        def critical(*_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr("printgest.ui.modulos.os.QMessageBox", Falso)
+    pumpar(lambda: pagina._cliente.widget.count() == 2)
+    # Injeta o flag sem alterar o catálogo compartilhado dos outros testes.
+    pagina._cliente_flags[3] = (False, False, None, True)
+    pagina._cliente.alterar_opcoes(
+        [(1, "Ana"), (2, "Biz"), (3, "Bloqueado")]
+    )
+    pagina._novo()
+    pagina._cliente.definir(3)
+    app.processEvents()
+
+    assert any(titulo == "Consultar financeiro" for titulo, _texto in avisos)
+    assert pagina._cliente_bloqueado() is True
+    assert "Consultar financeiro" in pagina._aviso_bloqueio.valor()
+    problema = pagina._validar()
+    assert problema is not None and "Consultar financeiro" in problema[0]
+
+
 def test_modo_leitura_bloqueia_tudo(app, pumpar):
     _GETS.clear()
     _ESCRITAS.clear()

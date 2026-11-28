@@ -183,6 +183,27 @@ def test_salvar_cliente_com_sinal_envia_condicao(app, pumpar, pagina):
     assert enviado["sinal_pct"] == "30"
 
 
+def test_bloqueio_de_pedidos_vai_no_payload(app, pumpar, pagina):
+    import json
+
+    pumpar(lambda: pagina._tabela.rowCount() == 2)
+    pagina._btn_novo.click()
+    pagina._nome.definir("Cliente bloqueado")
+    pagina._bloqueio.definir(True)
+    pagina._btn_salvar.click()
+    pumpar(lambda: any(escr[0] == "POST" for escr in _ESCRITAS))
+
+    enviado = json.loads(_ESCRITAS[-1][2])
+    assert enviado["bloqueio_pedidos"] is True
+
+
+def test_bloqueio_de_pedidos_preenchido(app, pagina):
+    pagina._preencher_campos(
+        {"id": 1, "nome_razao": "Bloqueado", "bloqueio_pedidos": True}
+    )
+    assert pagina._bloqueio.valor() is True
+
+
 def test_sinal_sem_percentual_bloqueia_salvar(app, pumpar, pagina, monkeypatch):
     avisos = []
 

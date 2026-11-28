@@ -9,6 +9,33 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.5.51] - 2026-11-28 — Bloqueio de novos pedidos por cliente
+
+### Backend
+- Novo campo `cliente.bloqueio_pedidos` (BOOLEAN NOT NULL, default `false`).
+  Migration aditiva `a5b6c7d8e9f0` aplicada ao Neon com backup em branch
+  `br-nameless-sound-b5kpb3b7`.
+- Gate no serviço de O.S.: criar orçamento/O.S., trocar cliente, converter
+  orçamento, repetir pedido e avançar status recusam com `409` e detalhe
+  "Consultar financeiro". Cliente avulso e **venda de balcão** (serviços
+  rápidos) continuam livres; o filtro por `filial_id` evita vazamento.
+
+### Desktop
+- Checkbox "Bloqueio de novos pedidos" em Cadastro de Clientes, junto das
+  condições de pagamento.
+- Ao selecionar um cliente bloqueado em Orçamento/O.S., abre o modal
+  "Consultar financeiro"; a seleção é mantida, um aviso aparece no formulário
+  e **Salvar**, **Converter em O.S. (F9)** e avanço de status ficam bloqueados
+  até o flag ser desmarcado no cadastro.
+- Erro 409 do backend passa a usar o mesmo título/mensagem.
+
+### Validação
+Backend: 543 passed. Desktop: 585 passed, 4 xfailed. Mutação: 84/84 mortos
+(3 novos). Testes de backend (gate + PDV livre) e desktop (checkbox, modal,
+validação).
+
+---
+
 ## [0.5.50] - 2026-11-28 — Campos de cadastro sem sobreposição
 
 ### Desktop

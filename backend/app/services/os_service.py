@@ -54,6 +54,29 @@ def _erro_integridade() -> HTTPException:
     )
 
 
+def _exigir_cliente_liberado(
+    db: Session, *, filial_id: int, cliente_id: int | None
+) -> None:
+    """Gate operacional: cliente bloqueado não inicia novos pedidos.
+
+    Cliente avulso (sem cadastro) não tem flag. O filtro por `filial_id`
+    impede que um flag de outro inquilino bloqueie este pedido.
+    Venda de balcão NÃO passa por aqui — serviço rápido continua livre.
+    """
+    if not cliente_id:
+        return
+    cliente = (
+        db.query(Cliente)
+        .filter(Cliente.id == cliente_id, Cliente.filial_id == filial_id)
+        .first()
+    )
+    if cliente is not None and cliente.bloqueio_pedidos:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Consultar financeiro: cliente bloqueado para novos pedidos.",
+        )
+
+
 def _aplicar_dados_item(
     item: OrdemServicoItem,
     payload: OsItemIn,
@@ -312,6 +335,7 @@ def criar(db: Session, *, filial_id: int, usuario_id: int, dados: OsCreate) -> O
     itens = _montar_itens(dados.itens, resolvidas, db=db, filial_id=filial_id)
     _anexar_custo_ao_snapshot(db, filial_id, itens, resolvidas)
     valor_itens, valor_total = _totais(itens, dados.desconto)
+    _exigir_cliente_liberado(db, filial_id=filial_id, cliente_id=dados.cliente_id)
     os_obj = OrdemServico(
         filial_id=filial_id,
         tipo=dados.tipo,
@@ -386,6 +410,10 @@ def atualizar(
         )
 
     campos = dados.model_dump(exclude_unset=True)
+    if "cliente_id" in campos:
+        _exigir_cliente_liberado(
+            db, filial_id=filial_id, cliente_id=campos["cliente_id"]
+        )
 
     for campo in (
         "cliente_id",
@@ -493,6 +521,11 @@ def mudar_status(
             detail=f"Transição de status inválida: {os_obj.status.value} → {novo.value}.",
         )
 
+    if novo != StatusOs.CANCELADO:
+        _exigir_cliente_liberado(
+            db, filial_id=filial_id, cliente_id=os_obj.cliente_id
+        )
+
     # M3 (§3.5): não inicia produção sem arte aprovada.
     if novo == StatusOs.PRODUCAO:
         from app.services import arte_service
@@ -567,6 +600,10 @@ def converter_em_os(
                 + ". Lance e selecione a cotação antes de aprovar."
             ),
         )
+
+    _exigir_cliente_liberado(
+        db, filial_id=filial_id, cliente_id=orcamento.cliente_id
+    )
 
     nova = OrdemServico(
         filial_id=filial_id,
@@ -825,6 +862,7 @@ def repetir_pedido(
     """
     origem = buscar(db, os_id, filial_id=filial_id)
     novo_tipo = tipo or origem.tipo
+    _exigir_cliente_liberado(db, filial_id=filial_id, cliente_id=origem.cliente_id)
 
     itens = _copiar_itens(db, origem)
     valor_itens, valor_total = _totais(itens, Decimal(origem.desconto))

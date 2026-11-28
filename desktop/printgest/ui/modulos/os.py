@@ -939,6 +939,8 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         # Somente leitura: o sinal/saldo registrados vêm de conta_receber.
         self._lbl_saldo_registrado = CampoTexto("Saldo registrado", valor="—", maximo=200)
         self._lbl_saldo_registrado.widget.setReadOnly(True)
+        self._aviso_bloqueio = CampoTexto("Situação do cliente", valor="", maximo=200)
+        self._aviso_bloqueio.widget.setReadOnly(True)
         financeiro = [
             self._previsao,
             self._forma,
@@ -947,6 +949,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             self._forma_sinal,
             self._desconto,
             self._lbl_saldo_registrado,
+            self._aviso_bloqueio,
             self._obs,
         ]
         # Orçamento não tem "pagamento recebido": o sinal já resolve a exigência.
@@ -1001,6 +1004,42 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
     def _ao_mudar_cliente_os(self) -> None:
         self._cliente_mudou()
         self._atualizar_totais_os()
+        self._verificar_bloqueio_cliente()
+
+    def _verificar_bloqueio_cliente(self) -> None:
+        """Modal ao selecionar cliente bloqueado; mantém a seleção e trava ações."""
+        bloqueado = self._cliente_bloqueado()
+        cliente_id = self._cliente.valor()
+        if bloqueado:
+            self._aviso_bloqueio.definir(
+                "Consultar financeiro — cliente bloqueado para novos pedidos."
+            )
+            if getattr(self, "_bloqueio_avisado_para", None) != cliente_id:
+                self._bloqueio_avisado_para = cliente_id
+                QMessageBox.warning(
+                    self,
+                    "Consultar financeiro",
+                    "Este cliente está bloqueado para novos orçamentos e ordens "
+                    "de serviço. Regularize a situação financeira antes de continuar.",
+                )
+        else:
+            self._aviso_bloqueio.definir("")
+            self._bloqueio_avisado_para = None
+        self._sincronizar_botoes_bloqueio()
+
+    def _bloqueado_por_linha(self, dado: dict | None) -> bool:
+        if not dado:
+            return False
+        flags = self._cliente_flags.get(dado.get("cliente_id"))
+        return bool(flags[3]) if flags and len(flags) > 3 else False
+
+    def _sincronizar_botoes_bloqueio(self) -> None:
+        """Bloqueia Salvar/F9/avanço enquanto o cliente selecionado estiver bloqueado."""
+        bloqueado = self._cliente_bloqueado()
+        if hasattr(self, "_btn_converter") and getattr(self, "_em_formulario", False):
+            self._btn_converter.setEnabled(not bloqueado)
+        if hasattr(self, "_btn_avancar"):
+            self._btn_avancar.setEnabled(not bloqueado)
 
     def _clientes_flags_recebidos(self, saida: dict) -> None:
         """Carrega flags E dados de contato para autopreenchimento local."""
@@ -1057,6 +1096,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
                     bool(dado.get("pagamento_adiantado")),
                     bool(dado.get("sinal")),
                     dado.get("sinal_pct"),
+                    bool(dado.get("bloqueio_pedidos")),
                 )
                 combo = self._cliente.widget
                 idx = combo.findData(cid)
@@ -1114,7 +1154,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             else:
                 exigencia = self._exigencia_pendente()
                 if exigencia:
-                    adiantado, sinal, pct = self._cliente_flags.get(self._cliente.valor(), (False, False, None))
+                    adiantado, sinal, pct = self._cliente_flags.get(self._cliente.valor(), (False, False, None, False))[:3]
                     if sinal and pct is not None:
                         sinal_val = (total * (para_decimal(pct) or Decimal("0")) / Decimal("100")).quantize(Decimal("0.01"))
                         saldo = total - sinal_val
@@ -1359,6 +1399,11 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
 
         if not self._cliente.valor() and not self._cliente.texto:
             return ("Informe o cliente.", self._cliente)
+        if self._cliente_bloqueado():
+            return (
+                "Consultar financeiro: cliente bloqueado para novos pedidos.",
+                self._cliente,
+            )
         if not self._itens.valor():
             return ("Adicione ao menos um item.", self._itens.widget)
         percentual = para_decimal(self._sinal_pct.valor())
@@ -1454,6 +1499,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
                 bool(dado.get("pagamento_adiantado")),
                 bool(dado.get("sinal")),
                 dado.get("sinal_pct"),
+                bool(dado.get("bloqueio_pedidos")),
             )
             super()._salvar()
 
@@ -1640,6 +1686,14 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         )
         if not dado:
             return
+        if self._bloqueado_por_linha(dado):
+            QMessageBox.warning(
+                self,
+                "Consultar financeiro",
+                "Cliente bloqueado para novos pedidos. Não é possível avançar "
+                "a ordem de serviço.",
+            )
+            return
         atual = dado.get("status")
         proximo = _PROXIMO_STATUS.get(atual)
         if proximo is None:
@@ -1662,10 +1716,10 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         self._btn_avancar.setText("Avançar Status")
         self.recarregar(self._busca.texto())
 
-    def _status_avancado_erro(self, msg: str) -> None:
+    def _status_avancado_erro(self, msg: str, status: int | None = None) -> None:
         self._btn_avancar.setEnabled(True)
         self._btn_avancar.setText("Avançar Status")
-        self._erro_salvar(msg)
+        self._erro_salvar(msg, status)
 
     def _cancelar_os(self) -> None:
         dado = self._selecionado_ou_aviso(
@@ -1687,7 +1741,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         tarefas.rodar(
             lambda: self._api.excluir(self.ENTIDADE, item_id),
             on_ok=lambda _out: self.recarregar(self._busca.texto()),
-            on_erro=lambda msg: self._erro_salvar(msg),
+            on_erro=lambda msg, status=None: self._erro_salvar(msg, status),
         )
 
 
@@ -1847,8 +1901,17 @@ class PaginaOrcamento(PaginaOS):
     def _atualizar_converter(self) -> None:
         botao = self._btn_converter
         if not self._em_formulario:
-            botao.setEnabled(True)
-            botao.setToolTip("Converter orçamento selecionado em ordem de serviço (F9)")
+            bloqueado = self._bloqueado_por_linha(self._tabela.objeto_selecionado())
+            botao.setEnabled(not bloqueado)
+            botao.setToolTip(
+                "Consultar financeiro: cliente bloqueado"
+                if bloqueado else
+                "Converter orçamento selecionado em ordem de serviço (F9)"
+            )
+            return
+        if self._cliente_bloqueado():
+            botao.setEnabled(False)
+            botao.setToolTip("Consultar financeiro: cliente bloqueado")
             return
         pendentes = len(self._itens.itens_pendentes())
         if pendentes:
@@ -1892,6 +1955,14 @@ class PaginaOrcamento(PaginaOS):
             )
         if not dado:
             return
+        if self._bloqueado_por_linha(dado):
+            QMessageBox.warning(
+                self,
+                "Consultar financeiro",
+                "Cliente bloqueado para novos pedidos. Regularize a situação "
+                "financeira antes de converter o orçamento.",
+            )
+            return
         exigencia = self._exigencia_do_cliente(dado.get("cliente_id"))
         confirmado = False
         if exigencia:
@@ -1918,7 +1989,7 @@ class PaginaOrcamento(PaginaOS):
                 "os", item_id, "converter", {"pagamento_confirmado": confirmado}
             ),
             on_ok=self._convertido,
-            on_erro=lambda msg: self._erro_salvar(msg),
+            on_erro=lambda msg, status=None: self._erro_salvar(msg, status),
         )
 
     def _convertido(self, dados: dict) -> None:

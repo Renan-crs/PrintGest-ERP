@@ -24,6 +24,7 @@ class CondicaoPagamentoCliente:
 
     def _iniciar_condicao_pagamento(self) -> None:
         self._cliente_flags: dict = {}
+        self._bloqueio_avisado_para = None
 
     def _carregar_clientes_flags(self) -> None:
         catalogos.carregar(
@@ -41,6 +42,7 @@ class CondicaoPagamentoCliente:
                 bool(r.get("pagamento_adiantado")),
                 bool(r.get("sinal")),
                 r.get("sinal_pct"),
+                bool(r.get("bloqueio_pedidos")),
             )
             for r in dados
         }
@@ -50,10 +52,17 @@ class CondicaoPagamentoCliente:
         self._cliente.alterar_opcoes(opcoes)
         self._cliente_mudou()
 
+    def _cliente_bloqueado(self) -> bool:
+        """True quando o cliente selecionado está bloqueado no cadastro."""
+        flags = self._cliente_flags.get(
+            self._cliente.valor(), (False, False, None, False)
+        )
+        return bool(flags[3]) if len(flags) > 3 else False
+
     def _cliente_mudou(self) -> None:
         adiantado, sinal, pct = self._cliente_flags.get(
-            self._cliente.valor(), (False, False, None)
-        )
+            self._cliente.valor(), (False, False, None, False)
+        )[:3]
         if adiantado:
             texto = "Pagamento já recebido — adiantamento (total)"
         elif sinal:
@@ -65,8 +74,8 @@ class CondicaoPagamentoCliente:
     def _exigencia_pendente(self) -> str | None:
         """Rótulo curto da condição não confirmada, ou `None` quando liberado."""
         adiantado, sinal, _pct = self._cliente_flags.get(
-            self._cliente.valor(), (False, False, None)
-        )
+            self._cliente.valor(), (False, False, None, False)
+        )[:3]
         if (adiantado or sinal) and not self._pagamento_confirmado.valor():
             return "pagamento adiantado (total)" if adiantado else "sinal"
         return None
@@ -74,8 +83,8 @@ class CondicaoPagamentoCliente:
     def _exigencia_do_cliente(self, cliente_id) -> str | None:
         """Rótulo descritivo da condição de um cliente, ou `None` se não houver."""
         adiantado, sinal, pct = self._cliente_flags.get(
-            cliente_id, (False, False, None)
-        )
+            cliente_id, (False, False, None, False)
+        )[:3]
         if adiantado:
             return "pagamento adiantado (total)"
         if sinal:

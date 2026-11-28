@@ -33,6 +33,7 @@ class ClienteBase(EnderecoBase):
     pagamento_adiantado: bool = False
     sinal: bool = False
     sinal_pct: Decimal = Field(default=Decimal(50), ge=0, le=100)
+    bloqueio_pedidos: bool = False
 
     @model_validator(mode="after")
     def _adiantamento_exclusivo(self) -> "ClienteBase":

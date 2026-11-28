@@ -4,6 +4,7 @@ import uuid
 from decimal import Decimal
 
 from tests.conftest import arte_aprovada, auth  # helpers/headers + fixtures do conftest
+from tests.test_vendas import _criar_produto, _entrada
 
 
 def _u() -> str:
@@ -37,6 +38,49 @@ def _min_payload(cliente, **extra):
     }
     payload.update(extra)
     return payload
+
+
+def test_cliente_bloqueado_recusa_os_e_orcamento(client, admin_token):
+    cliente = _criar_cliente(client, admin_token)
+    assert cliente["bloqueio_pedidos"] is False  # default não bloqueia ninguém
+
+    resp = client.put(
+        f"/v1/clientes/{cliente['id']}",
+        headers=auth(client, admin_token),
+        json={"bloqueio_pedidos": True},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"]["bloqueio_pedidos"] is True
+
+    for tipo in ("os", "orcamento"):
+        criado = client.post(
+            "/v1/os",
+            headers=auth(client, admin_token),
+            json=_min_payload(cliente, tipo=tipo),
+        )
+        assert criado.status_code == 409, criado.text
+        assert "Consultar financeiro" in criado.json()["detail"]
+
+
+def test_cliente_bloqueado_nao_afeta_venda_de_balcao(client, admin_token, caixa_admin):
+    cliente = _criar_cliente(client, admin_token)
+    client.put(
+        f"/v1/clientes/{cliente['id']}",
+        headers=auth(client, admin_token),
+        json={"bloqueio_pedidos": True},
+    )
+    produto = _criar_produto(client, admin_token, nome="Serviço rápido")
+    _entrada(client, admin_token, produto["id"], 10)
+    venda = client.post(
+        "/v1/vendas",
+        headers=auth(client, admin_token),
+        json={
+            "forma_pagamento": "dinheiro",
+            "cliente_id": cliente["id"],
+            "itens": [{"produto_id": produto["id"], "quantidade": 1}],
+        },
+    )
+    assert venda.status_code == 200, venda.text  # serviço rápido continua livre
 
 
 def test_criar_os_calcula_totais(client, admin_token):

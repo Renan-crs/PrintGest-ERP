@@ -32,4 +32,6 @@ def titulo_erro(
         if "bloqueado" in mensagem_segura(msg).lower():
             return TITULO_BLOQUEIO
         return TITULO_MODO_LEITURA
+    if status == 409 and "consultar financeiro" in mensagem_segura(msg).casefold():
+        return "Consultar financeiro"
     return titulo_padrao

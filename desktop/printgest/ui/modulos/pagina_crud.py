@@ -579,7 +579,9 @@ class PaginaCrud(QWidget):
     def _erro_salvar(self, msg: str, status: int | None = None) -> None:
         self._btn_salvar.setEnabled(True)
         texto = mensagem_segura(msg)
-        if status in (401, 423):
+        if status in (401, 423) or (
+            status == 409 and "consultar financeiro" in texto.casefold()
+        ):
             QMessageBox.warning(self, titulo_erro(status, msg), texto)
         elif status == 403:
             QMessageBox.warning(self, "Sem permissão", texto)

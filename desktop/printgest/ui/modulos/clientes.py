@@ -85,6 +85,7 @@ class PaginaClientes(PaginaCrud):
         self._adiantado = CampoCheck("Pagamento adiantado (total)")
         self._sinal = CampoCheck("Sinal")
         self._sinal_pct = CampoValor("Percentual do Sinal", prefixo="%")
+        self._bloqueio = CampoCheck("Bloqueio de novos pedidos")
 
         self._end = BlocoEndereco()
 
@@ -107,7 +108,7 @@ class PaginaClientes(PaginaCrud):
             ("Observações", [self._obs]),
             (
                 "Condições de Pagamento",
-                [self._adiantado, self._sinal, self._sinal_pct],
+                [self._adiantado, self._sinal, self._sinal_pct, self._bloqueio],
             ),
         ]
 
@@ -164,6 +165,7 @@ class PaginaClientes(PaginaCrud):
         self._adiantado.definir(dado.get("pagamento_adiantado"))
         self._sinal.definir(dado.get("sinal"))
         self._sinal_pct.definir(dado.get("sinal_pct"))
+        self._bloqueio.definir(dado.get("bloqueio_pedidos"))
         self._end.preencher(dado)
 
     def _padroes_do_form(self) -> None:
@@ -203,5 +205,6 @@ class PaginaClientes(PaginaCrud):
             "pagamento_adiantado": self._adiantado.valor(),
             "sinal": self._sinal.valor(),
             "sinal_pct": numero(self._sinal_pct, "50"),
+            "bloqueio_pedidos": self._bloqueio.valor(),
             **self._end.payload(),
         }

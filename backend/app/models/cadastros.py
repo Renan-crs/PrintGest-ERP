@@ -91,6 +91,11 @@ class Cliente(Base):
     sinal_pct: Mapped[Decimal] = mapped_column(
         Numeric(5, 2), nullable=False, server_default="50"
     )
+    # Bloqueio operacional: enquanto marcado, novos orçamentos/O.S. são
+    # recusados com "Consultar financeiro". Venda de balcão continua livre.
+    bloqueio_pedidos: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
     ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
