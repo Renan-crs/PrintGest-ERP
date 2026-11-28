@@ -40,7 +40,6 @@ from printgest.ui.formulario import (
 from printgest.ui.paginador import LOTE, Paginador
 from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import (
-    ConteudoRolavel,
     ElideLabel,
     FlowLayout,
     botao_com_atalho,
@@ -246,7 +245,9 @@ class PaginaCrud(QWidget):
         return divisor
 
     def _montar_form(self) -> None:
-        conteudo = ConteudoRolavel()
+        # QWidget comum (não ConteudoRolavel): o minimumSizeHint do layout é
+        # necessário para o QScrollArea rolar em vez de comprimir as linhas.
+        conteudo = QWidget()
         if not self.FORM_EM_TELA_CHEIA:
             conteudo.setMinimumWidth(460)
         self._form_grade = QVBoxLayout(conteudo)

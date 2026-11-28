@@ -9,6 +9,23 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.5.50] - 2026-11-28 — Campos de cadastro sem sobreposição
+
+### Desktop
+- Revertido o `ConteudoRolavel` no formulário de cadastros: com
+  `minimumSizeHint = 0`, o `QScrollArea` comprimia as linhas em vez de rolar —
+  rótulos e campos apareciam cortados/sobrepostos em Clientes, Fornecedores,
+  Produtos, Serviços, Funcionários, Fiscal e Estoque.
+- Removida a política `QSizePolicy.Fixed` das células do formulário, que
+  também contribuía para cortar controles em telas de 768 px.
+- Teste de regressão verifica a altura de todos os campos visíveis dos
+  cadastros; captura offscreen conferida.
+
+### Validação
+Backend: 541 passed. Desktop: 582 passed, 4 xfailed. Mutação: 81/81 mortos.
+
+---
+
 ## [0.5.49] - 2026-11-28 — Cadastros alinhados e fim dos popups de erro inesperado
 
 ### Desktop

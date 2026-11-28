@@ -14,7 +14,7 @@ from __future__ import annotations
 import httpx
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
 from printgest.core.api import Api
 from printgest.ui.modulos import criar_pagina
@@ -182,6 +182,38 @@ def test_cadastros_sem_rolagem_horizontal(app, pumpar, largura, altura, escala):
             f"{item_id}: colunas {colunas} > viewport {tabela.viewport().width()} "
             f"({largura}x{altura}@{escala}%)"
         )
+        container.close()
+
+
+def test_campos_do_formulario_nao_ficam_cortados(app):
+    """Regressão: QSizePolicy.Fixed na célula comprimia rótulo/campo em 768 px."""
+    for item_id in _PAGINAS:
+        pagina = _criar(item_id)
+        pagina._novo()
+        container = QWidget()
+        caixa = QVBoxLayout(container)
+        caixa.setContentsMargins(0, 0, 0, 0)
+        caixa.addWidget(pagina)
+        container.resize(1000, 768)
+        container.show()
+        app.processEvents()
+
+        for nome, campo in vars(pagina).items():
+            if not hasattr(campo, "rotulo_widget") or not hasattr(campo, "widget"):
+                continue
+            widget = campo.widget
+            if not widget.isVisible():
+                continue
+            # CampoArea tem altura fixa por linhas: seu sizeHint cresce com o
+            # texto, mas o controle é deliberadamente curto.
+            esperado = (
+                widget.minimumHeight()
+                if isinstance(widget, QPlainTextEdit)
+                else widget.sizeHint().height()
+            )
+            assert widget.height() + 1 >= esperado, (
+                f"{item_id}.{nome}: altura {widget.height()} < {esperado}"
+            )
         container.close()
 
 

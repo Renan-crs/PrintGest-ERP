@@ -796,9 +796,6 @@ def grade_campos() -> QGridLayout:
 def em_volta(campo: CampoForm) -> QWidget:
     """Empilha rótulo acima do controle (padrão do formulário, evita G1)."""
     caixa = QWidget()
-    # Altura fixa: a célula acompanha o controle, sem crescer por causa de um
-    # CampoArea mais alto na outra coluna (rótulos alinhados no topo).
-    caixa.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
     coluna = QVBoxLayout(caixa)
     coluna.setContentsMargins(0, 0, 0, 0)
     coluna.setSpacing(4)
@@ -808,7 +805,8 @@ def em_volta(campo: CampoForm) -> QWidget:
         )
         coluna.addWidget(campo.rotulo_widget)
     coluna.addWidget(campo.widget)
-    coluna.addStretch(1)
+    # Sem QSizePolicy.Fixed nem stretch aqui: em tela de 768 px o grid comprimia
+    # a célula abaixo do sizeHint e rótulo/campo ficavam sobrepostos/cortados.
     campo._celula = caixa
     return caixa
 
