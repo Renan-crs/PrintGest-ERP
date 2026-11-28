@@ -407,9 +407,13 @@ class PaginaReajuste(QWidget):
         )
         self._tabela.formata = self._formatar_previa
         self._tabela.estado_vazio("Nenhuma prévia gerada. Ajuste os critérios e clique em Simular (F8).")
-        raiz.addWidget(self._tabela, 1)
+        # Sem stretch=1: a prévia não comprime o card de parâmetros em 768 px.
+        self._tabela.setMinimumHeight(180)
+        self._tabela.setMaximumHeight(280)
+        raiz.addWidget(self._tabela, 0)
 
         raiz.addWidget(self._painel_historico())
+        raiz.addStretch(1)
 
         QShortcut(QKeySequence("F8"), self, self._simular)
         QShortcut(QKeySequence("F9"), self, self._aplicar)
@@ -948,6 +952,9 @@ class PaginaConfiguracoes(QWidget):
         _rotulo, classe = self._abas[indice]
         pagina = classe(self._api, modo_leitura=self._modo_leitura)
         if self._atual is not None:
+            # Descarta respostas pendentes da aba antes de destruí-la: um
+            # callback tardio tocava ElideLabel já deletado e virava popup.
+            tarefas.cancelar(self._atual)
             # P3: esconde ANTES do deleteLater — sem isso a aba anterior
             # permanece desenhada sobre a nova por um ciclo do event loop.
             self._atual.setVisible(False)

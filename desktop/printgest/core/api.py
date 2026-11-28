@@ -751,8 +751,16 @@ class Api:
         return self._put("/v1/config/empresa", payload, self._token)
 
     def ibs_cbs_aliquotas(self) -> dict:
-        """Alíquotas IBS/CBS cadastradas: `GET /v1/config/ibs-cbs-aliquotas`."""
-        return self._get("/v1/config/ibs-cbs-aliquotas", self._token)
+        """Alíquotas IBS/CBS cadastradas: `GET /v1/config/ibs-cbs-aliquotas`.
+
+        O backend devolve `ListaResponse`, então o envelope é normalizado como
+        nas demais listagens (`{data, total, limit, offset}`). Antes, `_get`
+        devolvia a lista crua e a tela chamava `.get()` nela.
+        """
+        resp = self._enviar(
+            "get", "/v1/config/ibs-cbs-aliquotas", headers=self._headers(self._token)
+        )
+        return self._paginar(self._resposta_completa(resp))
 
     def criar_ibs_cbs_aliquota(self, payload: dict) -> dict:
         return self._post("/v1/config/ibs-cbs-aliquotas", payload, self._token)

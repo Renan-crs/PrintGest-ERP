@@ -164,7 +164,7 @@ def test_fluxo_completo_de_instalacao(app, monkeypatch, tmp_path):
     )
     monkeypatch.setattr(modulo.QMessageBox, "information", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        modulo, "rodar", lambda fn, on_ok, on_erro: on_ok(fn())
+        modulo, "rodar", lambda fn, on_ok, on_erro, dono=None: on_ok(fn())
     )
     monkeypatch.setattr(
         "printgest.core.instalador_atualizacao.baixar_instalador",

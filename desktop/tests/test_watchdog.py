@@ -20,7 +20,7 @@ def test_watchdog_tenta_reanimar_daemon(app, monkeypatch):
         lambda **kwargs: garantias.append(kwargs) or True,
     )
     monkeypatch.setattr(
-        modulo, "rodar", lambda fn, on_ok, on_erro: on_ok(fn())
+        modulo, "rodar", lambda fn, on_ok, on_erro, dono=None: on_ok(fn())
     )
 
     tela = _tela()
@@ -35,7 +35,7 @@ def test_watchdog_em_estacao_nao_sobe_daemon(app, monkeypatch):
     monkeypatch.setattr(modulo, "modo_estacao", lambda: True)
     chamados: list = []
     monkeypatch.setattr(
-        modulo, "rodar", lambda fn, on_ok, on_erro: chamados.append(fn)
+        modulo, "rodar", lambda fn, on_ok, on_erro, dono=None: chamados.append(fn)
     )
     tela = _tela()
     tela._daemon_offline("sem resposta")
@@ -45,7 +45,7 @@ def test_watchdog_em_estacao_nao_sobe_daemon(app, monkeypatch):
 def test_watchdog_nao_inicia_segundo_ciclo(app, monkeypatch):
     monkeypatch.setattr(modulo, "modo_estacao", lambda: False)
     chamados: list = []
-    monkeypatch.setattr(modulo, "rodar", lambda fn, on_ok, on_erro: chamados.append(fn))
+    monkeypatch.setattr(modulo, "rodar", lambda fn, on_ok, on_erro, dono=None: chamados.append(fn))
     tela = _tela()
     tela._watchdog_em_curso = True
     tela._daemon_offline("sem resposta")

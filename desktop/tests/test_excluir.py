@@ -81,7 +81,7 @@ def test_excluir_confirmado_chama_delete(app, monkeypatch):
     )
     monkeypatch.setattr(modulo.QMessageBox, "information", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        modulo.tarefas, "rodar", lambda fn, on_ok, on_erro: on_ok(fn())
+        modulo.tarefas, "rodar", lambda fn, on_ok, on_erro, dono=None: on_ok(fn())
     )
 
     pagina._excluir()
@@ -143,7 +143,7 @@ def test_linha_de_estoque_usa_produto_id(app, monkeypatch):
     )
     monkeypatch.setattr(modulo.QMessageBox, "information", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        modulo.tarefas, "rodar", lambda fn, on_ok, on_erro: on_ok(fn())
+        modulo.tarefas, "rodar", lambda fn, on_ok, on_erro, dono=None: on_ok(fn())
     )
 
     pagina._excluir()

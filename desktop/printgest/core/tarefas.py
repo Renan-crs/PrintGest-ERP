@@ -66,23 +66,43 @@ class _Controle(QObject):
         chamada: Callable[[], object],
         on_ok: Callable[[object], None],
         on_erro: Callable[[str], None],
+        dono: object | None = None,
     ) -> int:
         pedido_id = self._proximo_id
         self._proximo_id += 1
-        self._cotas[pedido_id] = (on_ok, on_erro)
+        # `dono` permite descartar callbacks de uma página que foi fechada
+        # (deleteLater) antes da resposta chegar.
+        self._cotas[pedido_id] = (on_ok, on_erro, dono)
         self._pedido.emit(pedido_id, chamada)
         return pedido_id
 
+    def cancelar(self, dono: object) -> None:
+        """Descarta pedidos cuja página dona foi destruída."""
+        for pedido_id in [
+            pid for pid, cota in self._cotas.items() if len(cota) > 2 and cota[2] is dono
+        ]:
+            self._cotas.pop(pedido_id, None)
+
     @Slot(int, object)
     def _entregar(self, pedido_id: int, resultado: tuple) -> None:
-        on_ok, on_erro = self._cotas.pop(pedido_id)
+        cota = self._cotas.pop(pedido_id, None)
+        if cota is None:
+            return  # pedido cancelado (página dona destruída)
+        on_ok, on_erro = cota[0], cota[1]
         ok, valor, *resto = resultado
-        if ok:
-            on_ok(valor)
-        elif len(resto) and resto[0] is not None and _aceita_status(on_erro):
-            on_erro(valor, resto[0])
-        else:
-            on_erro(valor)
+        # Um erro dentro do callback NÃO pode vazar para sys.excepthook —
+        # isso transformava bug de tela em popup global "Erro inesperado".
+        try:
+            if ok:
+                on_ok(valor)
+            elif len(resto) and resto[0] is not None and _aceita_status(on_erro):
+                on_erro(valor, resto[0])
+            else:
+                on_erro(valor)
+        except Exception:
+            logging.getLogger("printgest.desktop").exception(
+                "Falha no callback da tarefa (pedido=%s)", pedido_id
+            )
 
     def finalizar(self) -> None:
         if self._thread.isRunning():
@@ -119,6 +139,15 @@ def rodar(
     fn: Callable[[], object],
     on_ok: Callable[[object], None],
     on_erro: Callable[[str], None],
+    dono: object | None = None,
 ) -> int:
-    """Executa `fn` em background; `on_ok(resultado)` ou `on_erro(msg)` no main."""
-    return _obter_controle().rodar(fn, on_ok, on_erro)
+    """Executa `fn` em background; `on_ok(resultado)` ou `on_erro(msg)` no main.
+
+    `dono` associa o pedido à página; use `cancelar(dono)` ao destruí-la.
+    """
+    return _obter_controle().rodar(fn, on_ok, on_erro, dono)
+
+
+def cancelar(dono: object) -> None:
+    """Cancela pedidos pendentes da página/window informada."""
+    _obter_controle().cancelar(dono)

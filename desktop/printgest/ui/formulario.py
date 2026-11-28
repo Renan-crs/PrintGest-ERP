@@ -45,6 +45,7 @@ class CampoForm:
     def __init__(self, rotulo: str | None = None) -> None:
         self._rotulo: QLabel | None = None
         self._obrigatorio = False
+        self._visivel = True
         if rotulo:
             self._rotulo = QLabel(rotulo.upper())
             self._rotulo.setObjectName("labelForm")
@@ -73,6 +74,7 @@ class CampoForm:
 
     def visivel(self, ligado: bool) -> None:
         """Mostra/oculta o campo inteiro (rótulo acima + controle)."""
+        self._visivel = ligado
         alvo = getattr(self, "_celula", None) or self.widget
         alvo.setVisible(ligado)
 
@@ -285,6 +287,7 @@ class CampoData(CampoForm):
         super().__init__(rotulo)
         self._sem = QCheckBox("Sem data")
         self._data = QDateEdit()
+        self._data.setMinimumWidth(110)  # evita "Hoje/Amanhã/+3" espremidos
         self._data.setCalendarPopup(True)
         self._data.setDisplayFormat("dd/MM/yyyy")
         self._data.setMinimumDate(QDate(1900, 1, 1))
@@ -308,7 +311,7 @@ class CampoData(CampoForm):
         # P1#9 (OS): atalhos rápidos de previsão.
         atalhos = QHBoxLayout()
         atalhos.setContentsMargins(0, 0, 0, 0)
-        atalhos.setSpacing(4)
+        atalhos.setSpacing(8)
         for texto, dias in (("Hoje", 0), ("Amanhã", 1), ("+3 dias", 3)):
             btn = QPushButton(texto)
             btn.setObjectName("acaoLinha")
@@ -782,6 +785,7 @@ class CampoArquivo(CampoForm):
 def grade_campos() -> QGridLayout:
     """Grade de 2 colunas iguais; cada célula recebe rótulo acima do controle."""
     grade = QGridLayout()
+    grade.setContentsMargins(0, 0, 0, 4)  # folga por seção, não só no fim
     grade.setHorizontalSpacing(16)
     grade.setVerticalSpacing(10)
     grade.setColumnStretch(0, 1)
@@ -792,24 +796,37 @@ def grade_campos() -> QGridLayout:
 def em_volta(campo: CampoForm) -> QWidget:
     """Empilha rótulo acima do controle (padrão do formulário, evita G1)."""
     caixa = QWidget()
+    # Altura fixa: a célula acompanha o controle, sem crescer por causa de um
+    # CampoArea mais alto na outra coluna (rótulos alinhados no topo).
+    caixa.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
     coluna = QVBoxLayout(caixa)
     coluna.setContentsMargins(0, 0, 0, 0)
     coluna.setSpacing(4)
     if campo.rotulo_widget is not None:
+        campo.rotulo_widget.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         coluna.addWidget(campo.rotulo_widget)
     coluna.addWidget(campo.widget)
+    coluna.addStretch(1)
     campo._celula = caixa
     return caixa
 
 
 def dispor_campos(grade: QGridLayout, campos: list) -> None:
-    """Dispõe os campos em 2 colunas; campos marcados com `larga()` ocupam a linha."""
+    """Dispõe os campos em 2 colunas; campos marcados com `larga()` ocupam a linha.
+
+    Campos ocultos (ex.: Tipo de Serviço) NÃO ocupam coluna: sem isso o par
+    quebra e sobra um controle órfão alinhado à esquerda/direita. Um campo
+    ímpar ocupa a linha inteira em vez de ficar sozinho na coluna 0.
+    """
+    visiveis = [c for c in campos if getattr(c, "_visivel", True)]
     linha = 0
     pendente: list = []
-    for campo in campos:
+    for campo in visiveis:
         if getattr(campo, "largo", False):
             if pendente:
-                grade.addWidget(em_volta(pendente.pop()), linha, 0)
+                grade.addWidget(em_volta(pendente.pop()), linha, 0, 1, 2)
                 linha += 1
             grade.addWidget(em_volta(campo), linha, 0, 1, 2)
             linha += 1
@@ -821,7 +838,7 @@ def dispor_campos(grade: QGridLayout, campos: list) -> None:
             pendente = []
             linha += 1
     if pendente:
-        grade.addWidget(em_volta(pendente[0]), linha, 0)
+        grade.addWidget(em_volta(pendente[0]), linha, 0, 1, 2)
 
 
 def formatar_moeda(valor) -> str:

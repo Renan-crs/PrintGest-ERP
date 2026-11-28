@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QMessageBox
 # Patch `rodar` ANTES de importar módulos que o usam
 import printgest.core.tarefas as tarefas_mod
 
-def _rodar_sync(fn, on_ok, on_erro):
+def _rodar_sync(fn, on_ok, on_erro, dono=None):
     try:
         result = fn()
         on_ok(result)

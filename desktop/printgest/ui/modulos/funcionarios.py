@@ -59,7 +59,7 @@ class PaginaFuncionarios(PaginaCrud):
         self._e_vendedor = CampoCheck("Vendedor")
         self._e_atendente = CampoCheck("Atendente")
         self._e_producao = CampoCheck("Produção")
-        self._obs = CampoArea("Observações", linhas=2)
+        self._obs = CampoArea("Observações", linhas=2).larga()
 
         self._login = CampoTexto("Login de acesso", maximo=60)
         self._login.widget.setPlaceholderText(

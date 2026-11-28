@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from PySide6.QtWidgets import QGridLayout
+
 from printgest.ui.formulario import (
     CampoCheck,
     CampoTelefone,
     CampoTexto,
+    dispor_campos,
+    grade_campos,
     formatar_data_iso,
     formatar_telefone,
     limpo,
@@ -68,6 +72,26 @@ def test_campo_check_nao_duplica_rotulo(app):
     assert campo.rotulo_widget is None
     assert campo.widget.text() == "Sinal"
     assert campo.valor() is False
+
+
+def test_dispor_campos_campo_impar_ocupa_linha_inteira(app):
+    grade = grade_campos()
+    campos = [CampoTexto("A"), CampoTexto("B"), CampoTexto("C")]
+    dispor_campos(grade, campos)
+    assert grade.count() == 3
+    _linha, _coluna, _ls, colunas = grade.getItemPosition(2)
+    assert colunas == 2  # "C" não fica órfão na coluna 0
+    margens = grade.contentsMargins()
+    assert margens.bottom() >= 4  # folga por seção
+
+
+def test_dispor_campos_ignora_campo_oculto(app):
+    grade = grade_campos()
+    oculto = CampoTexto("Tipo")
+    oculto.visivel(False)
+    dispor_campos(grade, [CampoTexto("A"), CampoTexto("B"), oculto])
+    assert grade.count() == 2
+    assert oculto.widget.parent() is None
 
 
 # --------------------------------------------------------- máscaras de entrada

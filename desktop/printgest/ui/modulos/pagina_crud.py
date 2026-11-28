@@ -91,8 +91,11 @@ class PaginaCrud(QWidget):
         layout.addWidget(self._barra_busca_widget)
         layout.addWidget(self._split(), 1)
 
-        self._montar_form()
+        # Subclasses escondem campos em `_conectar_campos` (ex.: Tipo em
+        # Serviços). Faz isso ANTES de montar a grade para que `dispor_campos`
+        # não reserve coluna para um controle invisível.
         self._conectar_campos()
+        self._montar_form()
         self._instalar_atalhos()
         self.recarregar()
         # P3/1024px: no modo "formulário em tela cheia" a lista nasce sozinha;
@@ -379,6 +382,7 @@ class PaginaCrud(QWidget):
             lambda: self._listar(q, offset, filtros),
             on_ok=_receber,
             on_erro=lambda msg: self._erro_carga(msg),
+            dono=self,
         )
 
     def _listar(self, q: str, offset: int, filtros: dict) -> dict:

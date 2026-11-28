@@ -301,6 +301,23 @@ def _sem_modais(monkeypatch):
     )
 
 
+def test_ibs_cbs_carrega_lista_sem_erro(app):
+    ESTADO["ibs_cbs"] = [
+        {
+            "id": 9,
+            "cnae": "1811301",
+            "cbs_pct": "26.5000",
+            "ibs_uf_pct": "5.0000",
+            "ibs_municipio_pct": "2.0000",
+            "vigencia_inicio": "2027-01-01T00:00:00Z",
+            "vigencia_fim": None,
+            "fonte": "contador",
+        }
+    ]
+    pagina = PaginaIbsCbs(_api())
+    assert pagina._tabela.rowCount() == 1
+
+
 def test_ibs_cbs_registra_aliquota_do_contador(app):
     pagina = PaginaIbsCbs(_api())
     pagina._cnae.definir("1811301")

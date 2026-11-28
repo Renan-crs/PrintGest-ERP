@@ -20,6 +20,23 @@ def _resposta(data, status=200):
     return httpx.Response(status, json={"data": data})
 
 
+def test_ibs_cbs_aliquotas_normaliza_envelope_de_lista():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/config/ibs-cbs-aliquotas"
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"id": 9, "cnae": "1811301"}],
+                "meta": {"total": 1, "limit": 200, "offset": 0},
+            },
+        )
+
+    dados = _api(handler).ibs_cbs_aliquotas()
+    assert isinstance(dados, dict)
+    assert dados["data"][0]["id"] == 9
+    assert dados["total"] == 1
+
+
 def test_login_envia_credenciais_e_retorna_token():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/v1/auth/login"

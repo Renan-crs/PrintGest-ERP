@@ -27,7 +27,7 @@ def pytest_sessionstart(session):
     import printgest.ui.conexao as conexao_mod
     import printgest.ui.login as login_mod
 
-    def _rodar_sync(fn, on_ok, on_erro):
+    def _rodar_sync(fn, on_ok, on_erro, dono=None):
         try:
             on_ok(fn())
         except Exception as exc:

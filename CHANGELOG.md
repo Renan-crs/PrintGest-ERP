@@ -9,6 +9,30 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.5.49] - 2026-11-28 — Cadastros alinhados e fim dos popups de erro inesperado
+
+### Desktop
+- Corrigido o erro `AttributeError: 'list' object has no attribute 'get'` ao
+  abrir **Configurações > IBS/CBS**: o cliente agora normaliza o envelope
+  `ListaResponse` como as demais listagens.
+- Corrigido o `RuntimeError: Internal C++ object (ElideLabel) already deleted`
+  ao trocar de aba em Configurações: pedidos pendentes da aba anterior são
+  cancelados no `deleteLater`, e erro dentro de callback de tarefa é logado
+  em vez de vazar como popup global.
+- Alinhamento comum dos formulários: rótulos no topo da célula, campo ímpar
+  ocupando a linha inteira, campos ocultos não reservando coluna (ex.: Tipo em
+  Serviços) e folga por seção.
+- Categorias: nome e descrição em linhas próprias. Funcionários: data com
+  largura mínima e atalhos espaçados, observações em linha própria. Caixa:
+  painel de Movimento/Fechamento rolável. Reajuste de Preços: prévia com
+  altura limitada, sem comprimir o card de parâmetros.
+
+### Validação
+Backend: 541 passed. Desktop: 581 passed, 4 xfailed. Mutação: 81/81 mortos
+(3 novos). Testes de regressão para envelope, callbacks e alinhamento.
+
+---
+
 ## [0.5.48] - 2026-11-28 — Orçamento sem sobreposição e rastreabilidade de pagamento
 
 ### Desktop

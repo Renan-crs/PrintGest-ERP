@@ -34,7 +34,9 @@ class PaginaCategorias(PaginaCrud):
     def _secoes(self):
         self._nome = CampoTexto("Nome da Categoria", maximo=80).obrigatorio()
         self._descricao = CampoArea("Descrição", linhas=3)
-        return [("", [self._nome, self._descricao])]
+        # Cada campo em sua linha: nome curto e área de descrição alta não
+        # devem formar um par desigual (rótulo no meio, campo longe).
+        return [("Cadastro", [self._nome, self._descricao.larga()])]
 
     def _preencher_campos(self, dado: dict) -> None:
         self._nome.definir(dado.get("nome"))

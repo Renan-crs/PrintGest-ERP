@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -148,7 +149,14 @@ class PaginaCaixa(QWidget):
         col.addWidget(pag)
         divisor.addWidget(esquerda)
 
-        divisor.addWidget(self._painel())
+        # Movimento + fechamento juntos são mais altos que a janela em 768 px:
+        # o painel rola sozinho, sem cortar valor informado/observações/botão.
+        self._painel_dir = self._painel()
+        rolagem = QScrollArea()
+        rolagem.setWidgetResizable(True)
+        rolagem.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        rolagem.setWidget(self._painel_dir)
+        divisor.addWidget(rolagem)
         divisor.setStretchFactor(0, 1)
         divisor.setStretchFactor(1, 0)
         divisor.setSizes([720, 360])

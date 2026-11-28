@@ -35,6 +35,44 @@ def _pump_ate(app, condicao, timeout_ms=4000):
             pytest.fail("a tarefa em background não entregou o resultado a tempo")
 
 
+def test_excecao_no_callback_nao_vaza_para_excepthook(app, caplog):
+    import logging
+
+    from printgest.core.tarefas import _obter_controle
+
+    caplog.set_level(logging.ERROR, logger="printgest.desktop")
+    controle = _obter_controle()
+    entregue = []
+
+    def callback(_valor):
+        raise RuntimeError("boom no callback")
+
+    controle.rodar(lambda: 1, callback, lambda msg: entregue.append(msg))
+    _pump_ate(app, lambda: not controle._cotas)
+    assert entregue == []
+    assert "Falha no callback da tarefa" in caplog.text
+
+
+def test_cancelar_dono_descarta_resposta_tardia(app):
+    from printgest.core.tarefas import _obter_controle
+
+    controle = _obter_controle()
+    dono = object()
+    liberar = threading.Event()
+    entregue = []
+
+    def chamada():
+        liberar.wait(2)
+        return "tarde"
+
+    controle.rodar(chamada, lambda v: entregue.append(v), lambda _m: None, dono=dono)
+    controle.cancelar(dono)
+    liberar.set()
+    for _ in range(20):
+        app.processEvents()
+    assert entregue == []
+
+
 def test_resultado_entregue_no_main_thread(app):
     entrega: list = []
 
