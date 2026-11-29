@@ -10,6 +10,8 @@ caixa PODE venda de balcão, ao contrário da OS).
 
 from datetime import UTC, date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+from typing import cast as tcast
 
 from fastapi import HTTPException, status
 from sqlalchemy import String, cast, or_
@@ -83,7 +85,7 @@ def _montar_item(
         valor_total=total,
     )
     # Transiente: devolvido na resposta (guia RF-VR-14 em V0).
-    item._explicacao = explicacao  # atributo transiente da resposta
+    tcast(Any, item)._explicacao = explicacao  # atributo transiente da resposta
     if resolvida is not None:
         item.preco_snapshot = gerar_snapshot(
             origem=resolvida.origem,

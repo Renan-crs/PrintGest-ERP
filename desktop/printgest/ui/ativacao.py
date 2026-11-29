@@ -18,7 +18,14 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import QAbstractAnimation, QPropertyAnimation, Qt, Signal
+import httpx
+from PySide6.QtCore import (
+    QAbstractAnimation,
+    QEasingCurve,
+    QPropertyAnimation,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QKeySequence,

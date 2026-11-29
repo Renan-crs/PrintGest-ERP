@@ -9,6 +9,21 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [Não publicado] — Correção P1: runtime e CI final
+
+### Desktop
+- `QEasingCurve` importado de `PySide6.QtCore` na tela de ativação — eliminava `NameError` ao abrir "Detalhes técnicos" com animações.
+- `validar_condicao_pagamento` usa `parcelas` (antes `parcela`, nome inexistente) e trata `None` sem levantar.
+- `calcular_preco_com_margem` usa `custo` (antes `valor`, nome inexistente).
+- `simular_reajuste` inicializa os acumuladores `valor_antes_total`/`valor_depois_total`.
+- Novo `tests/test_dominio.py` cobre as 4 regressões.
+
+### Backend / CI
+- Últimos 3 erros de mypy resolvidos com `cast(Any, ...)` (compatível com ruff B010).
+- Backend: mypy 0 erros, ruff 0 erros, format ok. Desktop: 603 passed, 4 xfailed.
+
+---
+
 ## [Não publicado] — Correção P0: Matriz principal e CI verde
 
 ### Dados (Neon, backup `br-sparkling-lab-b5kh5x0x` / LSN `0/3EF59A8`)

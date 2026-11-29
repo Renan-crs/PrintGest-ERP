@@ -148,10 +148,11 @@ def descer_mestres(db: Session, *, filial_id: int, conexao=None) -> dict:
                         db.add(novo)
                     else:
                         if dados.get("nome"):
+                            alvo = cast(Any, existente)
                             if modelo is Produto:
-                                existente.nome = dados["nome"]
+                                alvo.nome = dados["nome"]
                             else:
-                                existente.nome_razao = dados["nome"]
+                                alvo.nome_razao = dados["nome"]
                     maior = max(maior, int(versao))
                 if maior > cursor:
                     db.commit()

@@ -51,7 +51,7 @@ def calcular_preco_com_margem(custo: float, margem_percentual: float) -> float:
     """
     if margem_percentual >= 100:
         raise ValueError("Margem deve ser menor que 100%")
-    return round(Decimal(str(valor)) / (1 - Decimal(str(margem_percentual)) / 100), 2)
+    return round(Decimal(str(custo)) / (1 - Decimal(str(margem_percentual)) / 100), 2)
 
 
 def calcular_margem(custo: float, preco_venda: float) -> float:
@@ -97,6 +97,8 @@ def simular_reajuste(
     itens_bloqueados = 0
     valor_antes = 0.0
     valor_depois = 0.0
+    valor_antes_total = 0.0
+    valor_depois_total = 0.0
     detalhes = []
 
     for item in itens:

@@ -45,7 +45,7 @@ def validar_condicao_pagamento(
     elif tipo == "parcelado":
         if not parcelas or parcelas < 2:
             erros.append("Parcelamento requer 2 ou mais parcelas.")
-        if parcela > 12:
+        if parcelas is not None and parcelas > 12:
             erros.append("Máximo de 12 parcelas.")
 
     return erros
