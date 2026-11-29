@@ -17,6 +17,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.models.cadastros import (
@@ -320,6 +321,15 @@ def movimentar(
             detail="No ajuste, a quantidade deve ser o novo saldo físico (≥ 0).",
         )
     produto = _buscar_produto(db, filial_id, dados.produto_id)
+    # Upsert atômico: duas transações concorrentes poderiam ambas ver a linha
+    # inexistente e colidir em UniqueConstraint(filial_id, produto_id) → 500.
+    # ON CONFLICT DO NOTHING bloqueia até a outra transação commitar e então
+    # a leitura com FOR UPDATE abaixo pega a linha já criada.
+    db.execute(
+        pg_insert(ProdutoEstoque)
+        .values(filial_id=filial_id, produto_id=dados.produto_id)
+        .on_conflict_do_nothing()
+    )
     est = (
         db.query(ProdutoEstoque)
         .filter(
@@ -327,12 +337,8 @@ def movimentar(
             ProdutoEstoque.produto_id == dados.produto_id,
         )
         .with_for_update()
-        .first()
+        .one()
     )
-    if est is None:
-        est = ProdutoEstoque(filial_id=filial_id, produto_id=dados.produto_id)
-        db.add(est)
-        db.flush()
     anterior = _q(Decimal(est.saldo))
     qtd = _q(dados.quantidade)
 

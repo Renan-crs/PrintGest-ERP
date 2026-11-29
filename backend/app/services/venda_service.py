@@ -399,7 +399,7 @@ def _validar_pagamentos(
             detail="Máximo de 10 formas de pagamento por venda.",
         )
     soma = sum((_q(p.valor) for p in dados.pagamentos), Decimal("0.00"))
-    if abs(soma - valor_total) > Decimal("0.01"):
+    if soma != valor_total:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(

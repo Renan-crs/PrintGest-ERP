@@ -82,8 +82,8 @@ MUTANTES = [
     Mutante(
         "soft_delete_sem_cascata",
         "backend/app/api/cadastros.py",
-        ').update({"ativo": False}),',
-        ').update({"ativo": True}),',
+        '.update({"ativo": False})',
+        '.update({"ativo": True})',
         "tests/test_produtos_variacoes_contrato.py::test_soft_delete_do_pai_desativa_filhas",
     ),
     Mutante(
@@ -96,8 +96,8 @@ MUTANTES = [
     Mutante(
         "kardex_saida_positiva",
         "backend/app/services/venda_service.py",
-        "-item.quantidade if tipo == TipoMovEstoque.SAIDA",
-        "item.quantidade if tipo == TipoMovEstoque.SAIDA",
+        "-item.quantidade\n                    if tipo == TipoMovEstoque.SAIDA",
+        "item.quantidade\n                    if tipo == TipoMovEstoque.SAIDA",
         "tests/test_vendas.py::test_venda_baixa_estoque_e_registra_kardex",
     ),
     Mutante(
@@ -375,8 +375,8 @@ MUTANTES = [
     Mutante(
         "banner_de_atualizacao_nao_reabre",
         "desktop/printgest/ui/tela_principal.py",
-        "            self._banner_atualizacao.mostrar()",
-        "            self._banner_atualizacao.esconder()",
+        "            anterior.mostrar()\n            self._banner_atualizacao = anterior",
+        "            anterior.esconder()\n            self._banner_atualizacao = anterior",
         "tests/test_atualizacao.py::test_mostrar_atualizacao_reabre_banner_fechado",
         pasta="desktop",
     ),
@@ -500,7 +500,7 @@ MUTANTES = [
     Mutante(
         "split_sem_validacao_de_soma",
         "backend/app/services/venda_service.py",
-        '    if abs(soma - valor_total) > Decimal("0.01"):',
+        "    if soma != valor_total:",
         "    if False:",
         "tests/test_split_pagamento.py::test_split_soma_divergente_e_rejeitada",
     ),
@@ -537,8 +537,8 @@ MUTANTES = [
     Mutante(
         "resumo_ibs_cbs_desligado",
         "backend/app/services/fiscal_service.py",
-        '        "ibs_cbs_parametrizado": _ibs_cbs_snapshot(\n            db, filial_id=filial_id, data=None\n        ) is not None,',
-        '        "ibs_cbs_parametrizado": _ibs_cbs_snapshot(\n            db, filial_id=filial_id, data=None\n        ) is None,',
+        '        "ibs_cbs_parametrizado": _ibs_cbs_snapshot(db, filial_id=filial_id, data=None)\n        is not None,',
+        '        "ibs_cbs_parametrizado": _ibs_cbs_snapshot(db, filial_id=filial_id, data=None)\n        is None,',
         "tests/test_ibs_cbs.py::test_resumo_fiscal_sinaliza_parametrizacao",
     ),
     Mutante(
@@ -673,6 +673,7 @@ def executar_teste(mutante: Mutante) -> int:
         cwd=RAIZ / mutante.pasta,
         capture_output=True,
         text=True,
+        check=False,  # código é inspecionado para classificar o mutante
     ).returncode
 
 
@@ -683,7 +684,11 @@ def main() -> int:
         bases.setdefault(mutante.teste, mutante.pasta)
     for teste, pasta in bases.items():
         codigo = subprocess.run(
-            _pytest(pasta) + [teste], cwd=RAIZ / pasta, capture_output=True, text=True
+            _pytest(pasta) + [teste],
+            cwd=RAIZ / pasta,
+            capture_output=True,
+            text=True,
+            check=False,
         ).returncode
         if codigo != 0:
             print(f"[BASE FALHOU] {teste} (pasta={pasta})")

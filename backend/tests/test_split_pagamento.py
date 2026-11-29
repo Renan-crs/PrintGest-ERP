@@ -98,6 +98,19 @@ def test_split_soma_divergente_e_rejeitada(client, admin_token, caixa_admin):
     assert "soma das formas" in resp.json()["detail"].lower()
 
 
+def test_split_um_centavo_de_diferenca_e_rejeitado(client, admin_token, caixa_admin):
+    """Docstring do serviço: a soma deve fechar EXATAMENTE com o total."""
+    produto = _criar_produto(client, admin_token)
+    resp = _venda(
+        client,
+        admin_token,
+        produto["id"],
+        pagamentos=[{"forma_pagamento": "pix", "valor": "100.01"}],
+    )
+    assert resp.status_code == 400
+    assert "soma das formas" in resp.json()["detail"].lower()
+
+
 def test_split_mais_de_dez_formas_e_rejeitado(client, admin_token, caixa_admin):
     produto = _criar_produto(client, admin_token)
     resp = _venda(

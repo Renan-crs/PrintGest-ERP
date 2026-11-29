@@ -9,6 +9,25 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [Não publicado] — Testes P1: mutabilidade rigorosa e concorrência
+
+### Qualidade
+- `scripts/testes_mutabilidade.py`: 5 strings obsoletas corrigidas (soft-delete,
+  kardex, banner de atualização, resumo IBS/CBS, split) — script agora termina
+  com **84 mortos, 0 sobreviventes**.
+- Split payment passa a exigir soma **exatamente igual** ao total (antes aceitava
+  R$ 0,01 de diferença); novo teste de 1 centavo.
+- `ProdutoEstoque` é criado por `INSERT ... ON CONFLICT DO NOTHING` + `FOR UPDATE`,
+  eliminando a corrida que podia virar 500 na primeira movimentação concorrente.
+- Novo `backend/tests/test_concorrencia_estoque.py`: 20 saídas concorrentes contra
+  saldo 10 → 10×200/10×409/saldo 0; 8 entradas concorrentes em produto sem
+  posição de estoque → 8×200/saldo 8.
+
+### Validação
+Mutação 84/84. Backend: 552 passed. mypy 0, ruff/format limpos.
+
+---
+
 ## [Não publicado] — Correção P1: runtime e CI final
 
 ### Desktop
