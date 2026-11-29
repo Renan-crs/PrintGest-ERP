@@ -117,6 +117,36 @@ _ITEM_CURTO = {
 }
 
 
+def _ips_da_rede() -> list[str]:
+    """IPs IPv4 locais que as estações podem usar para alcançar este servidor.
+
+    `127.0.0.1` é loopback (aponta para a própria estação) e é sempre
+    descartado — era exatamente o valor que o operador copiava e causava
+    "erro de conexão" no instalador da estação.
+    """
+    ips: list[str] = []
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = str(info[4][0])
+            if not ip.startswith("127.") and ip not in ips:
+                ips.append(ip)
+    except OSError:
+        pass
+    if not ips:
+        # Fallback sem enviar pacote: descobre o IP da interface de saída.
+        sonda = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sonda.connect(("192.0.2.1", 80))  # rede de documentação, sem tráfego
+            ip = str(sonda.getsockname()[0])
+            if not ip.startswith("127."):
+                ips.append(ip)
+        except OSError:
+            pass
+        finally:
+            sonda.close()
+    return ips
+
+
 def _rotulo_curto(item_id: str, rotulo: str) -> str:
     return _ITEM_CURTO.get(item_id, rotulo.strip()[:2].upper() or "•")
 
@@ -1761,12 +1791,30 @@ class TelaPrincipal(QMainWindow):
         estado_muted(host)
         linha.addWidget(host)
 
-        # Servidor: IP/Porta do servidor (extraído de base_url)
-        server_ip = (
-            self._base_url.split(":")[0] if ":" in self._base_url else self._base_url
-        )
-        server_label = ElideLabel(f"  · Servidor: {server_ip}")
-        server_label.setToolTip(f"Servidor local: {self._base_url}")
+        # Servidor: mostra o IP da REDE (o que as estações devem usar), não
+        # 127.0.0.1 — loopback aponta para a própria estação e nunca conecta.
+        if modo_estacao():
+            servidor_txt = self._base_url.rstrip("/")
+            dica = f"Endereço do servidor configurado nesta estação: {servidor_txt}"
+        else:
+            ips = _ips_da_rede()
+            porta = (
+                self._base_url.rsplit(":", 1)[-1] if ":" in self._base_url else "8000"
+            )
+            servidor_txt = f"{ips[0]}:{porta}" if ips else f"127.0.0.1:{porta}"
+            dica = (
+                "Endereço para as ESTAÇÕES deste servidor. "
+                + (
+                    "IPs disponíveis: "
+                    + ", ".join(f"{ip}:{porta}" for ip in ips)
+                    + ". "
+                    if ips
+                    else ""
+                )
+                + "127.0.0.1 só funciona neste computador — nunca use nas estações."
+            )
+        server_label = ElideLabel(f"  · Servidor: {servidor_txt}")
+        server_label.setToolTip(dica)
         estado_muted(server_label)
         linha.addWidget(server_label)
 

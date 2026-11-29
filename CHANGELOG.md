@@ -9,6 +9,31 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [Não publicado] — Correção: IP da estação e `.gitignore`
+
+### Desktop / Instalador
+- **Servidor**: o rodapé do PrintGest passa a mostrar o **IP da rede** que as
+  estações devem usar (ex.: `192.168.0.10:8000`), com tooltip listando todos os
+  IPs e aviso de que `127.0.0.1` só funciona na própria máquina. Antes ele
+  mostrava `127.0.0.1` e o operador copiava esse valor para a estação.
+- **Estação**: a tela "Conectar ao servidor" rejeita `127.0.0.1`/`localhost`
+  com explicação e começa com o campo vazio quando não há endereço configurado.
+- **Wizard do instalador**:nova opção **"Servidor atende estações na rede"**
+  grava `PRINTGEST_API_HOST=0.0.0.0` no `.env` do servidor (marcador `rede.txt`
+  preserva a escolha em atualizações silenciosas). Sem essa opção o servidor
+  continua escutando só `127.0.0.1`, como antes.
+- Estação: `127.0.0.1`/`localhost` informados no wizard são recusados com aviso
+  e o assistente deixa a tela de conexão pedir o IP correto.
+- Script de empacotamento e LEIA-ME atualizados.
+
+### Repositório
+- `docs/modelos open-source/` adicionado ao `.gitignore` (estudo futuro, não essencial).
+
+### Validação
+Desktop: 607 passed, 4 xfailed. Instalador compilado com ISCC (`/Q`) sem erros.
+
+---
+
 ## [Não publicado] — Testes P1: mutabilidade rigorosa e concorrência
 
 ### Qualidade

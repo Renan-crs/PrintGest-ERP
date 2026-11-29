@@ -44,6 +44,9 @@ docs/.obsidian/
 # Estrutura antiga / exportada de outro projeto
 stitch_print_shop_management_system/
 
+# Estudos futuros (modelos open-source) — não essenciais ao produto
+docs/modelos open-source/
+
 # Rascunhos e saídas de depuração
 *.log
 _*.txt

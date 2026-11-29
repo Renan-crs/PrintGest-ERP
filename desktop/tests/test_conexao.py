@@ -113,6 +113,7 @@ def test_sem_resposta_mostra_erro_e_nao_emite(app, pumpar, monkeypatch, tmp_path
 
     ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
     janela = _janela(monkeypatch, ajustes, handler)
+    janela._campo.setText("192.168.0.10:8000")
     emitidos: list[str] = []
     janela.conectado.connect(emitidos.append)
 
@@ -122,6 +123,23 @@ def test_sem_resposta_mostra_erro_e_nao_emite(app, pumpar, monkeypatch, tmp_path
     assert emitidos == []
     assert janela._botao_conectar.isEnabled()
     assert "sem resposta" in janela._status.text()
+
+
+def test_localhost_e_rejeitado_com_explicacao(app, monkeypatch, tmp_path):
+    """127.0.0.1 aponta para a estação, não para o servidor da gráfica."""
+    ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
+    janela = _janela(monkeypatch, ajustes, _handler_caminhos(["/health"]))
+    janela._campo.setText("127.0.0.1:8000")
+    janela._conectar()
+    assert "127.0.0.1" in janela._erro_campo.text()
+    assert "esta estação" in janela._erro_campo.text().lower()
+
+
+def test_sem_endereco_configurado_campo_comeca_vazio(app, monkeypatch, tmp_path):
+    monkeypatch.delenv("PRINTGEST_API_URL", raising=False)
+    ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
+    janela = _janela(monkeypatch, ajustes, _handler_caminhos(["/health"]))
+    assert janela._campo.text() == ""
 
 
 def test_endereco_vazio_pede_o_campo(app, monkeypatch, tmp_path):

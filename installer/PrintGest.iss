@@ -127,6 +127,7 @@ var
   PaginaModo: TWizardPage;
   RbServidor: TRadioButton;
   RbEstacao: TRadioButton;
+  ChRede: TCheckBox;
   LblEndereco: TLabel;
   EdEndereco: TEdit;
   ModoEstacaoFinal: Boolean;
@@ -151,6 +152,7 @@ procedure ModoClick(Sender: TObject);
 begin
   EdEndereco.Enabled := RbEstacao.Checked;
   LblEndereco.Enabled := RbEstacao.Checked;
+  ChRede.Enabled := RbServidor.Checked;
 end;
 
 procedure InitializeWizard;
@@ -163,7 +165,7 @@ begin
 
   Painel := TPanel.Create(PaginaModo);
   Painel.Parent := PaginaModo.Surface;
-  Painel.SetBounds(0, 0, PaginaModo.Surface.Width, 170);
+  Painel.SetBounds(0, 0, PaginaModo.Surface.Width, 194);
   Painel.BevelOuter := bvNone;
 
   RbServidor := TRadioButton.Create(Painel);
@@ -180,7 +182,14 @@ begin
   RbEstacao.Checked := WizardSilent and ModoEstacaoInstalado;
   RbEstacao.OnClick := @ModoClick;
 
-  Topo := 80;
+  ChRede := TCheckBox.Create(Painel);
+  ChRede.Parent := Painel;
+  ChRede.SetBounds(10, 68, Painel.Width - 20, 22);
+  ChRede.Caption := 'Servidor atende estacoes na rede (usa 0.0.0.0:8000)';
+  ChRede.Checked := FileExists(ExpandConstant('{app}\rede.txt'));
+  ChRede.OnClick := @ModoClick;
+
+  Topo := 104;
   LblEndereco := TLabel.Create(Painel);
   LblEndereco.Parent := Painel;
   LblEndereco.SetBounds(10, Topo, Painel.Width - 20, 20);
@@ -200,6 +209,7 @@ var
   EnvApiPath: String;
   Template: String;
   Conteudo: AnsiString;
+  ConteudoStr: String;
   Endereco: String;
 begin
   if CurStep <> ssPostInstall then
@@ -237,8 +247,26 @@ begin
       Exit;
     end;
 
+    { 127.0.0.1 e LOOPBACK: nesta maquina (a estacao) nao ha daemon. Antes o
+      assistente gravava esse valor quando o campo ficava vazio e a estacao
+      tentava conectar a si mesma. Agora o endereco e obrigatorio. }
+    if (Pos('127.0.0.1', Endereco) > 0) or
+       (Pos('localhost', Lowercase(Endereco)) > 0) then
+    begin
+      MsgBox('Endereco invalido: 127.0.0.1/localhost aponta para esta propria '
+        + 'estacao. Informe o IP do servidor na rede (ex.: 192.168.0.10:8000). '
+        + 'A tela "Conectar ao servidor" sera aberta para você informar.',
+        mbError, MB_OK);
+      Endereco := '';
+    end;
+
     if Endereco = '' then
-      Endereco := '127.0.0.1:8000';
+    begin
+      { Instalacao nova sem endereco: nao inventa loopback. A tela "Conectar
+        ao servidor" abre em branco e pede o IP correto ao operador. }
+      SaveStringToFile(EnvPath, 'PRINTGEST_MODO_ESTACAO=sim' + #13#10, False);
+      Exit;
+    end;
 
     SaveStringToFile(EnvPath,
       'PRINTGEST_API_URL=' + Endereco + #13#10 +
@@ -255,6 +283,22 @@ begin
         SaveStringToFile(EnvApiPath, Conteudo, False);
       DeleteFile(Template);
     end;
+
+    { Servidor que atende estacoes: o template vem com 127.0.0.1 (seguro para
+      maquina unica). Aqui o operador optou explicitamente por rede. }
+    if ChRede.Checked then
+    begin
+      if FileExists(EnvApiPath) and LoadStringFromFile(EnvApiPath, Conteudo) then
+      begin
+        ConteudoStr := Conteudo;
+        StringChange(ConteudoStr,
+          'PRINTGEST_API_HOST=127.0.0.1', 'PRINTGEST_API_HOST=0.0.0.0');
+        SaveStringToFile(EnvApiPath, ConteudoStr, False);
+      end;
+      SaveStringToFile(ExpandConstant('{app}\rede.txt'), 'rede', False);
+    end
+    else
+      DeleteFile(ExpandConstant('{app}\rede.txt'));
 
     { Troca de estacao legada para servidor: remove o .env da estacao. }
     if (not WizardSilent) and FileExists(EnvPath) then

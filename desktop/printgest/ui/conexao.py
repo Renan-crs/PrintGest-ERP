@@ -14,6 +14,9 @@ rótulo >= 40 px, erro junto do campo, Esc com confirmação, F10 conecta.
 
 from __future__ import annotations
 
+import os
+from urllib.parse import urlparse
+
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
@@ -166,8 +169,10 @@ class ConexaoWindow(QMainWindow):
         ed.setPalette(paleta)
 
         inicial = str(self._ajustes.value(_CHAVE_ENDERECO, ""))
-        if not inicial:
+        if not inicial and os.environ.get("PRINTGEST_API_URL", "").strip():
             inicial = base_url_padrao()
+        # Sem endereço configurado, deixa o campo vazio: preencher 127.0.0.1
+        # aqui levaria a estação a tentar conectar a si mesma.
         ed.setText(inicial)
         return ed
 
@@ -216,6 +221,15 @@ class ConexaoWindow(QMainWindow):
         endereco = normalizar_endereco(self._campo.text())
         if not endereco:
             self._erro_campo.setText("Informe o endereço do servidor.")
+            self._erro_campo.show()
+            self._campo.setFocus()
+            return False
+        host = (urlparse(endereco).hostname or "").lower()
+        if host in {"127.0.0.1", "localhost", "::1", "[::1]"}:
+            self._erro_campo.setText(
+                "127.0.0.1 aponta para ESTA estação, não para o servidor. "
+                "Informe o IP da máquina servidora na rede (ex.: 192.168.0.10:8000)."
+            )
             self._erro_campo.show()
             self._campo.setFocus()
             return False

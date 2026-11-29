@@ -183,7 +183,7 @@ SERVIDOR (uma maquina por CNPJ/licenca)
   3. Login do administrador: usuario "admin", senha de fabrica "admin123".
      Troque a senha no primeiro login.
   4. Para atender as estacoes na rede, ajuste PRINTGEST_API_HOST no .env de
-     PrintGestAPI para o IP do servidor e libere a porta 8000/TCP.
+     PrintGestAPI para o IP do servidor e libere a porta 8000/TCP. (Ou marque "Servidor atende estacoes na rede" no wizard.)
   5. Cadastre a equipe em Cadastro de Funcionarios; cada usuario define a
      propria senha no primeiro acesso.
 

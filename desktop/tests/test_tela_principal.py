@@ -597,3 +597,10 @@ def test_links_granulares_de_relatorio_nao_caem_no_placeholder(app):
     )
     assert isinstance(pagina, PaginaRelatorios)
     assert pagina._botoes[1].isChecked()
+
+
+def test_ips_da_rede_nao_inclui_loopback():
+    from printgest.ui.tela_principal import _ips_da_rede
+
+    ips = _ips_da_rede()
+    assert all(not ip.startswith("127.") for ip in ips)
