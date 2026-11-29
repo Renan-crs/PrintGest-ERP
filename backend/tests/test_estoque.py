@@ -319,8 +319,8 @@ def test_pedido_compra_reposicao_valida_itens(client, admin_token):
 
 def test_transferencia_exposta_nomes(client, admin_token):
     """A listagem devolve nomes resolvidos, não só IDs crus."""
-    from app.models.core import Empresa, Filial
     from app.db import SessionLocal
+    from app.models.core import Empresa, Filial
 
     db = SessionLocal()
     try:

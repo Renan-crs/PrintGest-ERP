@@ -4,6 +4,7 @@ Segredo nunca em banco/log/resposta; só no cofre cifrado. Testes usam cofre
 isolado e `httpx.MockTransport` (nenhuma rede real).
 """
 
+import base64
 import json
 import uuid
 
@@ -11,7 +12,7 @@ import httpx
 import pytest
 from sqlalchemy import text as sa_text
 
-from app.core import cofre_integracoes
+from app.core import cofre, cofre_integracoes
 from app.core.config import settings
 from app.db import SessionLocal
 from app.models.integracao import Integracao, IntegracaoEvento
@@ -28,6 +29,23 @@ def _integracoes_limpas(client, tmp_path, monkeypatch):
     monkeypatch.setattr(
         settings, "cofre_integracoes_arquivo", str(tmp_path / "integracoes.dat")
     )
+    # No Linux/Ubuntu o DPAPI não existe e `cofre.proteger` cai em texto puro
+    # (com aviso no log), o que fazia este teste falhar só no CI. Simula um
+    # cofre reversível para manter a garantia "segredo nunca em claro" em
+    # qualquer sistema operacional.
+    if not cofre.disponivel():
+
+        def _proteger(texto: str) -> str:
+            return "fake:" + base64.b64encode(texto.encode("utf-8")).decode("ascii")
+
+        def _revelar(valor: str | None) -> str:
+            texto = str(valor or "")
+            if texto.startswith("fake:"):
+                return base64.b64decode(texto[5:]).decode("utf-8")
+            return texto
+
+        monkeypatch.setattr(cofre, "proteger", _proteger)
+        monkeypatch.setattr(cofre, "revelar", _revelar)
     cofre_integracoes.limpar()
     db = SessionLocal()
     try:

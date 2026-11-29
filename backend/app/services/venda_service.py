@@ -83,7 +83,7 @@ def _montar_item(
         valor_total=total,
     )
     # Transiente: devolvido na resposta (guia RF-VR-14 em V0).
-    item._explicacao = explicacao
+    item._explicacao = explicacao  # atributo transiente da resposta
     if resolvida is not None:
         item.preco_snapshot = gerar_snapshot(
             origem=resolvida.origem,
@@ -176,7 +176,11 @@ def _para_out(venda: VendaBalcao, db: Session | None = None) -> VendaOut:
             status=c.status.value if hasattr(c.status, "value") else str(c.status),
             data_pagamento=c.data_pagamento,
             usuario_baixa_id=c.usuario_baixa_id,
-            usuario_baixa_nome=nomes_usuario.get(c.usuario_baixa_id),
+            usuario_baixa_nome=(
+                nomes_usuario.get(c.usuario_baixa_id)
+                if c.usuario_baixa_id is not None
+                else None
+            ),
             criado_em=c.created_at,
         )
         for c in contas
@@ -265,7 +269,7 @@ def _baixar_estoque(
                     "produto": item.produto_id,
                 },
             )
-            if resultado.rowcount != 1:
+            if getattr(resultado, "rowcount", 0) != 1:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(

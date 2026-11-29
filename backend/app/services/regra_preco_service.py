@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Literal, cast
 
 from fastapi import HTTPException, status
 from pydantic import ValidationError
@@ -122,7 +123,9 @@ def resolver(
                 minimo=(
                     Decimal(str(regra.minimo)) if regra.minimo is not None else None
                 ),
-                modo_faixa=regra.modo_faixa,
+                modo_faixa=cast(
+                    "Literal['TODA_A_QUANTIDADE', 'PROGRESSIVA']", regra.modo_faixa
+                ),
             )
         except ValidationError as exc:
             raise HTTPException(

@@ -97,15 +97,17 @@ def resumo(
     q: str | None = None,
 ) -> ItemResponse[VendaResumoOut]:
     return ItemResponse(
-        data=venda_service.resumo(
-            db,
-            filial_id=filial,
-            status_venda=status_venda,
-            forma_pagamento=forma_pagamento,
-            operador_id=operador_id,
-            data_inicio=data_inicio,
-            data_fim=data_fim,
-            q=q,
+        data=VendaResumoOut.model_validate(
+            venda_service.resumo(
+                db,
+                filial_id=filial,
+                status_venda=status_venda,
+                forma_pagamento=forma_pagamento,
+                operador_id=operador_id,
+                data_inicio=data_inicio,
+                data_fim=data_fim,
+                q=q,
+            )
         )
     )
 

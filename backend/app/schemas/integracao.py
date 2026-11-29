@@ -55,8 +55,12 @@ class IntegracaoCreate(BaseModel):
     ativo: bool = True
     opcoes: dict | None = None
     # Segredos: writeOnly — nunca aparecem em respostas.
-    credencial: str | None = Field(default=None, writeOnly=True, max_length=4000)
-    certificado: str | None = Field(default=None, writeOnly=True, max_length=20000)
+    credencial: str | None = Field(
+        default=None, json_schema_extra={"writeOnly": True}, max_length=4000
+    )
+    certificado: str | None = Field(
+        default=None, json_schema_extra={"writeOnly": True}, max_length=20000
+    )
 
     @field_validator("base_url")
     @classmethod
@@ -81,8 +85,12 @@ class IntegracaoUpdate(BaseModel):
     ambiente: str | None = Field(default=None, max_length=20)
     ativo: bool | None = None
     opcoes: dict | None = None
-    credencial: str | None = Field(default=None, writeOnly=True, max_length=4000)
-    certificado: str | None = Field(default=None, writeOnly=True, max_length=20000)
+    credencial: str | None = Field(
+        default=None, json_schema_extra={"writeOnly": True}, max_length=4000
+    )
+    certificado: str | None = Field(
+        default=None, json_schema_extra={"writeOnly": True}, max_length=20000
+    )
     # True = apaga a credencial/certificado gravado no cofre.
     remover_credencial: bool = False
     remover_certificado: bool = False

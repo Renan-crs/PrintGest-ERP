@@ -9,6 +9,7 @@ falham. Aqui o SQL é executado de verdade.
 import json
 import re
 import uuid
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -22,10 +23,8 @@ from tests.conftest import TEST_DB_URL
 
 
 def _aplicar_sql_leitura(conexao: psycopg.Connection) -> None:
-    sql = open(
-        r"C:\Compart\Projetos\Printgest\backend\sql\consolidacao_leitura.sql",
-        encoding="utf-8",
-    ).read()
+    caminho = Path(__file__).resolve().parents[1] / "sql" / "consolidacao_leitura.sql"
+    sql = caminho.read_text(encoding="utf-8")
     sem_coment = re.sub(r"--[^\n]*", "", sql)
     partes, atual, i = [], "", 0
     while i < len(sem_coment):
@@ -151,7 +150,7 @@ def test_envio_real_e_ciclo_completo(consolidado):
         try:
             limpeza.query(Produto).filter(Produto.codigo == chave).delete()
             limpeza.commit()
-        except Exception:
+        except Exception:  # noqa: BLE001 - limpeza best-effort do fixture
             limpeza.rollback()
         finally:
             limpeza.close()

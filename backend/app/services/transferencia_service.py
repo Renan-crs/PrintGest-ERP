@@ -61,7 +61,7 @@ def _movimentar(
             ),
             {"q": quantidade, "f": filial_id, "p": produto_id},
         )
-        if r.rowcount != 1:
+        if getattr(r, "rowcount", 0) != 1:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
                 detail="Estoque insuficiente na origem para transferir.",
@@ -74,7 +74,7 @@ def _movimentar(
             ),
             {"q": quantidade, "f": filial_id, "p": produto_id},
         )
-        if r.rowcount == 0:
+        if getattr(r, "rowcount", 0) == 0:
             db.execute(
                 sa_text(
                     "INSERT INTO produto_estoque (filial_id, produto_id, saldo) "

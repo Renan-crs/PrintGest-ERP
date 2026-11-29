@@ -19,6 +19,7 @@ import json
 import logging
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any, cast
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +117,7 @@ def descer_mestres(db: Session, *, filial_id: int, conexao=None) -> dict:
                 linhas = cur.fetchall()
                 maior = cursor
                 modelo = Produto if entidade == "mestre:produto" else Fornecedor
+                m = cast(Any, modelo)  # união de classes SQLAlchemy não é inferível
                 for versao, payload in linhas:
                     dados = (
                         payload if isinstance(payload, dict) else json.loads(payload)
@@ -123,18 +125,14 @@ def descer_mestres(db: Session, *, filial_id: int, conexao=None) -> dict:
                     chave = str(dados.get("chave") or "").strip()
                     if not chave:
                         continue
+                    coluna_chave = m.codigo if modelo is Produto else m.cpf_cnpj
                     existente = (
                         db.query(modelo)
-                        .filter(
-                            modelo.filial_id == filial_id,
-                            modelo.codigo == chave
-                            if modelo is Produto
-                            else modelo.cpf_cnpj == chave,
-                        )
+                        .filter(m.filial_id == filial_id, coluna_chave == chave)
                         .first()
                     )
                     if existente is None:
-                        novo = modelo(filial_id=filial_id)
+                        novo = m(filial_id=filial_id)
                         setattr(
                             novo,
                             "codigo" if modelo is Produto else "cpf_cnpj",

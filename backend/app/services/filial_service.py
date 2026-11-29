@@ -12,7 +12,7 @@ fundação — outbox persistente, fila consultável e metadados de instalação
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -64,6 +64,22 @@ def atualizar(db: Session, *, filial_id: int, dados: dict, usuario_id: int) -> d
         papel = str(dados["papel"]).strip().upper()
         if papel not in (PAPEL_MATRIZ, PAPEL_FILIAL):
             raise HTTPException(400, "papel deve ser MATRIZ ou FILIAL.")
+        # A matriz é a conta principal do CNPJ: nunca pode ser rebaixada a
+        # filial, e a empresa não pode ter duas matrizes.
+        if filial.papel == PAPEL_MATRIZ and papel == PAPEL_FILIAL:
+            raise HTTPException(400, "A matriz não pode ser rebaixada a filial.")
+        if papel == PAPEL_MATRIZ and filial.papel != PAPEL_MATRIZ:
+            outra_matriz = (
+                db.query(Filial)
+                .filter(
+                    Filial.empresa_id == filial.empresa_id,
+                    Filial.papel == PAPEL_MATRIZ,
+                    Filial.id != filial.id,
+                )
+                .first()
+            )
+            if outra_matriz is not None:
+                raise HTTPException(400, "Já existe uma matriz nesta empresa.")
         dados["papel"] = papel
     for chave, valor in dados.items():
         if valor is not None:
@@ -136,7 +152,7 @@ def registrar_evento(
         operacao=operacao,
         payload=payload or {},
         seq=_proximo_seq(db, filial_id),
-        criado_em=datetime.utcnow(),
+        criado_em=datetime.now(UTC),
     )
     db.add(evento)
     return evento
@@ -165,7 +181,7 @@ def eventos(
 def marcar_enviados(db: Session, *, filial_id: int, uuids: list[str]) -> int:
     if not uuids:
         return 0
-    agora = datetime.utcnow()
+    agora = datetime.now(UTC)
     n = (
         db.query(EventoSync)
         .filter(

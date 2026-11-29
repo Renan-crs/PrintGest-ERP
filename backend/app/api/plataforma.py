@@ -177,7 +177,7 @@ def configurar_sync(payload: SyncConfigIn, db: DbDep, filial: FilialDep, _=admin
 
 @router.get("/sync/status", response_model=ItemResponse[SyncStatusOut])
 def status_sync_neon(db: DbDep, filial: FilialDep, _=admin):
-    return ItemResponse(data=sync_service.status(db, filial_id=filial))
+    return ItemResponse(data=sync_service.estado(db, filial_id=filial))
 
 
 @router.post("/sync/executar", response_model=ItemResponse[dict])

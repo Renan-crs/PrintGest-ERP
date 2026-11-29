@@ -13,9 +13,11 @@ foram mantidas; a emissão antes indisponível agora usa o gateway.
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from datetime import time as dt_time
 from decimal import Decimal
 from typing import Any
+from typing import cast as tcast
 
 from fastapi import HTTPException, status
 from sqlalchemy import String, cast, func, or_
@@ -55,14 +57,21 @@ from app.core.log_seguranca import (
 
 
 def _ibs_cbs_snapshot(
-    db: Session, *, filial_id: int, data: datetime | None
+    db: Session, *, filial_id: int, data: date | datetime | None
 ) -> dict | None:
     """Alíquotas vigentes informadas pelo contador — nunca geradas pelo sistema."""
     try:
         empresa = config_service.empresa_atual(db, filial_id=filial_id)
     except HTTPException:
         return None
-    aliquota = config_service.aliquota_vigente(db, empresa_id=empresa.id, data=data)
+    referencia = (
+        datetime.combine(data, dt_time.min)
+        if isinstance(data, date) and not isinstance(data, datetime)
+        else data
+    )
+    aliquota = config_service.aliquota_vigente(
+        db, empresa_id=empresa.id, data=referencia
+    )
     if aliquota is None:
         return None
     return {
@@ -191,7 +200,7 @@ def _gateway(db, filial_id: int) -> FiscalGateway:
                 )
                 .first()
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - fallback sem gateway configurado
             integracao = None
     return FiscalGateway(integracao=integracao, db=db, filial_id=filial_id)
 
@@ -387,7 +396,7 @@ def _payload_venda(
                 "numero": venda.numero,
                 "data": venda.data_venda.isoformat() if venda.data_venda else None,
             },
-            "emitente": _emitente(db.get(Filial, venda.filial_id)),
+            "emitente": _emitente(tcast(Filial, db.get(Filial, venda.filial_id))),
             "destinatario": _destinatario(venda.cliente, venda.cliente_nome_avulso),
             "valor_total": _decimal_str(venda.valor_total),
             "valor_itens": _decimal_str(venda.valor_itens),
@@ -408,7 +417,7 @@ def _payload_venda(
                     "descricao": item.descricao_avulsa
                     or (
                         (
-                            db.get(Produto, item.produto_id).nome
+                            getattr(db.get(Produto, item.produto_id), "nome", None)
                             if item.produto_id
                             else None
                         )
@@ -441,16 +450,14 @@ def _payload_os(
                 "numero": ordem.numero,
                 "data": ordem.data_emissao.isoformat() if ordem.data_emissao else None,
             },
-            "emitente": _emitente(db.get(Filial, ordem.filial_id)),
+            "emitente": _emitente(tcast(Filial, db.get(Filial, ordem.filial_id))),
             "destinatario": _destinatario(ordem.cliente, None),
             "valor_total": _decimal_str(ordem.valor_total),
             "valor_itens": _decimal_str(ordem.valor_itens),
             "desconto": _decimal_str(ordem.desconto),
             "pagamento": {
                 "forma": str(
-                    ordem.forma_pagamento.value
-                    if hasattr(ordem.forma_pagamento, "value")
-                    else (ordem.forma_pagamento or "")
+                    getattr(ordem.forma_pagamento, "value", ordem.forma_pagamento or "")
                 ),
                 "valor_sinal": _decimal_str(ordem.valor_sinal),
             },

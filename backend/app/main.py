@@ -88,7 +88,9 @@ def _configurar_logging() -> None:
         isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
         for h in root.handlers
     ):
-        console = logging.StreamHandler(stream=sys.stderr or open(os.devnull, "w"))
+        console = logging.StreamHandler(
+            stream=sys.stderr or open(os.devnull, "w")  # noqa: SIM115 - stream vivo
+        )
         console.setFormatter(formatador)
         for filtro in filtros:
             console.addFilter(filtro)

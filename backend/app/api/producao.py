@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -73,12 +74,15 @@ def criar_ficha(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="O insumo precisa ser um produto com controle de estoque.",
         )
-    if body.vigencia_fim is not None and body.vigencia_inicio is not None:
-        if body.vigencia_fim <= body.vigencia_inicio:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="vigencia_fim deve ser maior que vigencia_inicio.",
-            )
+    if (
+        body.vigencia_fim is not None
+        and body.vigencia_inicio is not None
+        and body.vigencia_fim <= body.vigencia_inicio
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="vigencia_fim deve ser maior que vigencia_inicio.",
+        )
     if produto.tipo.value == "servico" and produto.controla_estoque:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -133,7 +137,7 @@ def custo_do_produto(
     custo, consumo, alertas = custo_service.calcular_custo_no_banco(
         db, filial_id=filial, produto_id=produto_id
     )
-    preco = produto.preco_venda or 0
+    preco = Decimal(str(produto.preco_venda or 0))
     return ItemResponse(
         data=CustoServicoOut(
             custo_unitario=custo,

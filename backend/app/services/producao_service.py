@@ -139,7 +139,7 @@ def baixar_consumo(
                 "produto": consumo.insumo_id,
             },
         )
-        if resultado.rowcount != 1:
+        if getattr(resultado, "rowcount", 0) != 1:
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

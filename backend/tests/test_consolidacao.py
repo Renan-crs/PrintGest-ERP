@@ -99,7 +99,7 @@ def test_publicar_mestre_gera_evento_outbox(client, admin_token):
     assert ev.entidade == "mestre:produto"
     assert ev.payload["chave"] == "B015"
 
-    with pytest.raises(Exception):
+    with pytest.raises(Exception):  # noqa: B017 - qualquer falha de validação
         consolidacao_service.publicar_mestre(
             db, filial_id=FILIAL, entidade=" desconhecida", chave="x", payload={}
         )

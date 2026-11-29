@@ -14,7 +14,7 @@ registre a tentativa e mantenha o documento em contingência/rascunho.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urljoin
 
 import httpx
@@ -132,8 +132,8 @@ class FiscalGateway:
                     f"{self._integracao.auth_prefix or ''}{token}"
                 )
                 return cabecalhos
-            except Exception:
-                pass  # cofre indisponível → mantém o token de .env
+            except Exception:  # noqa: BLE001, S110 - cofre indisponível → token de .env
+                pass
         if token:
             nome = (self._cfg.fiscal_gateway_auth_header or "Authorization").strip()
             prefixo = self._cfg.fiscal_gateway_auth_prefix or ""
@@ -197,8 +197,8 @@ class FiscalGateway:
             mensagem=dados.get("mensagem") or dados.get("message"),
             gateway_id=(dados.get("id") or dados.get("ref") or dados.get("gateway_id")),
             chave_acesso=dados.get("chave_acesso") or dados.get("chaveNFe"),
-            numero=dados.get("numero") or dados.get("numero_nota"),
-            serie=dados.get("serie"),
+            numero=cast(int | None, dados.get("numero") or dados.get("numero_nota")),
+            serie=cast(int | None, dados.get("serie")),
             protocolo=dados.get("protocolo"),
             xml_url=dados.get("xml_url") or dados.get("xml"),
             danfe_url=dados.get("danfe_url") or dados.get("danfe"),

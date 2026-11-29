@@ -41,9 +41,9 @@ def _carregar_env_do_executavel() -> None:
 def _garantir_streams() -> None:
     """Evita `sys.stderr=None` em binário windowed (PyInstaller console=False)."""
     if sys.stdout is None:
-        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     if sys.stderr is None:
-        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
 
 
 def _anexar_log_em_arquivo() -> None:

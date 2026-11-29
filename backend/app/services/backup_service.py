@@ -57,6 +57,7 @@ def obter(db: Session, *, filial_id: int) -> dict:
 
 def configurar(db: Session, *, filial_id: int, dados: dict) -> dict:
     cfg = _config(db, filial_id)
+    assert cfg is not None  # criar=True
     horario = dados.get("horario")
     if horario:
         try:
@@ -116,6 +117,7 @@ def aceitar_termo(
         db.commit()
         return termo(db, filial_id=filial_id)
     cfg = _config(db, filial_id)
+    assert cfg is not None  # criar=True
     cfg.neon_espelho = True
     registro = TermoBackup(
         filial_id=filial_id,
@@ -149,6 +151,7 @@ def destino_padrao() -> Path:
 def executar_backup(db: Session, *, filial_id: int, usuario_id: int) -> dict:
     """pg_dump -Fc em destino local. Nunca apaga o dump anterior."""
     cfg = _config(db, filial_id)
+    assert cfg is not None  # criar=True
     destino = Path(cfg.destino) if cfg.destino else destino_padrao()
     destino.mkdir(parents=True, exist_ok=True)
     carimbo = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
@@ -166,6 +169,7 @@ def executar_backup(db: Session, *, filial_id: int, usuario_id: int) -> dict:
             capture_output=True,
             text=True,
             timeout=600,
+            check=False,  # código de retorno é inspecionado logo abaixo
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         ok = processo.returncode == 0 and arquivo.exists()
@@ -202,6 +206,7 @@ def script_restauracao(*, arquivo: str, recriar: bool = False) -> list[str]:
 def rotacionar(db: Session, *, filial_id: int) -> int:
     """Remove dumps antigos DESTE tenant, respeitando retenção."""
     cfg = _config(db, filial_id)
+    assert cfg is not None  # criar=True
     pasta = Path(cfg.destino) if cfg.destino else destino_padrao()
     if not pasta.is_dir():
         return 0

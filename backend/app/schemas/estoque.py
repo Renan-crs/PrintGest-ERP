@@ -43,7 +43,7 @@ class EstoqueResumoOut(BaseModel):
     # Defaults preservam consumidores antigos que constroem o schema direto.
     atencao: int = 0
     normal: int = 0
-    disponivel_total: Decimal = Decimal("0")
+    disponivel_total: Decimal = Decimal(0)
 
 
 class MovimentarIn(BaseModel):

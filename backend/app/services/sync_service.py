@@ -19,7 +19,7 @@ import random
 from datetime import UTC, datetime
 
 import psycopg
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core import cofre_sync
@@ -100,7 +100,7 @@ def enviar_lote(
                 )
                 aceitos.append(ev.uuid)
         conn.commit()
-    except Exception as exc:  # psycopg/rede — não expor detalhes com senha
+    except Exception as exc:  # noqa: BLE001 - psycopg/rede, não expor senha
         if dono:
             conn.rollback()
         erro = f"Falha no envio: {type(exc).__name__}."
@@ -153,7 +153,7 @@ def registrar_url(db: Session, *, filial_id: int, url: str | None) -> dict:
     }
 
 
-def status(db: Session, *, filial_id: int) -> dict:
+def estado(db: Session, *, filial_id: int) -> dict:
     info = filial_service.defasagem(db, filial_id=filial_id)
     return {
         **info,

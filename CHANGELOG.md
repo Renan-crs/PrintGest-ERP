@@ -9,6 +9,32 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [Não publicado] — Correção P0: Matriz principal e CI verde
+
+### Dados (Neon, backup `br-sparkling-lab-b5kh5x0x` / LSN `0/3EF59A8`)
+- Matriz (id 1) passa a `papel=MATRIZ` e permanece como empresa principal
+  (CNPJ `11111111000111`); Filial 2 e Filial 3 passam a `empresa_id=1` e
+  `papel=FILIAL`. Antes cada uma era uma empresa distinta e só a filial 3
+  era MATRIZ.
+- Regra no código (`filial_service.atualizar`): a matriz não pode ser
+  rebaixada a filial e não pode haver duas matrizes na mesma empresa.
+
+### Backend / CI
+- `test_sync_agent_real.py` usa caminho relativo (`Path(__file__)`) em vez de
+  `C:\Compart\...` — eliminava 2 erros no Ubuntu.
+- Teste de segredo das integrações simula cofre reversível quando DPAPI não
+  existe (Linux), mantendo a garantia de máscara em qualquer SO.
+- `mypy`: **43 → 0 erros** (108 arquivos). Correções de tipagem sem mudança
+  de comportamento em integracao, backup, consolidacao, fiscal, sync, vendas,
+  transferencia, producao e balcao.
+- `ruff`: 24 → 0 erros no backend; lint do CI separado em duas etapas para
+  não mascarar falha do `ruff check`.
+
+### Validação
+Backend: 550 passed. `mypy`: 0 erros. `ruff check`/`format`: limpos.
+
+---
+
 ## [Não publicado] — Estoque habilitado na Matriz e filiais
 
 ### Desktop

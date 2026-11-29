@@ -73,6 +73,23 @@ def test_filial_papel_e_instalacao(client, admin_token):
     assert lista["meta"]["total"] == len(lista["data"])
 
 
+def test_matriz_nao_pode_ser_rebaixada_a_filial(client, admin_token):
+    """A matriz é a conta principal do CNPJ — nunca vira filial."""
+    h = _admin(client, admin_token)
+    client.put("/v1/plataforma/filiais/1", headers=h, json={"papel": "matriz"})
+
+    rebaixar = client.put(
+        "/v1/plataforma/filiais/1", headers=h, json={"papel": "filial"}
+    )
+    assert rebaixar.status_code == 400
+    assert "matriz" in rebaixar.json()["detail"].lower()
+
+    ainda_matriz = client.put(
+        "/v1/plataforma/filiais/1", headers=h, json={"papel": "matriz"}
+    )
+    assert ainda_matriz.status_code == 200
+
+
 def test_filial_nao_pode_alterar_outra(client, admin_token):
     db = SessionLocal()
     try:
