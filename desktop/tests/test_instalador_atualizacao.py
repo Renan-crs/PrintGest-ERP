@@ -7,7 +7,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-
 from printgest.core import instalador_atualizacao as ia
 from printgest.core.instalador_atualizacao import ErroAtualizacao
 
@@ -72,7 +71,10 @@ def test_url_fora_do_github_e_rejeitada():
 
 
 def test_http_500_levanta_erro_amigavel():
-    with _cliente(status=500) as cliente, pytest.raises(ErroAtualizacao, match="HTTP 500"):
+    with (
+        _cliente(status=500) as cliente,
+        pytest.raises(ErroAtualizacao, match="HTTP 500"),
+    ):
         ia.baixar_instalador(INFO, cliente)
 
 
@@ -108,21 +110,34 @@ def test_banner_emite_sinal_de_instalacao(app):
     from printgest.ui.widgets_atualizacao import NotificacaoAtualizacao
 
     vistos: list[dict] = []
-    banner = NotificacaoAtualizacao({"versao_nova": "0.5.36", "download_url": INFO["download_url"]})
+    banner = NotificacaoAtualizacao(
+        {"versao_nova": "0.5.36", "download_url": INFO["download_url"]}
+    )
     banner.instalacao_solicitada.connect(vistos.append)
     banner._btn_instalar.click()
     assert vistos[0]["versao_nova"] == "0.5.36"
 
 
 def test_gate_de_perfil_para_instalar(app, monkeypatch):
-    from printgest.ui.tela_principal import TelaPrincipal
     import printgest.ui.tela_principal as modulo
+    from printgest.ui.tela_principal import TelaPrincipal
 
     monkeypatch.setattr(modulo, "modo_estacao", lambda: False)
-    operador = TelaPrincipal(api=object(), usuario={"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "operador"})
+    operador = TelaPrincipal(
+        api=object(),
+        usuario={"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "operador"},
+    )
     assert operador._pode_instalar_atualizacao() is False
 
-    gerente = TelaPrincipal(api=object(), usuario={"id": 2, "nome": "Gestor", "login": "gestor", "nivel_acesso": "gerente"})
+    gerente = TelaPrincipal(
+        api=object(),
+        usuario={
+            "id": 2,
+            "nome": "Gestor",
+            "login": "gestor",
+            "nivel_acesso": "gerente",
+        },
+    )
     assert gerente._pode_instalar_atualizacao() is True
 
     monkeypatch.setattr(modulo, "modo_estacao", lambda: True)
@@ -130,8 +145,8 @@ def test_gate_de_perfil_para_instalar(app, monkeypatch):
 
 
 def test_confirmacao_explica_atualizacao_em_modo_leitura(app, monkeypatch, tmp_path):
-    from printgest.ui.tela_principal import TelaPrincipal
     import printgest.ui.tela_principal as modulo
+    from printgest.ui.tela_principal import TelaPrincipal
 
     monkeypatch.setattr(modulo, "modo_estacao", lambda: False)
     tela = TelaPrincipal(
@@ -143,8 +158,9 @@ def test_confirmacao_explica_atualizacao_em_modo_leitura(app, monkeypatch, tmp_p
     monkeypatch.setattr(
         modulo.QMessageBox,
         "question",
-        lambda _pai, _titulo, texto, *_a, **_k: vistos.append(texto)
-        or modulo.QMessageBox.StandardButton.No,
+        lambda _pai, _titulo, texto, *_a, **_k: (
+            vistos.append(texto) or modulo.QMessageBox.StandardButton.No
+        ),
     )
     tela._instalar_atualizacao(dict(INFO))
     assert vistos
@@ -154,13 +170,18 @@ def test_confirmacao_explica_atualizacao_em_modo_leitura(app, monkeypatch, tmp_p
 
 def test_fluxo_completo_de_instalacao(app, monkeypatch, tmp_path):
     """Confirma → baixa → valida → dispara, sem tocar no processo real."""
-    from printgest.ui.tela_principal import TelaPrincipal
     import printgest.ui.tela_principal as modulo
+    from printgest.ui.tela_principal import TelaPrincipal
 
     monkeypatch.setattr(modulo, "modo_estacao", lambda: False)
-    tela = TelaPrincipal(api=object(), usuario={"id": 1, "nome": "Admin", "login": "admin", "nivel_acesso": "admin"})
+    tela = TelaPrincipal(
+        api=object(),
+        usuario={"id": 1, "nome": "Admin", "login": "admin", "nivel_acesso": "admin"},
+    )
     monkeypatch.setattr(
-        modulo.QMessageBox, "question", lambda *_a, **_k: modulo.QMessageBox.StandardButton.Yes
+        modulo.QMessageBox,
+        "question",
+        lambda *_a, **_k: modulo.QMessageBox.StandardButton.Yes,
     )
     monkeypatch.setattr(modulo.QMessageBox, "information", lambda *_a, **_k: None)
     monkeypatch.setattr(

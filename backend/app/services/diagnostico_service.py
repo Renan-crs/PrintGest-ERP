@@ -35,11 +35,7 @@ _ESTADOS = {
 def _sanitizar(valor: Any) -> Any:
     if isinstance(valor, dict):
         return {
-            k: (
-                "***"
-                if _PADRAO_SEGREDO.search(str(k))
-                else _sanitizar(v)
-            )
+            k: ("***" if _PADRAO_SEGREDO.search(str(k)) else _sanitizar(v))
             for k, v in valor.items()
         }
     if isinstance(valor, (list, tuple)):
@@ -120,7 +116,8 @@ def diagnosticar(db: Session) -> dict:
         "max_estacoes": redgest.get("max_estacoes") or ents.get("max_estacoes"),
         "max_filiais": redgest.get("max_filiais") or ents.get("max_filiais"),
         "modulos_habilitados": sorted(str(m) for m in modulos),
-        "instalacao_id": redgest.get("instalacao_id") or getattr(lic, "client_id", None),
+        "instalacao_id": redgest.get("instalacao_id")
+        or getattr(lic, "client_id", None),
         "instalacao_nome": redgest.get("nome_instalacao"),
         "papel": redgest.get("papel"),
         "licenca_id": getattr(lic, "licenca_redgest_id", None),

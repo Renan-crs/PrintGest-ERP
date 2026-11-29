@@ -49,44 +49,45 @@ def _resolver_familia() -> str:
         return FONT_FAMILY
     return "Segoe UI" if "Segoe UI" in familias else familias[0]
 
+
 _ASSETS = Path(__file__).resolve().parent / "assets"
 
 CORES = {
     # --- superfícies (janela clara do macOS)
-    "canvas": "#F5F5F7",          # systemGray6 — fundo de janela
-    "surface": "#FFFFFF",         # cartões, barras, campos
-    "surface-muted": "#F5F5F7",   # hovers/repouso de controles
+    "canvas": "#F5F5F7",  # systemGray6 — fundo de janela
+    "surface": "#FFFFFF",  # cartões, barras, campos
+    "surface-muted": "#F5F5F7",  # hovers/repouso de controles
     # --- traços
-    "borda": "#D8D8DC",           # separador (hairline)
-    "borda-forte": "#C7C7CC",     # systemGray3
+    "borda": "#D8D8DC",  # separador (hairline)
+    "borda-forte": "#C7C7CC",  # systemGray3
     # --- texto
-    "texto": "#1D1D1F",           # label
-    "texto-muted": "#6E6E73",     # secondaryLabel
+    "texto": "#1D1D1F",  # label
+    "texto-muted": "#6E6E73",  # secondaryLabel
     # --- acento
-    "primary": "#0071E3",         # azul de sistema
+    "primary": "#0071E3",  # azul de sistema
     "primary-hover": "#0077ED",
     "primary-active": "#0068C8",
     "primary-container": "#EAF3FF",  # tint de seleção
     "on-primary": "#FFFFFF",
-    "tertiary": "#AF52DE",        # roxo de sistema
+    "tertiary": "#AF52DE",  # roxo de sistema
     # --- estados
     # verde legível. `#248A3D` sobre branco dava 4,40:1 — abaixo do 4,5:1 exigido
     # para texto normal. `#1B7031` sobe para 4,80:1 no branco e 4,55:1 sobre o
     # próprio container (badges), mantendo a mesma família de verde.
-    "sucesso": "#1B7031",         # verde legível
+    "sucesso": "#1B7031",  # verde legível
     "sucesso-container": "#E3F3E7",
-    "atencao": "#B25000",         # laranja legível
+    "atencao": "#B25000",  # laranja legível
     "atencao-hover": "#93400A",
     "atencao-container": "#FFF4E8",
     "atencao-borda": "#F3C99A",
-    "erro": "#D70015",            # vermelho de sistema
+    "erro": "#D70015",  # vermelho de sistema
     "erro-container": "#FCEEEE",
     "erro-borda": "#F2B8BC",
     "focus": "#0071E3",
     # Revisão da tela de ativação (out/2026): texto de ação sobre o canvas
     # (4,34:1 do primary ficava abaixo de 4,5:1) e borda de campo >= 3:1.
-    "acao": "#0066CC",           # links/botões de texto sobre canvas (5,1:1)
-    "borda-campo": "#8E8E93",     # borda de campo da ativação (3,3:1 no branco)
+    "acao": "#0066CC",  # links/botões de texto sobre canvas (5,1:1)
+    "borda-campo": "#8E8E93",  # borda de campo da ativação (3,3:1 no branco)
 }
 
 _QSS = """
@@ -678,6 +679,31 @@ QWidget#bannerAviso {
     border: 1px solid %atencao-borda%;
     border-radius: 8px;
 }
+
+/* Sistema central de notificações — um único visual para atualização,
+   estoque crítico e qualquer outro aviso não bloqueante. */
+QWidget#notificacao { margin: 0; padding: 0; background: transparent; }
+QWidget#cartaoNotificacao {
+    background-color: %atencao-container%;
+    border: 1px solid %atencao-borda%;
+    border-radius: 8px;
+}
+QWidget#notificacao[severidade="erro"] QWidget#cartaoNotificacao {
+    background-color: %erro-container%;
+    border-color: %erro-borda%;
+}
+QWidget#notificacao[severidade="info"] QWidget#cartaoNotificacao {
+    background-color: %surface-muted%;
+    border-color: %borda%;
+}
+QWidget#notificacao[severidade="sucesso"] QWidget#cartaoNotificacao {
+    background-color: %sucesso-container%;
+    border-color: %sucesso%;
+}
+QLabel#tituloNotificacao { font-weight: 600; color: %texto%; }
+QLabel#mensagemNotificacao { color: %texto%; }
+QPushButton#acaoNotificacao { padding: 4px 10px; }
+QPushButton#btnFecharNotificacao { border: none; font-weight: 600; }
 
 /* ============== Tela de Ativação (revisão out/2026) =====================
    Escopo por objectName/property: nada aqui alcança as demais telas.

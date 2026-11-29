@@ -15,11 +15,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest import APP_NAME, __version__
+from printgest import __version__
 from printgest.core.api import Api, ApiError
 from printgest.core.notificacao import mensagem_segura
 from printgest.core.tarefas import rodar
-from printgest.ui.widgets import aplicar_estilo, badge, botao_com_atalho, estado_sucesso, estado_erro, estado_muted
+from printgest.ui.widgets import (
+    aplicar_estilo,
+    badge,
+    botao_com_atalho,
+    estado_erro,
+    estado_muted,
+    estado_sucesso,
+)
 
 TITULO = "Acesso ao Sistema"
 
@@ -63,9 +70,7 @@ class PrimeiroAcessoDialog(QDialog):
         self._campo_login = self._linha(layout, "Login", "seu.usuario", False)
         self._campo_login.setText(login)
         self._campo_nova = self._linha(layout, "Nova senha", "", True)
-        self._campo_confirmar = self._linha(
-            layout, "Confirmar nova senha", "", True
-        )
+        self._campo_confirmar = self._linha(layout, "Confirmar nova senha", "", True)
         self._campo_confirmar.returnPressed.connect(self._definir)
 
         acoes = QHBoxLayout()
@@ -197,9 +202,7 @@ class LoginWindow(QMainWindow):
         self._campo_usuario = self._linha_form(
             card_layout, "Usuário", "seu.usuario", False
         )
-        self._campo_senha = self._linha_form(
-            card_layout, "Senha", "", True
-        )
+        self._campo_senha = self._linha_form(card_layout, "Senha", "", True)
         self._campo_senha.returnPressed.connect(self._tentar_login)
 
         self._status = QLabel("")
@@ -207,9 +210,7 @@ class LoginWindow(QMainWindow):
         card_layout.addWidget(self._status)
 
         card_layout.addSpacing(4)
-        btn_entrar = botao_com_atalho(
-            "Entrar no Sistema", "F10 / Enter", "primary"
-        )
+        btn_entrar = botao_com_atalho("Entrar no Sistema", "F10 / Enter", "primary")
         btn_entrar[1].clicked.connect(self._tentar_login)
         btn_sair = botao_com_atalho("Sair", "Esc")
         btn_sair[1].clicked.connect(self.saida.emit)
@@ -219,9 +220,7 @@ class LoginWindow(QMainWindow):
         acoes.addWidget(btn_sair[0], 1)
         card_layout.addLayout(acoes)
 
-        self._btn_primeiro_acesso = QPushButton(
-            "Primeiro acesso — definir senha"
-        )
+        self._btn_primeiro_acesso = QPushButton("Primeiro acesso — definir senha")
         self._btn_primeiro_acesso.setProperty("link", "true")
         self._btn_primeiro_acesso.clicked.connect(self._abrir_primeiro_acesso)
         card_layout.addWidget(
@@ -274,7 +273,9 @@ class LoginWindow(QMainWindow):
             estado_sucesso(self._status)
 
         def erro(msg: str) -> None:
-            self._status.setText("● Local API Service sem resposta — verifique o daemon")
+            self._status.setText(
+                "● Local API Service sem resposta — verifique o daemon"
+            )
             self._status.setToolTip(mensagem_segura(msg))
             estado_erro(self._status)
 
@@ -290,7 +291,7 @@ class LoginWindow(QMainWindow):
         if not senha:
             self._erro.setText(
                 "Informe a senha. Se este é seu primeiro acesso, clique em "
-                "\"Primeiro acesso — definir senha\"."
+                '"Primeiro acesso — definir senha".'
             )
             self._campo_senha.setFocus()
             return

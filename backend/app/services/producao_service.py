@@ -15,10 +15,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import text as sa_text
 from sqlalchemy.orm import Session
 
-from app.models.cadastros import MovimentoEstoque, ProdutoEstoque
+from app.models.cadastros import MovimentoEstoque
 from app.models.enums import OrigemMov, TipoMovEstoque
 from app.models.movimento import OrdemServico, OrdemServicoItem
-from app.models.producao import FichaConsumo, OsItemConsumo
+from app.models.producao import OsItemConsumo
 from app.schemas.producao import BaixarConsumoIn
 from app.services.custo_service import (
     fichas_vigentes,
@@ -26,9 +26,7 @@ from app.services.custo_service import (
 )
 
 
-def prever_consumo(
-    db: Session, *, filial_id: int, item: OrdemServicoItem
-) -> int:
+def prever_consumo(db: Session, *, filial_id: int, item: OrdemServicoItem) -> int:
     """Grava/atualiza o consumo previsto do item a partir das fichas vigentes.
 
     Linhas já baixadas nunca são alteradas. Retorna quantas linhas foram

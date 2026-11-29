@@ -17,13 +17,12 @@ import json
 
 import httpx
 import pytest
-from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt
-from PySide6.QtGui import QDropEvent
-from PySide6.QtWidgets import QLabel, QMessageBox, QVBoxLayout, QWidget
-
 from printgest.core.api import Api
 from printgest.ui.kanban import MIME_CARTAO
 from printgest.ui.modulos.projetos import DialogoCartao, DialogoListas, PaginaProjetos
+from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt
+from PySide6.QtGui import QDropEvent
+from PySide6.QtWidgets import QLabel, QMessageBox, QVBoxLayout, QWidget
 
 
 def _lista(ident: int, nome: str) -> dict:
@@ -162,7 +161,11 @@ def _handler(request: httpx.Request) -> httpx.Response:
 
     if caminho == "/v1/projetos/cartoes" and metodo == "POST":
         dados = json.loads(request.content)
-        novo = _cartao(max((c["id"] for c in ESTADO["cartoes"]), default=0) + 1, dados["lista_id"], dados["titulo"])
+        novo = _cartao(
+            max((c["id"] for c in ESTADO["cartoes"]), default=0) + 1,
+            dados["lista_id"],
+            dados["titulo"],
+        )
         for campo in ("descricao", "data_inicio", "data_entrega", "lembrete_min"):
             novo[campo] = dados.get(campo)
         ESTADO["cartoes"].append(novo)
@@ -200,7 +203,9 @@ def _handler(request: httpx.Request) -> httpx.Response:
             if dados.get("versao") != cartao["versao"]:
                 return httpx.Response(409, json={"detail": "Versão desatualizada."})
             cartao["lista_id"] = dados["lista_id"]
-            cartao["posicao"] = f"{cartao['posicao'].split('.')[0]}.{dados['posicao']:06d}"
+            cartao["posicao"] = (
+                f"{cartao['posicao'].split('.')[0]}.{dados['posicao']:06d}"
+            )
             cartao["posicao_indice"] = dados["posicao"]
             cartao["versao"] += 1
             return httpx.Response(200, json={"data": cartao})
@@ -285,7 +290,9 @@ def _handler(request: httpx.Request) -> httpx.Response:
 
 def _api() -> Api:
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}})
+    api.autenticar(
+        {"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}}
+    )
     return api
 
 
@@ -315,6 +322,7 @@ def _soltar(coluna, item_id, y: int = 12) -> None:
 
 
 # --------------------------------------------------------------- quadro
+
 
 def test_quadro_renderiza_listas_e_cartoes():
     pagina = _pagina()
@@ -378,6 +386,7 @@ def test_quadro_sem_rolagem_horizontal(app):
 
 # ------------------------------------------------------------ movimentação
 
+
 def test_soltar_em_outra_lista_move_com_indice_e_versao():
     pagina = _pagina()
     _soltar(pagina._quadro.coluna("3"), 12)
@@ -423,6 +432,7 @@ def test_drop_event_calcula_indice_pela_metade_do_cartao():
 
 # --------------------------------------------------------------- modo leitura
 
+
 def test_modo_leitura_bloqueia_arraste_e_botoes():
     pagina = _pagina(modo_leitura=True)
     coluna = pagina._quadro.coluna("1")
@@ -442,6 +452,7 @@ def test_modo_leitura_mover_avisa_e_nao_grava(monkeypatch):
 
 # ----------------------------------------------------------- RBAC de estrutura
 
+
 def test_botao_de_listas_so_para_gestor():
     assert _pagina(nivel="gerente")._btn_listas.isHidden() is False
     assert _pagina(nivel="operador")._btn_listas.isHidden() is True
@@ -456,12 +467,17 @@ def test_novo_cartao_sem_listas_avisa(monkeypatch):
     pagina._novo_cartao()
     assert "lista" in avisos[0].lower()
 
+
 # --------------------------------------------------------------- ficha cartão
+
 
 def test_dialogo_cria_cartao():
     api = _api()
     dialogo = DialogoCartao(
-        api, listas=copy.deepcopy(_LISTAS), usuarios=copy.deepcopy(_USUARIOS), lista_padrao=2
+        api,
+        listas=copy.deepcopy(_LISTAS),
+        usuarios=copy.deepcopy(_USUARIOS),
+        lista_padrao=2,
     )
     dialogo._titulo.definir("Novo trabalho")
     dialogo._salvar()
@@ -485,7 +501,10 @@ def test_dialogo_edita_e_atribui():
     api = _api()
     cartao = copy.deepcopy(next(c for c in ESTADO["cartoes"] if c["id"] == 10))
     dialogo = DialogoCartao(
-        api, cartao=cartao, listas=copy.deepcopy(_LISTAS), usuarios=copy.deepcopy(_USUARIOS)
+        api,
+        cartao=cartao,
+        listas=copy.deepcopy(_LISTAS),
+        usuarios=copy.deepcopy(_USUARIOS),
     )
     dialogo._titulo.definir("Banner revisado")
     dialogo._responsavel.definir(7)
@@ -511,15 +530,15 @@ def test_dialogo_adiciona_e_remove_membro():
     cartao = copy.deepcopy(next(c for c in ESTADO["cartoes"] if c["id"] == 12))
     dialogo = DialogoCartao(api, cartao=cartao, usuarios=copy.deepcopy(_USUARIOS))
 
-    dialogo._novo_membro.setCurrentIndex(
-        dialogo._novo_membro.findData(1)
-    )
+    dialogo._novo_membro.setCurrentIndex(dialogo._novo_membro.findData(1))
     dialogo._adicionar_membro()
     atual = next(c for c in ESTADO["cartoes"] if c["id"] == 12)
     assert any(m["usuario_id"] == 1 for m in atual["membros"])
 
     # Reabre com o estado atualizado e remove o membro recém-adicionado.
-    dialogo2 = DialogoCartao(api, cartao=copy.deepcopy(atual), usuarios=copy.deepcopy(_USUARIOS))
+    dialogo2 = DialogoCartao(
+        api, cartao=copy.deepcopy(atual), usuarios=copy.deepcopy(_USUARIOS)
+    )
     item = next(
         dialogo2._membros.item(i)
         for i in range(dialogo2._membros.count())
@@ -539,6 +558,7 @@ def test_dialogo_modo_leitura_desabilita_salvar():
 
 
 # --------------------------------------------------------------- listas
+
 
 def test_dialogo_listas_cria_e_renomeia():
     api = _api()

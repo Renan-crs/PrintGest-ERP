@@ -15,10 +15,10 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QMessageBox,
-    QGroupBox,
     QPushButton,
     QScrollArea,
     QSplitter,
@@ -26,10 +26,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest.core import catalogos
+from printgest.core import catalogos, tarefas
 from printgest.core.api import Api
 from printgest.core.notificacao import mensagem_segura, titulo_erro
-import printgest.core.tarefas as tarefas
 from printgest.ui.busca import CampoBusca
 from printgest.ui.formulario import (
     CampoCheck,
@@ -209,7 +208,9 @@ class PaginaCrud(QWidget):
         col.addWidget(self._tabela, 1)
 
         self._paginador = Paginador()
-        self._paginador.mudou.connect(lambda offset: self.recarregar(self._busca.texto(), offset))
+        self._paginador.mudou.connect(
+            lambda offset: self.recarregar(self._busca.texto(), offset)
+        )
         pag_linha = QWidget()
         pag_layout = QHBoxLayout(pag_linha)
         pag_layout.setContentsMargins(14, 8, 14, 8)
@@ -226,7 +227,9 @@ class PaginaCrud(QWidget):
 
         self._painel_form = QScrollArea()
         self._painel_form.setWidgetResizable(True)
-        self._painel_form.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._painel_form.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         self._painel_col.addWidget(self._painel_form, 1)
 
         if self.FORM_EM_TELA_CHEIA:
@@ -424,7 +427,11 @@ class PaginaCrud(QWidget):
             return
         dado = self._tabela.objeto_selecionado() or {}
         # Estoque devolve `produto_id`; os demais cadastros devolvem `id`.
-        item_id = (dado.get("id") or dado.get("produto_id")) if isinstance(dado, dict) else None
+        item_id = (
+            (dado.get("id") or dado.get("produto_id"))
+            if isinstance(dado, dict)
+            else None
+        )
         if item_id is None:
             return
         rotulo = str(
@@ -453,7 +460,8 @@ class PaginaCrud(QWidget):
 
         def erro(msg: str, status: int | None = None) -> None:
             QMessageBox.warning(
-                self, titulo_erro(status, msg, "Não foi possível excluir"),
+                self,
+                titulo_erro(status, msg, "Não foi possível excluir"),
                 mensagem_segura(msg),
             )
 
@@ -543,7 +551,7 @@ class PaginaCrud(QWidget):
 
     def _validar(self):
         """Retorna (mensagem, campo) quando inválido; None se OK."""
-        return None
+        return
 
     def _salvar(self) -> None:
         problema = self._validar()

@@ -14,11 +14,9 @@ from typing import Any
 
 import httpx
 from fastapi import HTTPException, status
-from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.core import cofre_integracoes
-from app.models.core import Usuario
 from app.models.enums import TipoIntegracao
 from app.models.integracao import Integracao, IntegracaoEvento
 
@@ -101,11 +99,7 @@ def registrar_evento(
 def _sanitizar(valor: Any) -> Any:
     if isinstance(valor, dict):
         return {
-            ch: (
-                "***"
-                if _SEGREDOS.search(str(ch))
-                else _sanitizar(item)
-            )
+            ch: ("***" if _SEGREDOS.search(str(ch)) else _sanitizar(item))
             for ch, item in valor.items()
         }
     if isinstance(valor, (list, tuple)):
@@ -206,9 +200,9 @@ def excluir(db: Session, *, item_id: int, filial_id: int, usuario_id: int) -> No
     cofre_integracoes.remover_integracao(filial_id, item.id)
     # Mantém a auditoria (eventos passam a ter integracao_id = NULL) antes
     # de apagar o registro — o FK não permite exclusão com eventos ligados.
-    db.query(IntegracaoEvento).filter(
-        IntegracaoEvento.integracao_id == item.id
-    ).update({IntegracaoEvento.integracao_id: None}, synchronize_session=False)
+    db.query(IntegracaoEvento).filter(IntegracaoEvento.integracao_id == item.id).update(
+        {IntegracaoEvento.integracao_id: None}, synchronize_session=False
+    )
     registrar_evento(
         db,
         filial_id=filial_id,

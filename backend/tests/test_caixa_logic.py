@@ -72,16 +72,22 @@ def test_fechamento_duplicado_e_movimento_em_caixa_fechado(client, admin_token):
     assert r.status_code == 200, r.text
     assert r.json()["data"]["diferenca"] == "0.00"
 
-    assert client.post(
-        f"/v1/financeiro/caixa/{caixa['id']}/fechar",
-        headers=h,
-        json={"valor_informado": 100},
-    ).status_code == 409
-    assert client.post(
-        f"/v1/financeiro/caixa/{caixa['id']}/movimento",
-        headers=h,
-        json={"tipo": "suprimento", "valor": 10},
-    ).status_code == 409
+    assert (
+        client.post(
+            f"/v1/financeiro/caixa/{caixa['id']}/fechar",
+            headers=h,
+            json={"valor_informado": 100},
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/v1/financeiro/caixa/{caixa['id']}/movimento",
+            headers=h,
+            json={"tipo": "suprimento", "valor": 10},
+        ).status_code
+        == 409
+    )
 
 
 def test_sangria_acima_do_saldo_e_rejeitada(client, admin_token):
@@ -111,19 +117,28 @@ def test_outro_usuario_nao_opera_caixa_alheio(client, admin_token):
     login, senha = _criar_usuario(client, admin_token, NivelAcesso.CAIXA)
     outro = auth(client, _login_usuario(client, login, senha))
 
-    assert client.get(
-        f"/v1/financeiro/caixa/{caixa['id']}/extrato", headers=outro
-    ).status_code == 404
-    assert client.post(
-        f"/v1/financeiro/caixa/{caixa['id']}/movimento",
-        headers=outro,
-        json={"tipo": "suprimento", "valor": 10},
-    ).status_code == 404
-    assert client.post(
-        f"/v1/financeiro/caixa/{caixa['id']}/fechar",
-        headers=outro,
-        json={"valor_informado": 100},
-    ).status_code == 404
+    assert (
+        client.get(
+            f"/v1/financeiro/caixa/{caixa['id']}/extrato", headers=outro
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/v1/financeiro/caixa/{caixa['id']}/movimento",
+            headers=outro,
+            json={"tipo": "suprimento", "valor": 10},
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/v1/financeiro/caixa/{caixa['id']}/fechar",
+            headers=outro,
+            json={"valor_informado": 100},
+        ).status_code
+        == 404
+    )
 
 
 def test_abertura_concorrente_perdedor_recebe_409(client, admin_token):
@@ -131,7 +146,12 @@ def test_abertura_concorrente_perdedor_recebe_409(client, admin_token):
 
     db = SessionLocal()
     try:
-        uid = db.query(Usuario).filter(Usuario.login == settings.admin_inicial_login).first().id
+        uid = (
+            db.query(Usuario)
+            .filter(Usuario.login == settings.admin_inicial_login)
+            .first()
+            .id
+        )
     finally:
         db.close()
 
@@ -142,7 +162,9 @@ def test_abertura_concorrente_perdedor_recebe_409(client, admin_token):
         try:
             barreira.wait(timeout=10)
             financeiro_service.abrir_caixa(
-                sessao, filial_id=1, usuario_id=uid,
+                sessao,
+                filial_id=1,
+                usuario_id=uid,
                 dados=AbrirCaixaIn(valor_abertura=0),
             )
             return 200
@@ -164,14 +186,18 @@ def test_fechamento_automatico_todas_as_filiais(client, admin_token):
     db = SessionLocal()
     try:
         empresa = db.query(Empresa).first()
-        destino = Filial(empresa_id=empresa.id, nome=f"Filial Auto {uuid.uuid4().hex[:6]}")
+        destino = Filial(
+            empresa_id=empresa.id, nome=f"Filial Auto {uuid.uuid4().hex[:6]}"
+        )
         db.add(destino)
         db.commit()
         admin = db.query(Usuario).order_by(Usuario.id).first()
         db.add(
             Caixa(
-                filial_id=destino.id, usuario_id=admin.id,
-                status="aberto", valor_abertura=25,
+                filial_id=destino.id,
+                usuario_id=admin.id,
+                status="aberto",
+                valor_abertura=25,
             )
         )
         db.commit()
@@ -203,17 +229,17 @@ def test_cancelamento_venda_estorna_o_caixa(client, admin_token):
     venda = _vender(client, admin_token, produto["id"], quantidade=3).json()["data"]
     assert _saldo(caixa["id"]) == 60
 
-    r = client.delete(
-        f"/v1/vendas/{venda['id']}", headers=auth(client, admin_token)
-    )
+    r = client.delete(f"/v1/vendas/{venda['id']}", headers=auth(client, admin_token))
     assert r.status_code == 204, r.text
     assert _saldo(caixa["id"]) == 0
 
     db = SessionLocal()
     try:
         tipos = [
-            m.tipo for m in db.query(MovimentoCaixa)
-            .filter(MovimentoCaixa.caixa_id == caixa["id"]).all()
+            m.tipo
+            for m in db.query(MovimentoCaixa)
+            .filter(MovimentoCaixa.caixa_id == caixa["id"])
+            .all()
         ]
     finally:
         db.close()
@@ -223,17 +249,29 @@ def test_cancelamento_venda_estorna_o_caixa(client, admin_token):
 
 def test_validacoes_de_schema(client, admin_token):
     h = auth(client, admin_token)
-    assert client.post(
-        "/v1/financeiro/caixa/abrir", headers=h,
-        json={"valor_abertura": -1},
-    ).status_code == 422
+    assert (
+        client.post(
+            "/v1/financeiro/caixa/abrir",
+            headers=h,
+            json={"valor_abertura": -1},
+        ).status_code
+        == 422
+    )
 
     caixa = _abrir(client, admin_token)
-    assert client.post(
-        f"/v1/financeiro/caixa/{caixa['id']}/fechar", headers=h,
-        json={"valor_informado": -1},
-    ).status_code == 422
-    assert client.post(
-        f"/v1/financeiro/caixa/{caixa['id']}/movimento", headers=h,
-        json={"tipo": "suprimento", "valor": 0},
-    ).status_code == 422
+    assert (
+        client.post(
+            f"/v1/financeiro/caixa/{caixa['id']}/fechar",
+            headers=h,
+            json={"valor_informado": -1},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"/v1/financeiro/caixa/{caixa['id']}/movimento",
+            headers=h,
+            json={"tipo": "suprimento", "valor": 0},
+        ).status_code
+        == 422
+    )

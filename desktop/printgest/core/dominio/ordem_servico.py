@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
-from typing import Literal
 
 # ESPELHO do enum `FormaPagamento` do backend (app/models/enums.py).
 # `transferencia`/`cheque`/`outro` NÃO existem no enum do banco e geravam 422
@@ -81,7 +80,11 @@ _STATUS_DESTINO = {
 # Etapas do quadro de Projetos. "Aguardando" agrupa `aberto` e `aprovado` — o
 # orçamento aprovado ainda não entrou em produção (ver docs/revisao_projetos.md).
 _COLUNAS_QUADRO = [
-    ("aguardando", "Aguardando", ("aberto", "aguardando_arte", "aguardando_aprovacao", "aprovado")),
+    (
+        "aguardando",
+        "Aguardando",
+        ("aberto", "aguardando_arte", "aguardando_aprovacao", "aprovado"),
+    ),
     ("producao", "Em produção", ("producao",)),
     ("pronta", "Prontas", ("pronta",)),
     ("entregue", "Entregues", ("entregue",)),
@@ -137,7 +140,9 @@ def validar_os_criacao(
     return erros
 
 
-def validar_transicao_status(status_atual: str, status_novo: str) -> tuple[bool, str | None]:
+def validar_transicao_status(
+    status_atual: str, status_novo: str
+) -> tuple[bool, str | None]:
     """Valida transição de status. Retorna (ok, mensagem_erro)."""
     if status_novo == "cancelado":
         if status_atual in ("entregue", "convertido"):
@@ -149,7 +154,10 @@ def validar_transicao_status(status_atual: str, status_novo: str) -> tuple[bool,
         return False, f"Status '{status_atual}' não permite avanço."
 
     if status_novo != proximo:
-        return False, f"Transição inválida: {status_atual} → {status_novo}. Próximo: {proximo}."
+        return (
+            False,
+            f"Transição inválida: {status_atual} → {status_novo}. Próximo: {proximo}.",
+        )
 
     return True, None
 
@@ -207,25 +215,27 @@ def status_badge_class(status: str) -> str:
 
 def ordenar_por_status(os_list: list[dict]) -> list[dict]:
     """Ordena lista de OS/Orçamentos por status (ordem do fluxo) e depois por número."""
-    return sorted(os_list, key=lambda o: (STATUS_ORDEM.get(o.get("status", ""), 99), -o.get("numero", 0)))
+    return sorted(
+        os_list,
+        key=lambda o: (STATUS_ORDEM.get(o.get("status", ""), 99), -o.get("numero", 0)),
+    )
 
 
 __all__ = [
-    "StatusOs",
-    "TipoOs",
-    "rotulo_status",
-    "proximo_status",
-    "validar_transicao",
-    "rotulo_proximo_status",
-    "validar_os_criacao",
-    "validar_transicao_status",
-    "calcular_valor_total",
     "FORMAS_PAGAMENTO",
     "FORMA_PAGAMENTO_LABEL",
-    "STATUS_ORDEM",
     "STATUS_CLASSE",
     "STATUS_ORDEM",
     "TIPOS_OS",
-    "status_badge_class",
+    "StatusOs",
+    "TipoOs",
+    "calcular_valor_total",
     "ordenar_por_status",
+    "proximo_status",
+    "rotulo_proximo_status",
+    "rotulo_status",
+    "status_badge_class",
+    "validar_os_criacao",
+    "validar_transicao",
+    "validar_transicao_status",
 ]

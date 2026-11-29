@@ -68,7 +68,8 @@ def _vender(client, admin_token, produto_id, quantidade=1, **extra):
 def _saldo(client, admin_token, produto_id) -> Decimal:
     # limit alto: suíte cria dezenas de produtos e a lista padrão é paginada.
     resp = client.get(
-        "/v1/estoque", headers=auth(client, admin_token),
+        "/v1/estoque",
+        headers=auth(client, admin_token),
         params={"limit": 200},
     )
     assert resp.status_code == 200, resp.text

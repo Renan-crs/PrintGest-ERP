@@ -29,27 +29,24 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMenu,
     QMessageBox,
-    QInputDialog,
     QPushButton,
-    QToolButton,
     QScrollArea,
-    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from printgest.core import catalogos
+from printgest.core import catalogos, tarefas
 from printgest.core.api import Api
-from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.core.dominio import FORMAS_PAGAMENTO
-from printgest.core.rbac import pode_abrir
-import printgest.core.tarefas as tarefas
+from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.ui.busca import CampoBusca
 from printgest.ui.formulario import (
     CampoCheck,
@@ -70,13 +67,12 @@ from printgest.ui.widgets import (
     FlowLayout,
     PilhaResponsiva,
     aplicar_estilo,
-    estado_primario,
-    estado_sucesso,
+    estado_atencao,
     estado_erro,
     estado_muted,
-    estado_atencao,
-    estado_danger,
+    estado_primario,
     estado_secundario,
+    estado_sucesso,
 )
 
 # Formas que aceitam parcelamento (mostram o campo "Parcelas").
@@ -94,7 +90,7 @@ _ROTULO_STATUS = {"ok": "Finalizada", "cancelado": "Cancelada"}
 def _dec(valor) -> Decimal:
     """Decimal tolerante ao formato brasileiro ('1.234,56'); vazio/inválido → 0."""
     dec = para_decimal(valor)
-    return Decimal("0") if dec is None else dec
+    return Decimal(0) if dec is None else dec
 
 
 def _texto_numero(valor) -> str:
@@ -140,10 +136,10 @@ class _TabelaItensVenda(QTableWidget):
     item mantém o conteúdo completo.
     """
 
-    def minimumSizeHint(self) -> QSize:  # noqa: N802 (API Qt)
+    def minimumSizeHint(self) -> QSize:
         return QSize(0, super().minimumSizeHint().height())
 
-    def resizeEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def resizeEvent(self, evento) -> None:
         super().resizeEvent(evento)
         self._limitar_colunas()
 
@@ -309,16 +305,12 @@ class EditorItensVenda(QWidget):
         self._tabela.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows
         )
-        self._tabela.setSelectionMode(
-            QAbstractItemView.SelectionMode.SingleSelection
-        )
+        self._tabela.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._tabela.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
             | QAbstractItemView.EditTrigger.EditKeyPressed
         )
-        self._tabela.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
+        self._tabela.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         cab = self._tabela.horizontalHeader()
         cab.setStretchLastSection(False)
         cab.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -394,14 +386,8 @@ class EditorItensVenda(QWidget):
         alvo = texto.strip().lower()
         if not alvo:
             return set()
-        diretos = {
-            pid
-            for chave, pid in self._por_codigo.items()
-            if alvo in chave
-        }
-        nomes = {
-            pid for nome, pid in self._por_nome.items() if alvo in nome
-        }
+        diretos = {pid for chave, pid in self._por_codigo.items() if alvo in chave}
+        nomes = {pid for nome, pid in self._por_nome.items() if alvo in nome}
         return diretos | nomes
 
     # ------------------------------------------------------------- itens
@@ -456,7 +442,11 @@ class EditorItensVenda(QWidget):
             self._adicionar_produto(produto_id)
 
         def erro(msg: str, status: int | None = None) -> None:
-            status = status if status is not None else getattr(self._api, "ultimo_status", None)
+            status = (
+                status
+                if status is not None
+                else getattr(self._api, "ultimo_status", None)
+            )
             if status == 404:
                 self._produto_nao_encontrado(texto)
             elif status in (401, 423):
@@ -543,7 +533,7 @@ class EditorItensVenda(QWidget):
             dado["valor_unitario"] = str(unit)
             texto = _texto_moeda_editavel(unit)
         elif item.column() == self._COL_DESC_ITEM:
-            desc = max(Decimal("0"), _dec(item.text()))
+            desc = max(Decimal(0), _dec(item.text()))
             dado["desconto"] = str(desc)
             texto = _texto_moeda_editavel(desc)
         else:
@@ -560,17 +550,12 @@ class EditorItensVenda(QWidget):
 
     def _descricao(self, item: dict) -> str:
         produto = self._produtos.get(item.get("produto_id"))
-        return (
-            (produto or {}).get("nome")
-            or item.get("descricao_avulsa")
-            or "—"
-        )
+        return (produto or {}).get("nome") or item.get("descricao_avulsa") or "—"
 
     def _total_linha(self, linha: int) -> Decimal:
         item = self._itens[linha]
-        return (
-            _dec(item.get("valor_unitario")) * _dec(item.get("quantidade"))
-            - _dec(item.get("desconto"))
+        return _dec(item.get("valor_unitario")) * _dec(item.get("quantidade")) - _dec(
+            item.get("desconto")
         )
 
     @staticmethod
@@ -601,9 +586,7 @@ class EditorItensVenda(QWidget):
         self._tabela.setRowCount(0)
         self._tabela.setRowCount(len(self._itens))
         for linha, item in enumerate(self._itens):
-            self._tabela.setItem(
-                linha, self._COL_SEQ, self._celula(f"{linha + 1:02d}")
-            )
+            self._tabela.setItem(linha, self._COL_SEQ, self._celula(f"{linha + 1:02d}"))
             self._tabela.setItem(
                 linha, self._COL_DESC, self._celula(self._descricao(item))
             )
@@ -615,9 +598,11 @@ class EditorItensVenda(QWidget):
             self._tabela.setItem(
                 linha,
                 self._COL_UNIT,
-                self._celula_editavel(_texto_moeda_editavel(item.get("valor_unitario"))),
+                self._celula_editavel(
+                    _texto_moeda_editavel(item.get("valor_unitario"))
+                ),
             )
-            desconto_item = max(Decimal("0"), _dec(item.get("desconto")))
+            desconto_item = max(Decimal(0), _dec(item.get("desconto")))
             celula_desconto = self._celula_editavel(
                 _texto_moeda_editavel(desconto_item)
             )
@@ -639,9 +624,7 @@ class EditorItensVenda(QWidget):
             botao.setToolTip("Remover item")
             botao.setAccessibleName("Remover item")
             botao.setFixedSize(40, 40)  # alvo de toque confortável/no touch
-            botao.clicked.connect(
-                lambda _=False, alvo=linha: self._remover_linha(alvo)
-            )
+            botao.clicked.connect(lambda _=False, alvo=linha: self._remover_linha(alvo))
             self._tabela.setCellWidget(linha, self._COL_REM, botao)
         self._montando = False
         # Overlay do vazio por cima da tabela: cabeçalhos sempre visíveis.
@@ -657,7 +640,7 @@ class EditorItensVenda(QWidget):
         self._vazio_itens.setGeometry(viewport.rect())
         self._vazio_itens.raise_()
 
-    def resizeEvent(self, evento) -> None:  # noqa: N802 (API do Qt)
+    def resizeEvent(self, evento) -> None:
         super().resizeEvent(evento)
         self._reposicionar_vazio()
 
@@ -665,7 +648,7 @@ class EditorItensVenda(QWidget):
         self.alterado.emit()
 
     def subtotal(self) -> Decimal:
-        total = Decimal("0")
+        total = Decimal(0)
         for i in self._itens:
             total += _dec(i.get("valor_unitario")) * _dec(i.get("quantidade"))
             total -= _dec(i.get("desconto"))
@@ -719,7 +702,7 @@ class EditorItensVenda(QWidget):
 
 def _qtd_valida(texto) -> Decimal:
     qtd = _dec(texto)
-    return Decimal("1") if qtd <= 0 else qtd
+    return Decimal(1) if qtd <= 0 else qtd
 
 
 # ------------------------------------------------------------------- página
@@ -744,7 +727,16 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         "fiscal",
         "acoes",
     ]
-    COLUNAS = ["Nº", "Data", "Cliente", "Pagamento", "Total", "Status", "Fiscal", "Ações"]
+    COLUNAS = [
+        "Nº",
+        "Data",
+        "Cliente",
+        "Pagamento",
+        "Total",
+        "Status",
+        "Fiscal",
+        "Ações",
+    ]
     CHAVE_FILTRO = "status"
     FILTROS = [
         ("", "Todas"),
@@ -764,7 +756,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         self._offset = 0
         self._seq = 0
         self._filtro = ""
-        self._total_venda = Decimal("0")
+        self._total_venda = Decimal(0)
         self._caixa_fechado = False  # resolvido em `_verificar_caixa` (P0#3)
         self._iniciar_condicao_pagamento()
 
@@ -856,8 +848,8 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         self._lbl_conexao_pdv.setText("● online" if ok else "○ offline")
         self._lbl_conexao_pdv.setToolTip(
             "Servidor local respondendo."
-            if ok else
-            "Sem conexão com o servidor local — as vendas não podem ser "
+            if ok
+            else "Sem conexão com o servidor local — as vendas não podem ser "
             "registradas até a comunicação voltar."
         )
         (estado_sucesso if ok else estado_erro)(self._lbl_conexao_pdv)
@@ -927,9 +919,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         self._cliente.widget.setEditable(True)
         self._cliente.widget.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self._completer_clientes = QCompleter(self)
-        self._completer_clientes.setCaseSensitivity(
-            Qt.CaseSensitivity.CaseInsensitive
-        )
+        self._completer_clientes.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self._completer_clientes.setFilterMode(Qt.MatchFlag.MatchContains)
         self._cliente.widget.setCompleter(self._completer_clientes)
         self._vendedor = CampoCombo("Vendedor", [])
@@ -981,9 +971,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             "Forma de pagamento (toque para escolher)", self._toggles_widget
         )
         self._campo_parcelas = _campo_rotulado("Parcelas", self._parcelas.widget)
-        self._campo_recebido = _campo_rotulado(
-            "Valor recebido", self._recebido.widget
-        )
+        self._campo_recebido = _campo_rotulado("Valor recebido", self._recebido.widget)
         self._campo_desconto = _campo_rotulado("Desconto", self._desconto.widget)
         self._campo_troco = self._montar_troco()
 
@@ -1110,7 +1098,9 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         linha.addStretch(1)
         self._btn_cancelar = QPushButton("Cancelar (Esc)")
         estado_secundario(self._btn_cancelar)
-        self._btn_cancelar.setToolTip("Descartar venda em andamento (Esc) — pede confirmação se houver itens")
+        self._btn_cancelar.setToolTip(
+            "Descartar venda em andamento (Esc) — pede confirmação se houver itens"
+        )
         self._btn_salvar = QPushButton("Finalizar venda (F9)")
         estado_primario(self._btn_salvar)
         self._btn_salvar.setToolTip("Finalizar venda (F9)")
@@ -1170,12 +1160,15 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         for v, r in FORMAS_PAGAMENTO:
             self._combo_forma_hist.addItem(r, v)
         self._combo_forma_hist.currentIndexChanged.connect(
-            lambda: self._aplicar_filtro_forma(self._combo_forma_hist.currentData() or "")
+            lambda: self._aplicar_filtro_forma(
+                self._combo_forma_hist.currentData() or ""
+            )
         )
         linha.addWidget(self._combo_forma_hist)
 
         # P1#15 (parcial): filtros por período e operador.
         from PySide6.QtCore import QDate
+
         self._data_ini_hist = QDateEdit()
         self._data_ini_hist.setCalendarPopup(True)
         self._data_ini_hist.setDisplayFormat("dd/MM/yyyy")
@@ -1197,7 +1190,9 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         self._combo_operador_hist = QComboBox()
         self._combo_operador_hist.addItem("Todos operadores", None)
         self._combo_operador_hist.currentIndexChanged.connect(
-            lambda: self._aplicar_filtro_operador(self._combo_operador_hist.currentData())
+            lambda: self._aplicar_filtro_operador(
+                self._combo_operador_hist.currentData()
+            )
         )
         linha.addWidget(self._combo_operador_hist)
         # carrega operadores (usuarios) se permitido; falha silenciosa
@@ -1243,9 +1238,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         # cortava os botões no meio e o rótulo "Ver" desaparecia.
         self._tabela.verticalHeader().setDefaultSectionSize(40)
         self._tabela.formata = self._formatar_texto
-        self._tabela.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
+        self._tabela.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         cab = self._tabela.horizontalHeader()
         cab.setStretchLastSection(False)
         cab.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -1366,10 +1359,10 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         if not extras:
             return None
         principal = self._total_venda - sum(
-            (_dec(p["valor"]) for p in extras), Decimal("0")
+            (_dec(p["valor"]) for p in extras), Decimal(0)
         )
         if principal < 0:
-            principal = Decimal("0")
+            principal = Decimal(0)
         principal_pagamento = {
             "forma_pagamento": self._forma.valor(),
             "valor": str(principal),
@@ -1400,7 +1393,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         desconto = _dec(self._desconto.valor())
         total = subtotal - desconto
         if total < 0:
-            total = Decimal("0")
+            total = Decimal(0)
         self._total_venda = total
         self._lbl_subtotal.setText(formatar_moeda(str(subtotal)))
         # Desconto com sinal (P2#12): o efeito no total fica explícito.
@@ -1428,11 +1421,16 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             estado_atencao(self._lbl_troco)
         else:
             self._lbl_troco_rotulo.setText("TROCO")
-            self._lbl_troco.setText(formatar_moeda(str(troco if troco > 0 else 0)))
+            self._lbl_troco.setText(formatar_moeda(str(max(0, troco))))
             estado_sucesso(self._lbl_troco)
         # P0#6 (revisão PDV+Hist+OS): em dinheiro, recebido >= total implica
         # pagamento concluído no ato — reflete no indicador de confirmação.
-        if self._forma.valor() == _FORMA_DINHEIRO and recebido > 0 and troco >= 0 and self._total_venda > 0:
+        if (
+            self._forma.valor() == _FORMA_DINHEIRO
+            and recebido > 0
+            and troco >= 0
+            and self._total_venda > 0
+        ):
             self._pagamento_confirmado.definir(True)
         aplicar_estilo(self._lbl_troco)
 
@@ -1520,7 +1518,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             nome = u.get("nome") or u.get("login") or str(u.get("id"))
             self._combo_operador_hist.addItem(str(nome), u.get("id"))
         idx = self._combo_operador_hist.findData(atual)
-        self._combo_operador_hist.setCurrentIndex(idx if idx >= 0 else 0)
+        self._combo_operador_hist.setCurrentIndex(max(idx, 0))
         self._combo_operador_hist.blockSignals(False)
 
     def _limpar_filtros_historico(self) -> None:
@@ -1568,8 +1566,12 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         return self._api.listar_vendas(
             q=q,
             status_venda=self._filtro or None,
-            forma_pagamento=(self._filtro_forma or None) if hasattr(self, "_filtro_forma") else None,
-            operador_id=(self._filtro_operador if hasattr(self, "_filtro_operador") else None),
+            forma_pagamento=(self._filtro_forma or None)
+            if hasattr(self, "_filtro_forma")
+            else None,
+            operador_id=(
+                self._filtro_operador if hasattr(self, "_filtro_operador") else None
+            ),
             data_inicio=data_inicio,
             data_fim=data_fim,
             limit=LOTE,
@@ -1602,10 +1604,10 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         self._paginador.atualizar(self._total, offset, LOTE)
         self._montar_acoes_linhas()
         self._atualizar_resumo_historico()
-        self._atualizar_resumo_consolidado(self._busca.texto() if hasattr(self, "_busca") else "")
-        self._pilha_lista.setCurrentWidget(
-            self._tabela if self._total else self._vazio
+        self._atualizar_resumo_consolidado(
+            self._busca.texto() if hasattr(self, "_busca") else ""
         )
+        self._pilha_lista.setCurrentWidget(self._tabela if self._total else self._vazio)
         self._btn_exportar.setEnabled(self._total > 0)
 
     def _atualizar_resumo_historico(self) -> None:
@@ -1618,7 +1620,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
                 continue
             qtd_ok += 1
             forma = str(v.get("forma_pagamento") or "")
-            totais[forma] = totais.get(forma, Decimal("0")) + _dec(v.get("valor_total"))
+            totais[forma] = totais.get(forma, Decimal(0)) + _dec(v.get("valor_total"))
         if not totais:
             self._lbl_resumo_hist.setText("Resumo (página): sem vendas finalizadas.")
             return
@@ -1630,7 +1632,9 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             if forma not in dict(FORMAS_PAGAMENTO):
                 partes.append(f"{forma}: {formatar_moeda(str(val))}")
         self._lbl_resumo_hist.setText(
-            "Resumo (página, finalizadas): " + " · ".join(partes) + f" · Vendas: {qtd_ok}"
+            "Resumo (página, finalizadas): "
+            + " · ".join(partes)
+            + f" · Vendas: {qtd_ok}"
         )
 
     def _atualizar_resumo_consolidado(self, q: str = "") -> None:
@@ -1671,7 +1675,9 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
                 escopo = "filtro, canceladas"
             elif status_venda is None:
                 escopo = "filtro, todas"
-            texto = f"Resumo ({escopo}): " + (" · ".join(partes) if partes else formatar_moeda(str(total)))
+            texto = f"Resumo ({escopo}): " + (
+                " · ".join(partes) if partes else formatar_moeda(str(total))
+            )
             texto += f" · Vendas: {qtd} · Total: {formatar_moeda(str(total))}"
             self._lbl_resumo_consolidado.setText(texto)
 
@@ -1679,8 +1685,12 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             lambda: self._api.resumo_vendas(
                 q=q,
                 status_venda=status_venda,
-                forma_pagamento=(self._filtro_forma or None) if hasattr(self, "_filtro_forma") else None,
-                operador_id=(self._filtro_operador if hasattr(self, "_filtro_operador") else None),
+                forma_pagamento=(self._filtro_forma or None)
+                if hasattr(self, "_filtro_forma")
+                else None,
+                operador_id=(
+                    self._filtro_operador if hasattr(self, "_filtro_operador") else None
+                ),
                 data_inicio=data_inicio,
                 data_fim=data_fim,
             ),
@@ -1725,10 +1735,14 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             btn_mais.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             menu = QMenu(btn_mais)
             act_ver = menu.addAction("Ver detalhes")
-            act_ver.triggered.connect(lambda _=False, vid=dado.get("id"): self._ver_detalhes(vid))
+            act_ver.triggered.connect(
+                lambda _=False, vid=dado.get("id"): self._ver_detalhes(vid)
+            )
             if dado.get("status") == "ok" and not self._modo_leitura:
                 act_cancelar = menu.addAction("Cancelar venda")
-                act_cancelar.triggered.connect(lambda _=False, alvo=dado: self._cancelar_venda(alvo))
+                act_cancelar.triggered.connect(
+                    lambda _=False, alvo=dado: self._cancelar_venda(alvo)
+                )
             btn_mais.setMenu(menu)
             h.addWidget(btn_mais)
             h.addStretch(1)
@@ -1748,7 +1762,10 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
                 item = self._tabela.item(linha, c)
                 if item is not None:
                     dica = item.text()
-                    if c == self.CHAVES.index("status") and str(dado.get("status")) == "cancelado":
+                    if (
+                        c == self.CHAVES.index("status")
+                        and str(dado.get("status")) == "cancelado"
+                    ):
                         motivo = (dado.get("motivo_cancelamento") or "").strip()
                         if motivo:
                             dica = f"{dica}\nMotivo: {motivo}"
@@ -1767,7 +1784,9 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
                 return
             QMessageBox.warning(self, "Venda", msg)
 
-        tarefas.rodar(lambda: self._api.obter("vendas", venda_id), on_ok=ok, on_erro=erro)
+        tarefas.rodar(
+            lambda: self._api.obter("vendas", venda_id), on_ok=ok, on_erro=erro
+        )
 
     def _mostrar_dialogo_detalhes(self, venda: dict) -> None:
         dlg = QDialog(self)
@@ -1782,8 +1801,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         saldo = venda.get("saldo")
 
         tem_sinal = any(
-            "adiantamento" in (l.get("descricao") or "").lower()
-            for l in lancamentos
+            "adiantamento" in (l.get("descricao") or "").lower() for l in lancamentos
         ) or (valor_sinal is not None and _dec(valor_sinal) > 0)
         if tem_sinal:
             natureza = "Sinal/adiantamento recebido"
@@ -1799,30 +1817,60 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             ("Cliente", venda.get("cliente_nome") or "Consumidor final"),
             ("Vendedor", venda.get("vendedor_nome") or "—"),
             ("Operador", venda.get("operador_caixa_nome") or "—"),
-            ("Status", _ROTULO_STATUS.get(str(venda.get("status") or ""), str(venda.get("status") or ""))),
-            ("Pagamento", _ROTULO_PAGAMENTO.get(str(venda.get("forma_pagamento") or ""), str(venda.get("forma_pagamento") or ""))),
+            (
+                "Status",
+                _ROTULO_STATUS.get(
+                    str(venda.get("status") or ""), str(venda.get("status") or "")
+                ),
+            ),
+            (
+                "Pagamento",
+                _ROTULO_PAGAMENTO.get(
+                    str(venda.get("forma_pagamento") or ""),
+                    str(venda.get("forma_pagamento") or ""),
+                ),
+            ),
             ("Parcelas", str(venda.get("parcelas") or 1)),
             ("Valor itens", formatar_moeda(venda.get("valor_itens"))),
             ("Desconto", formatar_moeda(venda.get("desconto"))),
             ("Total", formatar_moeda(venda.get("valor_total"))),
-            ("Valor recebido", formatar_moeda(venda.get("valor_recebido")) if venda.get("valor_recebido") is not None else "—"),
-            ("Troco", formatar_moeda(venda.get("troco")) if venda.get("troco") is not None else "—"),
+            (
+                "Valor recebido",
+                formatar_moeda(venda.get("valor_recebido"))
+                if venda.get("valor_recebido") is not None
+                else "—",
+            ),
+            (
+                "Troco",
+                formatar_moeda(venda.get("troco"))
+                if venda.get("troco") is not None
+                else "—",
+            ),
             ("Natureza do pagamento", natureza),
-            ("Sinal/entrada", formatar_moeda(valor_sinal) if valor_sinal is not None else "—"),
+            (
+                "Sinal/entrada",
+                formatar_moeda(valor_sinal) if valor_sinal is not None else "—",
+            ),
             ("Saldo em aberto", formatar_moeda(saldo) if saldo is not None else "—"),
-            ("Documento fiscal", (
-                f"NFC-e Nº {venda.get('documento_fiscal_id')}"
-                if venda.get("documento_fiscal_id") else "—"
-            )),
+            (
+                "Documento fiscal",
+                (
+                    f"NFC-e Nº {venda.get('documento_fiscal_id')}"
+                    if venda.get("documento_fiscal_id")
+                    else "—"
+                ),
+            ),
         ]
         if str(venda.get("status") or "") == "cancelado":
             cancelado_em = venda.get("cancelado_em")
             if cancelado_em:
                 cancelado_em = str(cancelado_em).replace("T", " ")[:16]
-            campos.extend([
-                ("Cancelado em", cancelado_em or "—"),
-                ("Motivo cancelamento", venda.get("motivo_cancelamento") or "—"),
-            ])
+            campos.extend(
+                [
+                    ("Cancelado em", cancelado_em or "—"),
+                    ("Motivo cancelamento", venda.get("motivo_cancelamento") or "—"),
+                ]
+            )
         for i, (rotulo, valor) in enumerate(campos):
             lbl_r = QLabel(f"<b>{rotulo}:</b>")
             lbl_v = QLabel(str(valor))
@@ -1840,7 +1888,9 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         lbl_itens = QLabel("<b>Itens / produtos vendidos</b>")
         layout.addWidget(lbl_itens)
         tabela = QTableWidget(0, 5)
-        tabela.setHorizontalHeaderLabels(["Descrição", "Qtd", "Valor unit.", "Desconto", "Total"])
+        tabela.setHorizontalHeaderLabels(
+            ["Descrição", "Qtd", "Valor unit.", "Desconto", "Total"]
+        )
         tabela.verticalHeader().setVisible(False)
         tabela.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         cab = tabela.horizontalHeader()
@@ -1868,11 +1918,15 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             for c, v in enumerate(vals):
                 item = QTableWidgetItem(v)
                 if c > 0:
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    item.setTextAlignment(
+                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                    )
                 tabela.setItem(r, c, item)
         layout.addWidget(tabela, 1)
 
-        def tabela_detalhe(rotulo: str, colunas: list[str], linhas: list[tuple]) -> None:
+        def tabela_detalhe(
+            rotulo: str, colunas: list[str], linhas: list[tuple]
+        ) -> None:
             layout.addWidget(QLabel(f"<b>{rotulo}</b>"))
             extra = QTableWidget(0, len(colunas))
             extra.setHorizontalHeaderLabels(colunas)
@@ -1882,7 +1936,9 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             cab_extra = extra.horizontalHeader()
             cab_extra.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
             for col in range(1, len(colunas)):
-                cab_extra.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+                cab_extra.setSectionResizeMode(
+                    col, QHeaderView.ResizeMode.ResizeToContents
+                )
             extra.setRowCount(len(linhas))
             for r, linha in enumerate(linhas):
                 for c, texto in enumerate(linha):
@@ -1900,12 +1956,10 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
                 formatar_moeda(p.get("valor")),
                 (
                     formatar_moeda(p.get("valor_recebido"))
-                    if p.get("valor_recebido") is not None else "—"
+                    if p.get("valor_recebido") is not None
+                    else "—"
                 ),
-                (
-                    formatar_moeda(p.get("troco"))
-                    if p.get("troco") is not None else "—"
-                ),
+                (formatar_moeda(p.get("troco")) if p.get("troco") is not None else "—"),
                 str(p.get("parcelas") or 1),
             )
             for p in pagamentos
@@ -1925,14 +1979,24 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
                 str(l.get("status") or "—"),
                 str(l.get("data_pagamento") or "—"),
                 l.get("usuario_baixa_nome")
-                or (str(l.get("usuario_baixa_id")) if l.get("usuario_baixa_id") else "—"),
+                or (
+                    str(l.get("usuario_baixa_id")) if l.get("usuario_baixa_id") else "—"
+                ),
                 str(l.get("criado_em") or "")[:16].replace("T", " "),
             )
             for l in lancamentos
         ] or [("Nenhum lançamento vinculado", "—", "—", "—", "—", "—", "—")]
         tabela_detalhe(
             "Lançamentos (sinal / saldo a receber)",
-            ["Descrição", "Valor", "Pago", "Status", "Dt. pagto", "Registrado por", "Criado em"],
+            [
+                "Descrição",
+                "Valor",
+                "Pago",
+                "Status",
+                "Dt. pagto",
+                "Registrado por",
+                "Criado em",
+            ],
             linhas_lancamentos,
         )
 
@@ -1964,6 +2028,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         if resposta != QMessageBox.StandardButton.Yes:
             return
         payload = {"motivo": motivo} if motivo else None
+
         def _cancelado(_out) -> None:
             # Estorno no caixa é feito no backend — recarrega venda e caixa.
             self.recarregar(self._busca.texto())
@@ -1994,8 +2059,10 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         exigencia = self._exigencia_pendente()
         if exigencia:
             return (
-                f"O cliente exige {exigencia}. Marque 'Adiantamento/sinal já "
-                "recebido' para finalizar a venda.",
+                (
+                    f"O cliente exige {exigencia}. Marque 'Adiantamento/sinal já "
+                    "recebido' para finalizar a venda."
+                ),
                 self._pagamento_confirmado,
             )
         return None
@@ -2041,7 +2108,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             if recebido > 0:
                 payload["valor_recebido"] = str(recebido)
                 troco = recebido - self._total_venda
-                payload["troco"] = str(troco if troco > 0 else Decimal("0"))
+                payload["troco"] = str(troco if troco > 0 else Decimal(0))
         return payload
 
     def _salvar(self) -> None:
@@ -2077,8 +2144,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         ]
         if hasattr(self, "_lbl_regra"):
             self._lbl_regra.setText(
-                "Regra aplicada: " + " · ".join(explicacoes[:3])
-                if explicacoes else ""
+                "Regra aplicada: " + " · ".join(explicacoes[:3]) if explicacoes else ""
             )
             self._lbl_regra.setVisible(bool(explicacoes))
         self._limpar_form()
@@ -2127,7 +2193,9 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
 
     def _status_erro(self, status: int | None) -> int | None:
         """Status HTTP do último erro (o callback pode não tê-lo recebido)."""
-        return status if status is not None else getattr(self._api, "ultimo_status", None)
+        return (
+            status if status is not None else getattr(self._api, "ultimo_status", None)
+        )
 
     def _erro_sessao(self, status: int | None) -> bool:
         """401 (sessão revogada) e 423 (licença ou bloqueio) bloqueiam a venda.
@@ -2282,9 +2350,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
     def _vendedores_recebidos(self, saida: dict) -> None:
         dados = saida.get("data", [])
         vendedores = [r for r in dados if r.get("e_vendedor")] or dados
-        self._vendedor.alterar_opcoes(
-            [(r["id"], r["nome"]) for r in vendedores]
-        )
+        self._vendedor.alterar_opcoes([(r["id"], r["nome"]) for r in vendedores])
 
     def _montar_banner_caixa(self) -> QWidget:
         """Estado do caixa no topo do PDV (P0#3).
@@ -2411,7 +2477,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         if not fechado and self._vistas.currentIndex() == 0:
             self._itens_editor.focar_busca()
 
-    def showEvent(self, evento) -> None:  # noqa: N802 (API do Qt)
+    def showEvent(self, evento) -> None:
         super().showEvent(evento)
         self._verificar_caixa()
         # Foco na busca só com caixa aberto (P0#3: fechado, o foco não deve

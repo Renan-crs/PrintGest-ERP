@@ -15,15 +15,15 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
-    QScrollArea,
     QLabel,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-import printgest.core.tarefas as tarefas
+from printgest.core import tarefas
 from printgest.core.api import Api
 from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.ui.formulario import (
@@ -37,12 +37,11 @@ from printgest.ui.formulario import (
 from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import (
     ElideLabel,
-    aplicar_estilo,
     estado_atencao,
     estado_muted,
-    estado_sucesso,
     estado_primario,
     estado_secundario,
+    estado_sucesso,
 )
 
 TIPOS = [
@@ -123,7 +122,9 @@ class PaginaIntegracoes(QWidget):
         self._provedor = CampoTexto("Provedor", maximo=120)
         self._base_url = CampoTexto("URL base da API", maximo=500)
         self._base_url.widget.setPlaceholderText("https://api.provedor.com/v1")
-        self._auth_header = CampoTexto("Cabeçalho de autenticação", valor="Authorization")
+        self._auth_header = CampoTexto(
+            "Cabeçalho de autenticação", valor="Authorization"
+        )
         self._auth_prefix = CampoTexto("Prefixo do token", valor="Bearer ")
         self._ambiente = CampoCombo(
             "Ambiente", [("homologacao", "Homologação"), ("producao", "Produção")]
@@ -149,9 +150,7 @@ class PaginaIntegracoes(QWidget):
 
         # Campo de segredo: NUNCA é preenchido na carga; writeOnly.
         self._credencial = CampoTexto("API key / Token", maximo=4000)
-        self._credencial.widget.setEchoMode(
-            self._credencial.widget.EchoMode.Password
-        )
+        self._credencial.widget.setEchoMode(self._credencial.widget.EchoMode.Password)
         self._credencial.widget.setPlaceholderText(
             "Deixe em branco para manter a credencial atual"
         )
@@ -306,7 +305,9 @@ class PaginaIntegracoes(QWidget):
 
     def _testar(self) -> None:
         if self._editando_id is None:
-            QMessageBox.information(self, "Integrações", "Salve a integração antes de testar.")
+            QMessageBox.information(
+                self, "Integrações", "Salve a integração antes de testar."
+            )
             return
         self._btn_testar.setEnabled(False)
 
@@ -315,7 +316,9 @@ class PaginaIntegracoes(QWidget):
             dado = saida.get("data", saida) if isinstance(saida, dict) else {}
             if dado.get("ok"):
                 estado_sucesso(self._lbl_mascaras)
-                self._lbl_mascaras.setText(f"Conexão OK (HTTP {dado.get('status_http')}).")
+                self._lbl_mascaras.setText(
+                    f"Conexão OK (HTTP {dado.get('status_http')})."
+                )
             else:
                 estado_atencao(self._lbl_mascaras)
                 self._lbl_mascaras.setText(f"Falha: {dado.get('mensagem')}")
@@ -326,9 +329,7 @@ class PaginaIntegracoes(QWidget):
                 self, titulo_erro(status, msg, "Teste de conexão"), mensagem_segura(msg)
             )
 
-        tarefas.rodar(
-            lambda: self._api.testar_integracao(self._editando_id), ok, erro
-        )
+        tarefas.rodar(lambda: self._api.testar_integracao(self._editando_id), ok, erro)
 
     def _limpar(self) -> None:
         self._editando_id = None

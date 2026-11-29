@@ -11,9 +11,8 @@ import threading
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication
-
 from printgest.core.tarefas import rodar
+from PySide6.QtWidgets import QApplication
 
 MODELO_URL = "http://daemon.test"
 

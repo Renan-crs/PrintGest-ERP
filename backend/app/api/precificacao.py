@@ -62,7 +62,9 @@ def _regra_no_escopo(
 
 
 def _validar_faixas_da_regra(dados: RegraPrecoCreate) -> None:
-    faixas = tuple(FaixaPreco(f.qtd_min, f.qtd_max, f.preco_unitario) for f in dados.faixas)
+    faixas = tuple(
+        FaixaPreco(f.qtd_min, f.qtd_max, f.preco_unitario) for f in dados.faixas
+    )
     try:
         validar_faixas(faixas)
     except FaixaInvalidaError as exc:

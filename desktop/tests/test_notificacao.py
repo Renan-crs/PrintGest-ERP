@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-
 from printgest.core.api import Api, ApiError
 from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.ui.modulos.pagina_crud import PaginaCrud
@@ -68,6 +67,8 @@ def test_pagina_crud_rotula_423_corretamente(monkeypatch):
     PaginaCrud._erro_salvar(pagina, "Bearer supersecreto bloqueado", 423)
 
     assert [titulo for titulo, _ in vistos] == [
-        "Usuário bloqueado", "Modo leitura", "Usuário bloqueado"
+        "Usuário bloqueado",
+        "Modo leitura",
+        "Usuário bloqueado",
     ]
     assert all("supersecreto" not in texto for _, texto in vistos)

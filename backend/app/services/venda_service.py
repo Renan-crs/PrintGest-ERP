@@ -8,15 +8,17 @@ saldo. Valores sempre `Decimal`. Nível mínimo exigido: CAIXA (PRD §5 RBAC —
 caixa PODE venda de balcão, ao contrário da OS).
 """
 
-from datetime import date
+from datetime import UTC, date
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import String, cast, or_, text as sa_text
+from sqlalchemy import String, cast, or_
+from sqlalchemy import text as sa_text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.cadastros import Cliente, MovimentoEstoque, Produto, ProdutoEstoque
+from app.models.core import Usuario
 from app.models.enums import (
     FormaPagamento,
     OrigemMov,
@@ -26,17 +28,16 @@ from app.models.enums import (
     TipoMovCaixa,
     TipoMovEstoque,
 )
-from app.models.core import Usuario
 from app.models.financeiro import Caixa, ContaReceber, MovimentoCaixa
 from app.models.movimento import VendaBalcao, VendaBalcaoItem, VendaPagamento
 from app.schemas.venda import (
+    LancamentoVendaOut,
     PagamentoVendaIn,
     PagamentoVendaOut,
     VendaCreate,
     VendaItemIn,
     VendaItemOut,
     VendaOut,
-    LancamentoVendaOut,
 )
 from app.services import adiantamento_service, custo_service, filial_service
 from app.services.precificacao_documento import (
@@ -161,9 +162,7 @@ def _para_out(venda: VendaBalcao, db: Session | None = None) -> VendaOut:
     nomes_usuario = (
         {
             u.id: u.nome
-            for u in db.query(Usuario)
-            .filter(Usuario.id.in_(ids_usuario))
-            .all()
+            for u in db.query(Usuario).filter(Usuario.id.in_(ids_usuario)).all()
         }
         if ids_usuario and db is not None
         else {}
@@ -322,7 +321,8 @@ def _baixar_estoque(
                 documento_id=venda.id,
                 # Convenção do kardex: ENTRADA positiva, SAIDA negativa.
                 quantidade=(
-                    -item.quantidade if tipo == TipoMovEstoque.SAIDA
+                    -item.quantidade
+                    if tipo == TipoMovEstoque.SAIDA
                     else item.quantidade
                 ),
                 saldo_anterior=anterior,
@@ -438,13 +438,12 @@ def criar(
     principal = pagamentos[0] if pagamentos else None
     forma_efetiva = principal.forma_pagamento if principal else dados.forma_pagamento
     parcelas_efetivas = principal.parcelas if principal else dados.parcelas
-    recebido_informado = (
-        principal.valor_recebido if principal else dados.valor_recebido
-    )
+    recebido_informado = principal.valor_recebido if principal else dados.valor_recebido
     troco_informado = principal.troco if principal else dados.troco
     valor_principal = (
         valor_total - sum((_q(p.valor) for p in pagamentos[1:]), Decimal("0.00"))
-        if pagamentos else valor_total
+        if pagamentos
+        else valor_total
     )
 
     cliente_nome_avulso = (dados.cliente_nome_avulso or "").strip() or None
@@ -510,7 +509,9 @@ def criar(
             )
 
         # Valor que realmente entrou agora (sinal já tem movimento próprio).
-        recebido_agora = valor_total - (adiantamento.valor if adiantamento else Decimal(0))
+        recebido_agora = valor_total - (
+            adiantamento.valor if adiantamento else Decimal(0)
+        )
         if recebido_agora < 0:
             recebido_agora = Decimal("0.00")
 
@@ -524,7 +525,8 @@ def criar(
             restante = recebido_agora
             for pagamento in pagamentos:
                 if pagamento.forma_pagamento in (
-                    FormaPagamento.FIADO, FormaPagamento.BOLETO
+                    FormaPagamento.FIADO,
+                    FormaPagamento.BOLETO,
                 ):
                     adiantamento_service.registrar_saldo_devedor(
                         db,
@@ -543,8 +545,12 @@ def criar(
                 valor_caixa = min(_q(pagamento.valor), restante)
                 restante -= valor_caixa
                 _registrar_no_caixa(
-                    db, filial_id=filial_id, usuario_id=usuario_id, venda=venda,
-                    valor=valor_caixa, forma=pagamento.forma_pagamento,
+                    db,
+                    filial_id=filial_id,
+                    usuario_id=usuario_id,
+                    venda=venda,
+                    valor=valor_caixa,
+                    forma=pagamento.forma_pagamento,
                 )
         else:
             if forma_efetiva in (FormaPagamento.FIADO, FormaPagamento.BOLETO):
@@ -555,11 +561,16 @@ def criar(
                     valor=recebido_agora,
                     documento=f"Venda #{venda.numero or venda.id}",
                     venda_balcao_id=venda.id,
-                    parcelas=parcelas_efetivas if forma_efetiva == FormaPagamento.BOLETO else 1,
+                    parcelas=parcelas_efetivas
+                    if forma_efetiva == FormaPagamento.BOLETO
+                    else 1,
                 )
                 recebido_agora = Decimal("0.00")
             _registrar_no_caixa(
-                db, filial_id=filial_id, usuario_id=usuario_id, venda=venda,
+                db,
+                filial_id=filial_id,
+                usuario_id=usuario_id,
+                venda=venda,
                 valor=recebido_agora,
             )
         # PRD v3.3 RF-SY-01: evento de sync na MESMA transação da venda.
@@ -573,7 +584,9 @@ def criar(
                 "numero": venda.numero,
                 "valor_total": str(venda.valor_total),
                 "forma_pagamento": str(venda.forma_pagamento.value),
-                "data_venda": venda.data_venda.isoformat() if venda.data_venda else None,
+                "data_venda": venda.data_venda.isoformat()
+                if venda.data_venda
+                else None,
             },
         )
         db.commit()
@@ -665,7 +678,7 @@ def cancelar(
     usuario_id: int | None = None,
     motivo: str | None = None,
 ) -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     venda = buscar(db, venda_id, filial_id=filial_id)
     if venda.status == StatusVenda.CANCELADO:
@@ -675,7 +688,7 @@ def cancelar(
         )
     venda.status = StatusVenda.CANCELADO
     venda.motivo_cancelamento = (motivo or "").strip() or None
-    venda.cancelado_em = datetime.now(timezone.utc)
+    venda.cancelado_em = datetime.now(UTC)
     venda.cancelado_por = usuario_id
     _baixar_estoque(db, filial_id=filial_id, venda=venda, usuario_id=usuario_id)
     _estornar_caixa(db, venda=venda, filial_id=filial_id)
@@ -725,7 +738,9 @@ def resumo(
         )
     from sqlalchemy import func as sa_func
 
-    total = base.with_entities(sa_func.coalesce(sa_func.sum(VendaBalcao.valor_total), 0)).scalar()
+    total = base.with_entities(
+        sa_func.coalesce(sa_func.sum(VendaBalcao.valor_total), 0)
+    ).scalar()
     quantidade = base.with_entities(sa_func.count(VendaBalcao.id)).scalar() or 0
     linhas = (
         base.with_entities(

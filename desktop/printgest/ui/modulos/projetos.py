@@ -48,9 +48,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest.core import catalogos
+from printgest.core import catalogos, tarefas
 from printgest.core.api import Api
-import printgest.core.tarefas as tarefas
 from printgest.ui.busca import CampoBusca
 from printgest.ui.formulario import (
     CampoArea,
@@ -66,9 +65,9 @@ from printgest.ui.kanban import CartaoKanban, QuadroKanban
 from printgest.ui.widgets import (
     ElideLabel,
     botao_com_atalho,
+    estado_danger,
     estado_muted,
     estado_primario,
-    estado_danger,
 )
 
 _ORIGENS = {
@@ -123,9 +122,9 @@ class DialogoCartao(QDialog):
         self._lista = CampoCombo(
             "Lista",
             [(l["id"], l["nome"]) for l in self._listas],
-            padrao=lista_padrao if lista_padrao is not None else (
-                self._listas[0]["id"] if self._listas else None
-            ),
+            padrao=lista_padrao
+            if lista_padrao is not None
+            else (self._listas[0]["id"] if self._listas else None),
         )
         self._data_inicio = CampoData("Início")
         self._data_entrega = CampoData("Entrega")
@@ -793,7 +792,9 @@ class PaginaProjetos(QWidget):
             return
 
         indice = self._indice_efetivo(item_id, origem, chave_destino, indice)
-        if origem == chave_destino and indice == self._indice_atual(item_id, chave_destino):
+        if origem == chave_destino and indice == self._indice_atual(
+            item_id, chave_destino
+        ):
             return  # solto na própria posição: nada a fazer
 
         payload = {

@@ -23,8 +23,8 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND))
 
-from app.db import SessionLocal  # noqa: E402
-from app.models.licenca import Licenca  # noqa: E402
+from app.db import SessionLocal
+from app.models.licenca import Licenca
 
 
 def _limpar(confirmar: bool) -> int:

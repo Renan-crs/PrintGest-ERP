@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QWidget
-
 from printgest.ui.tela_principal import TelaPrincipal
+from PySide6.QtWidgets import QWidget
 
 _USUARIO = {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
 
 
 def _banners_visiveis(tela: TelaPrincipal) -> list[QWidget]:
-    return [
-        b for b in tela.findChildren(QWidget, "bannerAmber") if b.isVisibleTo(tela)
-    ]
+    return [b for b in tela.findChildren(QWidget, "bannerAmber") if b.isVisibleTo(tela)]
 
 
 def test_banner_unico_quando_entra_em_modo_leitura(app):

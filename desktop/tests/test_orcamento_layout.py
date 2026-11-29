@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QPushButton, QScrollArea
-
 from printgest.core.api import Api
 from printgest.ui.modulos.os import PaginaOrcamento
+from PySide6.QtCore import QPoint
+from PySide6.QtWidgets import QPushButton, QScrollArea
 
 
 def _handler(request: httpx.Request) -> httpx.Response:

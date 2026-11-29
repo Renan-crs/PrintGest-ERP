@@ -18,7 +18,7 @@ from printgest.core import daemon
 from printgest.core.api import Api, modo_estacao
 from printgest.core.logging_app import configurar_logging, mascarar
 from printgest.core.notificacao import mensagem_segura, titulo_erro
-from printgest.core.sessao import carregar_sessao, salvar_sessao, limpar_sessao
+from printgest.core.sessao import carregar_sessao, limpar_sessao, salvar_sessao
 from printgest.core.tarefas import rodar
 from printgest.ui.ativacao import AtivacaoWindow
 from printgest.ui.conexao import ConexaoWindow
@@ -74,12 +74,12 @@ def _licenca_desabilitada() -> bool:
 
 def _aguardar_daemon_pronto(timeout: float = DAEMON_READY_TIMEOUT) -> bool:
     """Aguarda o daemon estar saudável por um breve período.
-    
+
     Retorna True se o daemon estiver saudável, False caso contrário.
     Usado para garantir que a sessão persistente não tenta conectar
     antes que o daemon esteja totalmente inicializado.
     """
-    import time
+
     inicio = time.monotonic()
     while time.monotonic() - inicio < timeout:
         if daemon.saude():
@@ -95,7 +95,9 @@ def _erro_inesperado(tipo: type, valor: BaseException, tb) -> None:
     logger = logging.getLogger("printgest.desktop")
     logger.error(
         "Erro não tratado no desktop | tipo=%s mensagem=%s",
-        tipo.__name__, mascarar(str(valor)), exc_info=(tipo, valor, tb),
+        tipo.__name__,
+        mascarar(str(valor)),
+        exc_info=(tipo, valor, tb),
     )
     traceback.print_exception(tipo, valor, tb)
     try:
@@ -112,7 +114,7 @@ def _erro_inesperado(tipo: type, valor: BaseException, tb) -> None:
 
 class _Roteador:
     """Fluxo de entrada (§3.1): Licença (serial) → Login → Dashboard.
-    
+
     Como em programas licenciados por serial, a ativação é pedida **na
     instalação**: na primeira execução, sem licença local, a tela de ativação
     aparece antes do login e o sistema só é liberado depois de validar o serial.
@@ -126,7 +128,7 @@ class _Roteador:
 
     Com `PRINTGEST_LICENCA_DESABILITADA=true`, a etapa de licença é pulada e o
     login abre direto o sistema (desenvolvimento).
-    
+
     **Sessão Persistente:** Quando há sessão salva localmente (após login
     anterior), o sistema pode abrir diretamente no dashboard sem repetir o
     login, exceto quando o usuário fizer logout ou o computador for reiniciado.
@@ -299,7 +301,7 @@ class _Roteador:
         # o computador ou no "Sair". Dev (licença desabilitada) não persiste.
         if not self._licenca_desabilitada:
             salvar_sessao(dados["token"], dados["usuario"])
-        
+
         if self._licenca_desabilitada:
             self._abrir_dashboard(False)
             return
@@ -346,7 +348,7 @@ class _Roteador:
             self._abrir_modo_leitura(sit)
         else:
             self._abrir_dashboard(False, sit=sit)
-    
+
     def _limpar_e_logout(self) -> None:
         """Limpa a sessão e abre a tela de login (usado quando usuário sai)."""
         limpar_sessao()
@@ -365,9 +367,7 @@ class _Roteador:
         contrato = ""
         if isinstance(sit, dict):
             contrato = str(sit.get("contrato") or "")
-        janela = AtivacaoWindow(
-            self._api, token=token, contrato=contrato, situacao=sit
-        )
+        janela = AtivacaoWindow(self._api, token=token, contrato=contrato, situacao=sit)
         janela.ativada.connect(apos_ativacao or self._abrir_login)
         janela.saida.connect(QApplication.instance().quit)
         self._abrir(janela)
@@ -445,7 +445,9 @@ def _preparar_daemon(app: QApplication) -> None:
 
 def main() -> None:
     configurar_logging()  # antes do QApplication: captura falhas de startup
-    logging.getLogger("printgest.desktop").info("PrintGest ERP v%s iniciando", __version__)
+    logging.getLogger("printgest.desktop").info(
+        "PrintGest ERP v%s iniciando", __version__
+    )
     sys.excepthook = _erro_inesperado
     _carregar_env_do_executavel()  # estação: endereço do servidor (antes de tudo)
     app = QApplication(sys.argv)
@@ -464,7 +466,7 @@ def main() -> None:
 
         roteador = _Roteador(api)
         roteador.iniciar()
-    
+
     sys.exit(app.exec())
 
 

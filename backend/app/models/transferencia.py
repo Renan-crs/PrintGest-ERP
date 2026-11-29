@@ -52,11 +52,15 @@ class TransferenciaEstoque(Base):
         server_default=EstadoTransferencia.ENVIADA.value,
     )
     observacoes: Mapped[str | None] = mapped_column(Text)
-    enviado_por: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
+    enviado_por: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("usuario.id")
+    )
     enviado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    recebido_por: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
+    recebido_por: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("usuario.id")
+    )
     recebido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(

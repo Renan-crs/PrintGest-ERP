@@ -6,6 +6,7 @@ Nenhum teste faz rede ou chama pg_dump de verdade (mock de subprocess).
 import uuid
 
 import pytest
+
 from app.core.config import settings
 from app.db import SessionLocal
 from app.models.core import Empresa, Filial
@@ -68,9 +69,7 @@ def test_filial_papel_e_instalacao(client, admin_token):
     assert invalido.status_code == 400
 
     lista = client.get("/v1/plataforma/filiais", headers=h).json()
-    assert any(
-        f["id"] == FILIAL and f["papel"] == "MATRIZ" for f in lista["data"]
-    )
+    assert any(f["id"] == FILIAL and f["papel"] == "MATRIZ" for f in lista["data"])
     assert lista["meta"]["total"] == len(lista["data"])
 
 
@@ -85,9 +84,7 @@ def test_filial_nao_pode_alterar_outra(client, admin_token):
         db.commit()
         fid = f.id
         _limpar.criados = getattr(_limpar, "criados", [])
-        _limpar.criados.extend(
-            [(Filial, fid), (Empresa, e.id)]
-        )
+        _limpar.criados.extend([(Filial, fid), (Empresa, e.id)])
     finally:
         db.close()
     r = client.put(
@@ -103,9 +100,7 @@ def test_filial_nao_pode_alterar_outra(client, admin_token):
 
 def test_estacao_registro_limite_e_remocao(client, admin_token, monkeypatch):
     h = _admin(client, admin_token)
-    monkeypatch.setattr(
-        estacao_service, "limite", lambda db, filial_id: 2
-    )
+    monkeypatch.setattr(estacao_service, "limite", lambda db, filial_id: 2)
     for i in range(2):
         r = client.post(
             "/v1/plataforma/estacoes/registrar",
@@ -135,9 +130,10 @@ def test_estacao_registro_limite_e_remocao(client, admin_token, monkeypatch):
     assert client.get("/v1/plataforma/estacoes", headers=h).json()["data"]["total"] == 2
 
     alvo = resumo["estacoes"][0]
-    assert client.delete(
-        f"/v1/plataforma/estacoes/{alvo['id']}", headers=h
-    ).status_code == 204
+    assert (
+        client.delete(f"/v1/plataforma/estacoes/{alvo['id']}", headers=h).status_code
+        == 204
+    )
     assert client.get("/v1/plataforma/estacoes", headers=h).json()["data"]["total"] == 1
 
 
@@ -148,8 +144,11 @@ def test_outbox_idempotente_e_fila(client, admin_token):
     h = _admin(client, admin_token)
     uid = str(uuid.uuid4())
     corpo = {
-        "uuid": uid, "entidade": "venda_balcao", "entidade_id": 10,
-        "operacao": "CRS", "payload": {"total": "10.00"},
+        "uuid": uid,
+        "entidade": "venda_balcao",
+        "entidade_id": 10,
+        "operacao": "CRS",
+        "payload": {"total": "10.00"},
     }
     r1 = client.post("/v1/plataforma/sync/eventos", headers=h, json=corpo)
     assert r1.status_code == 201, r1.text
@@ -166,9 +165,12 @@ def test_outbox_idempotente_e_fila(client, admin_token):
         "/v1/plataforma/sync/marcar-enviados", headers=h, json=[uid]
     ).json()["data"]["marcados"]
     assert marcou == 1
-    assert client.get(
-        "/v1/plataforma/sync/eventos", headers=h, params={"pendentes": "true"}
-    ).json()["meta"]["total"] == 0
+    assert (
+        client.get(
+            "/v1/plataforma/sync/eventos", headers=h, params={"pendentes": "true"}
+        ).json()["meta"]["total"]
+        == 0
+    )
     assert client.get("/v1/plataforma/sync/status", headers=h).json()["data"][
         "ultimo_envio"
     ]
@@ -199,7 +201,9 @@ def test_diagnostico_admin_only(client, admin_token):
 # ------------------------------------------------------------------- backup
 
 
-def test_backup_termo_antes_do_espelho_e_dumps(client, admin_token, monkeypatch, tmp_path):
+def test_backup_termo_antes_do_espelho_e_dumps(
+    client, admin_token, monkeypatch, tmp_path
+):
     h = _admin(client, admin_token)
     destino = tmp_path / "backups"
     destino.mkdir()
@@ -214,15 +218,22 @@ def test_backup_termo_antes_do_espelho_e_dumps(client, admin_token, monkeypatch,
     assert cfg.json()["data"]["horario"] == "03:30"
 
     # Sem aceite, espelho não pode ser ativado direto pela config
-    assert client.get("/v1/plataforma/backup/termo", headers=h).json()["data"]["aceito"] is False
+    assert (
+        client.get("/v1/plataforma/backup/termo", headers=h).json()["data"]["aceito"]
+        is False
+    )
 
     termo = client.post(
-        "/v1/plataforma/backup/termo", headers=h,
+        "/v1/plataforma/backup/termo",
+        headers=h,
         json={"aceito": True, "versao": "1.0"},
     )
     assert termo.status_code == 200
     assert termo.json()["data"]["aceito"] is True
-    assert client.get("/v1/plataforma/backup", headers=h).json()["data"]["neon_espelho"] is True
+    assert (
+        client.get("/v1/plataforma/backup", headers=h).json()["data"]["neon_espelho"]
+        is True
+    )
 
     # pg_dump mockado: escreve um arquivo e retorna 0
     class Proc:
@@ -245,6 +256,8 @@ def test_backup_termo_antes_do_espelho_e_dumps(client, admin_token, monkeypatch,
 
     # Rejeita diretório inexistente
     ruim = client.put(
-        "/v1/plataforma/backup", headers=h, json={"destino": str(destino / "nao-existe")}
+        "/v1/plataforma/backup",
+        headers=h,
+        json={"destino": str(destino / "nao-existe")},
     )
     assert ruim.status_code == 400

@@ -10,7 +10,7 @@ from __future__ import annotations
 import atexit
 import inspect
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 
 def _aceita_status(callback: Callable) -> bool:
@@ -19,6 +19,7 @@ def _aceita_status(callback: Callable) -> bool:
         return len(inspect.signature(callback).parameters) >= 2
     except (TypeError, ValueError):
         return False
+
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
@@ -30,7 +31,7 @@ class _Worker(QObject):
     def _executar(self, pedido_id: int, chamada) -> None:
         try:
             self._resultado.emit(pedido_id, (True, chamada()))
-        except Exception as exc:  # noqa: BLE001 — falha externa não derruba a app
+        except Exception as exc:
             # Detalhe completo (tipo, mensagem, traceback e status) no log.
             logging.getLogger("printgest.desktop").error(
                 "Falha em tarefa em background (pedido=%s) | tipo=%s status=%s",
@@ -79,7 +80,9 @@ class _Controle(QObject):
     def cancelar(self, dono: object) -> None:
         """Descarta pedidos cuja página dona foi destruída."""
         for pedido_id in [
-            pid for pid, cota in self._cotas.items() if len(cota) > 2 and cota[2] is dono
+            pid
+            for pid, cota in self._cotas.items()
+            if len(cota) > 2 and cota[2] is dono
         ]:
             self._cotas.pop(pedido_id, None)
 

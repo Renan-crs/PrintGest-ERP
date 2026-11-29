@@ -19,9 +19,9 @@ dados, o que mantém o cálculo testável pela tabela de casos da seção 16.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Sequence
 
 _CENTAVOS = Decimal("0.01")
 _QUATRO_CASAS = Decimal("0.0001")
@@ -149,9 +149,7 @@ def _unitario_das_faixas(
         if restante <= 0:
             break
         largura = (
-            faixa.qtd_max - faixa.qtd_min + 1
-            if faixa.qtd_max is not None
-            else restante
+            faixa.qtd_max - faixa.qtd_min + 1 if faixa.qtd_max is not None else restante
         )
         quantidade_na_faixa = min(restante, largura)
         total += faixa.preco_unitario * quantidade_na_faixa
@@ -214,7 +212,11 @@ def calcular_linha(regra: RegraPreco, quantidade: int) -> LinhaCalculada:
     valor_itens = _centavos(unitario * quantidade)
 
     acrescimos_fixos = sum(
-        (_decimal(m.valor) for m in regra.modificadores if m.tipo == TIPO_ACRESCIMO_FIXO),
+        (
+            _decimal(m.valor)
+            for m in regra.modificadores
+            if m.tipo == TIPO_ACRESCIMO_FIXO
+        ),
         Decimal(0),
     )
     for mod in regra.modificadores:
@@ -256,9 +258,7 @@ def selecionar_regra(
     )
 
 
-def ratear_desconto(
-    totais: Sequence[Decimal], desconto: Decimal
-) -> list[Decimal]:
+def ratear_desconto(totais: Sequence[Decimal], desconto: Decimal) -> list[Decimal]:
     """Rateia o desconto proporcionalmente; a última linha absorve o resíduo (guia §7.5)."""
     if not totais:
         raise ValueError("É preciso ao menos uma linha para ratear o desconto.")
@@ -270,9 +270,7 @@ def ratear_desconto(
         raise ValueError("O desconto não pode ser maior que o total das linhas.")
     if soma == 0:
         return [_centavos(Decimal(0)) for _ in totais]
-    rateios = [
-        _centavos(_decimal(t) * desconto / soma) for t in totais
-    ]
+    rateios = [_centavos(_decimal(t) * desconto / soma) for t in totais]
     residuo = desconto - sum(rateios, Decimal(0))
     rateios[-1] = _centavos(rateios[-1] + residuo)
     return rateios

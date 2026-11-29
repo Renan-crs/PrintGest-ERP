@@ -16,8 +16,8 @@ simulado — o gateway precisa estar configurado em Configurações > Integraç�
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QInputDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -25,8 +25,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-import printgest.core.tarefas as tarefas
-from printgest.core.notificacao import mensagem_segura, titulo_erro as _titulo_padrao
+from printgest.core import tarefas
+from printgest.core.notificacao import mensagem_segura
+from printgest.core.notificacao import titulo_erro as _titulo_padrao
 from printgest.ui.formulario import (
     CampoArea,
     CampoCheck,
@@ -141,7 +142,12 @@ class PaginaDocumentosFiscais(PaginaCrud):
             ),
             (
                 "Rastreabilidade",
-                [self._f_cliente, self._f_vinculo, self._f_contingencia, self._f_arquivos],
+                [
+                    self._f_cliente,
+                    self._f_vinculo,
+                    self._f_contingencia,
+                    self._f_arquivos,
+                ],
             ),
             ("Retorno", [self._f_mensagem]),
             ("Reforma Tributária", [self._f_ibs_cbs]),
@@ -173,7 +179,8 @@ class PaginaDocumentosFiscais(PaginaCrud):
                     ("Fonte", snap.get("fonte")),
                 )
                 if valor
-            ) or "Não parametrizado"
+            )
+            or "Não parametrizado"
         )
 
     @staticmethod
@@ -219,7 +226,9 @@ class PaginaDocumentosFiscais(PaginaCrud):
         botoes = []
         reemitir = QPushButton("Reemitir")
         reemitir.setObjectName("acaoLinha")
-        reemitir.setToolTip("Reenvia a emissão ao gateway (idempotente se já autorizado)")
+        reemitir.setToolTip(
+            "Reenvia a emissão ao gateway (idempotente se já autorizado)"
+        )
         reemitir.clicked.connect(self._reemitir)
         self._btn_reemitir = reemitir
         botoes.append(reemitir)
@@ -284,11 +293,11 @@ class PaginaDocumentosFiscais(PaginaCrud):
 
         def erro(msg: str, status: int | None = None) -> None:
             self._btn_reemitir.setEnabled(True)
-            QMessageBox.warning(self, _titulo_erro(status, "Fiscal", msg), mensagem_segura(msg))
+            QMessageBox.warning(
+                self, _titulo_erro(status, "Fiscal", msg), mensagem_segura(msg)
+            )
 
-        tarefas.rodar(
-            lambda: self._api.emitir_documento_fiscal(**payload), ok, erro
-        )
+        tarefas.rodar(lambda: self._api.emitir_documento_fiscal(**payload), ok, erro)
 
     def _consultar_gateway(self) -> None:
         doc = self._doc_selecionado()
@@ -301,11 +310,11 @@ class PaginaDocumentosFiscais(PaginaCrud):
             QMessageBox.information(self, "Fiscal", "Status atualizado pelo gateway.")
 
         def erro(msg: str, status: int | None = None) -> None:
-            QMessageBox.warning(self, _titulo_erro(status, "Fiscal", msg), mensagem_segura(msg))
+            QMessageBox.warning(
+                self, _titulo_erro(status, "Fiscal", msg), mensagem_segura(msg)
+            )
 
-        tarefas.rodar(
-            lambda: self._api.consultar_documento_fiscal(item_id), ok, erro
-        )
+        tarefas.rodar(lambda: self._api.consultar_documento_fiscal(item_id), ok, erro)
 
     def _cancelar_documento(self) -> None:
         doc = self._doc_selecionado()
@@ -327,7 +336,9 @@ class PaginaDocumentosFiscais(PaginaCrud):
             QMessageBox.information(self, "Fiscal", "Cancelamento enviado ao gateway.")
 
         def erro(msg: str, status: int | None = None) -> None:
-            QMessageBox.warning(self, _titulo_erro(status, "Fiscal", msg), mensagem_segura(msg))
+            QMessageBox.warning(
+                self, _titulo_erro(status, "Fiscal", msg), mensagem_segura(msg)
+            )
 
         tarefas.rodar(
             lambda: self._api.cancelar_documento_fiscal(doc["id"], motivo.strip()),
@@ -354,16 +365,14 @@ class PaginaDocumentosFiscais(PaginaCrud):
                     f"• {quando} — {str(ev.get('tipo') or '').upper()}"
                     f"\n   {ev.get('mensagem') or ''}"
                 )
-            QMessageBox.information(
-                self, "Auditoria fiscal", "\n".join(linhas)[:4000]
-            )
+            QMessageBox.information(self, "Auditoria fiscal", "\n".join(linhas)[:4000])
 
         def erro(msg: str, status: int | None = None) -> None:
-            QMessageBox.warning(self, _titulo_erro(status, "Auditoria", msg), mensagem_segura(msg))
+            QMessageBox.warning(
+                self, _titulo_erro(status, "Auditoria", msg), mensagem_segura(msg)
+            )
 
-        tarefas.rodar(
-            lambda: self._api.eventos_documento_fiscal(doc["id"]), ok, erro
-        )
+        tarefas.rodar(lambda: self._api.eventos_documento_fiscal(doc["id"]), ok, erro)
 
     def _aplicar_modo_leitura_acoes(self) -> None:
         super()._aplicar_modo_leitura_acoes()
@@ -449,7 +458,15 @@ class PaginaContingencia(QWidget):
         col.setContentsMargins(0, 8, 0, 0)
         col.setSpacing(0)
         self._tabela = TabelaDensa(
-            ["id", "modelo", "numero", "status", "contingencia", "valor_nota", "created_at"],
+            [
+                "id",
+                "modelo",
+                "numero",
+                "status",
+                "contingencia",
+                "valor_nota",
+                "created_at",
+            ],
             ["Nº", "Modelo", "Número", "Status", "Contingência", "Valor", "Emitido em"],
             [1, 2, 2, 3, 2, 2, 3],
         )
@@ -544,7 +561,9 @@ class PaginaContingencia(QWidget):
         if seq != self._seq:
             return
         self._tabela.limpar()
-        QMessageBox.warning(self, _titulo_erro(status, "Fiscal", msg), mensagem_segura(msg))
+        QMessageBox.warning(
+            self, _titulo_erro(status, "Fiscal", msg), mensagem_segura(msg)
+        )
 
 
 # ==================================================================== host
@@ -553,7 +572,9 @@ class PaginaContingencia(QWidget):
 class PaginaFiscal(QWidget):
     """Menu "Fiscal": hospeda Documentos Fiscais e Contingência."""
 
-    def __init__(self, api, modo_leitura: bool = False, nivel: str | None = None) -> None:
+    def __init__(
+        self, api, modo_leitura: bool = False, nivel: str | None = None
+    ) -> None:
         super().__init__()
         self._api = api
         self._modo_leitura = modo_leitura

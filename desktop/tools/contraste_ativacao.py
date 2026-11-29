@@ -14,7 +14,9 @@ def _luminancia(hex_cor: str) -> float:
     canal = []
     for parte in (hex_cor[1:3], hex_cor[3:5], hex_cor[5:7]):
         valor = int(parte, 16) / 255
-        canal.append(valor / 12.92 if valor <= 0.04045 else ((valor + 0.055) / 1.055) ** 2.4)
+        canal.append(
+            valor / 12.92 if valor <= 0.04045 else ((valor + 0.055) / 1.055) ** 2.4
+        )
     return 0.2126 * canal[0] + 0.7152 * canal[1] + 0.0722 * canal[2]
 
 
@@ -37,10 +39,34 @@ PARES = [
     ("sucesso/surface", "#1B7031", "#FFFFFF", 4.5, "Servidor local: conectado"),
     ("borda-campo/surface", "#8E8E93", "#FFFFFF", 3.0, "borda dos campos de ativação"),
     ("focus/surface", "#0071E3", "#FFFFFF", 3.0, "anel de foco de 2 px"),
-    ("erro/surface (borda estado)", "#D70015", "#FFFFFF", 3.0, "borda do campo com erro"),
-    ("primary/canvas (dot atual)", "#0071E3", "#F5F5F7", 3.0, "indicador de passo atual"),
-    ("sucesso/canvas (dot feito)", "#1B7031", "#F5F5F7", 3.0, "indicador de passo feito"),
-    ("borda/canvas (dot pendente)", "#D8D8DC", "#F5F5F7", 1.0, "pendente: sem exigência (estado no texto)"),
+    (
+        "erro/surface (borda estado)",
+        "#D70015",
+        "#FFFFFF",
+        3.0,
+        "borda do campo com erro",
+    ),
+    (
+        "primary/canvas (dot atual)",
+        "#0071E3",
+        "#F5F5F7",
+        3.0,
+        "indicador de passo atual",
+    ),
+    (
+        "sucesso/canvas (dot feito)",
+        "#1B7031",
+        "#F5F5F7",
+        3.0,
+        "indicador de passo feito",
+    ),
+    (
+        "borda/canvas (dot pendente)",
+        "#D8D8DC",
+        "#F5F5F7",
+        1.0,
+        "pendente: sem exigência (estado no texto)",
+    ),
 ]
 
 

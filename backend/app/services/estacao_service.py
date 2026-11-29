@@ -11,7 +11,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.plataforma import Estacao
@@ -49,9 +48,7 @@ def ativas(db: Session, *, filial_id: int) -> list[Estacao]:
     )
 
 
-def registrar(
-    db: Session, *, filial_id: int, nome: str, fingerprint: str
-) -> Estacao:
+def registrar(db: Session, *, filial_id: int, nome: str, fingerprint: str) -> Estacao:
     """Registra (ou atualiza o acesso de) uma estação. 409 se no limite."""
     fp = fingerprint.strip().lower()[:64]
     atual = (

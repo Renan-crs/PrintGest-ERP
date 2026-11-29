@@ -14,15 +14,15 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import httpx  # noqa: E402
-from PySide6.QtCore import QTimer  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+import httpx
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from printgest.core.api import Api  # noqa: E402
-from printgest.ui.modulos.venda_balcao import PaginaVendaBalcao  # noqa: E402
-from printgest.ui.theme import aplicar_theme  # noqa: E402
+from printgest.core.api import Api
+from printgest.ui.modulos.venda_balcao import PaginaVendaBalcao
+from printgest.ui.theme import aplicar_theme
 
 ESTADO = (sys.argv[1] if len(sys.argv) > 1 else "vazio").strip().lower()
 LARGURA = int(sys.argv[2]) if len(sys.argv) > 2 else 1920
@@ -32,18 +32,33 @@ _VENDAS: list = []
 _CLIENTES = [{"id": 1, "nome_razao": "Ana"}]
 _FUNCIONARIOS = [{"id": 10, "nome": "Maria", "e_vendedor": True}]
 _PRODUTOS = [
-    {"id": 5, "codigo": "B015", "nome": "Adesivo Frosted 3mm",
-     "preco_venda": "100.00", "codigo_barras": "7891000100103"},
-    {"id": 6, "codigo": "B016", "nome": "Lona 440g 1,20m",
-     "preco_venda": "45.90", "codigo_barras": None},
-    {"id": 7, "codigo": "B017", "nome": "Banner 300g 1,00m",
-     "preco_venda": "38.50", "codigo_barras": None},
+    {
+        "id": 5,
+        "codigo": "B015",
+        "nome": "Adesivo Frosted 3mm",
+        "preco_venda": "100.00",
+        "codigo_barras": "7891000100103",
+    },
+    {
+        "id": 6,
+        "codigo": "B016",
+        "nome": "Lona 440g 1,20m",
+        "preco_venda": "45.90",
+        "codigo_barras": None,
+    },
+    {
+        "id": 7,
+        "codigo": "B017",
+        "nome": "Banner 300g 1,00m",
+        "preco_venda": "38.50",
+        "codigo_barras": None,
+    },
 ]
 
 
 def handler(request: httpx.Request) -> httpx.Response:
     p = request.url.path
-    meta = lambda n: {"total": n, "limit": 50, "offset": 0}  # noqa: E731
+    meta = lambda n: {"total": n, "limit": 50, "offset": 0}
     if p == "/v1/vendas":
         return httpx.Response(200, json={"data": _VENDAS, "meta": meta(0)})
     if p == "/v1/clientes":
@@ -59,7 +74,9 @@ def main() -> None:
     app = QApplication(sys.argv[:1])
     aplicar_theme(app)
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(handler))
-    api.autenticar({"token": "t", "usuario": {"id": 1, "nome": "Maria", "login": "maria"}})
+    api.autenticar(
+        {"token": "t", "usuario": {"id": 1, "nome": "Maria", "login": "maria"}}
+    )
     tela = PaginaVendaBalcao(api, nivel="admin")
     tela.resize(LARGURA, ALTURA)
     tela.show()

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,10 +36,10 @@ def _pytest(pasta: str) -> list[str]:
 @dataclass(frozen=True)
 class Mutante:
     nome: str
-    arquivo: str          # relativo à raiz
+    arquivo: str  # relativo à raiz
     antigo: str
     novo: str
-    teste: str            # node id do pytest
+    teste: str  # node id do pytest
     pasta: str = "backend"
 
 
@@ -119,7 +118,7 @@ MUTANTES = [
         "filtro_variantes_desligado",
         "backend/app/api/cadastros.py",
         'if request.query_params.get("somente_variantes", "").lower() == "true":',
-        'if False:',
+        "if False:",
         "tests/test_produtos_variacoes_contrato.py::test_filtro_server_side_de_variantes",
     ),
     Mutante(
@@ -202,8 +201,8 @@ MUTANTES = [
     Mutante(
         "multiplicador_ignorado",
         "backend/app/services/precificacao_variacao.py",
-        "            unitario *= valor\n            explicacao.append(f\"{rotulo}: ×{valor}\")",
-        "            unitario = unitario\n            explicacao.append(f\"{rotulo}: ×{valor}\")",
+        '            unitario *= valor\n            explicacao.append(f"{rotulo}: ×{valor}")',
+        '            unitario = unitario\n            explicacao.append(f"{rotulo}: ×{valor}")',
         "tests/test_precificacao_variacao.py::test_T_VR_05_modificadores_na_ordem_correta",
     ),
     Mutante(
@@ -251,7 +250,7 @@ MUTANTES = [
     Mutante(
         "explicacao_omitida_na_resposta",
         "backend/app/services/venda_service.py",
-        "            explicacao=getattr(i, \"_explicacao\", []),",
+        '            explicacao=getattr(i, "_explicacao", []),',
         "            explicacao=[],",
         "tests/test_precificacao_documento.py::test_venda_com_regra_usa_o_motor",
     ),
@@ -368,7 +367,7 @@ MUTANTES = [
     Mutante(
         "gate_de_perfil_da_atualizacao_removido",
         "desktop/printgest/ui/tela_principal.py",
-        "        return modo_estacao() or self._nivel in (\"admin\", \"gerente\")",
+        '        return modo_estacao() or self._nivel in ("admin", "gerente")',
         "        return True",
         "tests/test_instalador_atualizacao.py::test_gate_de_perfil_para_instalar",
         pasta="desktop",
@@ -392,8 +391,8 @@ MUTANTES = [
     Mutante(
         "api_devolve_detalhe_sem_mascara",
         "desktop/printgest/core/api.py",
-        '    def _resposta_completa(self, resp: httpx.Response) -> dict:\n        if resp.status_code >= 400:\n            self._log_erro(resp)\n            raise ApiError(mascarar(_detalhe(resp)), resp.status_code)',
-        '    def _resposta_completa(self, resp: httpx.Response) -> dict:\n        if resp.status_code >= 400:\n            self._log_erro(resp)\n            raise ApiError(_detalhe(resp), resp.status_code)',
+        "    def _resposta_completa(self, resp: httpx.Response) -> dict:\n        if resp.status_code >= 400:\n            self._log_erro(resp)\n            raise ApiError(mascarar(_detalhe(resp)), resp.status_code)",
+        "    def _resposta_completa(self, resp: httpx.Response) -> dict:\n        if resp.status_code >= 400:\n            self._log_erro(resp)\n            raise ApiError(_detalhe(resp), resp.status_code)",
         "tests/test_notificacao.py::test_api_mascara_detalhe_e_guarda_ultimo_erro",
         pasta="desktop",
     ),
@@ -480,15 +479,15 @@ MUTANTES = [
     Mutante(
         "vf_total_tratado_como_unitario",
         "backend/app/services/precificacao.py",
-        "    if tipo == \"unitario\":\n        vo_unitario = vo",
+        '    if tipo == "unitario":\n        vo_unitario = vo',
         "    if True:\n        vo_unitario = vo",
         "tests/test_vf_total.py::test_snapshot_vf_total_24_unidades",
     ),
     Mutante(
         "total_recalculado_do_unitario_arredondado",
         "backend/app/services/cotacao_service.py",
-        "    if vf_tipo == \"total\":\n        total = Decimal(snapshot[\"vo_total\"])",
-        "    if False:\n        total = Decimal(snapshot[\"vo_total\"])",
+        '    if vf_tipo == "total":\n        total = Decimal(snapshot["vo_total"])',
+        '    if False:\n        total = Decimal(snapshot["vo_total"])',
         "tests/test_vf_total.py::test_cotacao_vf_total_ao_lancar",
     ),
     Mutante(

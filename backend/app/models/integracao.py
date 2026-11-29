@@ -8,10 +8,10 @@ opções e máscaras. API key/token e certificado ficam no cofre do SO
 from datetime import datetime
 
 from sqlalchemy import (
-    Enum,
     BigInteger,
     Boolean,
     DateTime,
+    Enum,
     ForeignKey,
     Index,
     String,
@@ -81,9 +81,7 @@ class IntegracaoEvento(Base):
     """Trilha de auditoria — nunca contém segredos."""
 
     __tablename__ = "integracao_evento"
-    __table_args__ = (
-        Index("idx_integracao_evento", "integracao_id", "created_at"),
-    )
+    __table_args__ = (Index("idx_integracao_evento", "integracao_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     filial_id: Mapped[int] = mapped_column(

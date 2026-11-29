@@ -80,9 +80,7 @@ def carregar_manifesto(cliente: httpx.Client | None = None) -> dict | None:
             cliente.close()
 
 
-def verificar(
-    versao_atual: str, cliente: httpx.Client | None = None
-) -> dict | None:
+def verificar(versao_atual: str, cliente: httpx.Client | None = None) -> dict | None:
     """Devolve dados para o banner somente se houver versão mais nova."""
     manifesto = carregar_manifesto(cliente)
     if manifesto is None:

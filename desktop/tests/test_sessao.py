@@ -6,9 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
-
 from printgest.core import sessao
-
 
 _USUARIO = {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
 

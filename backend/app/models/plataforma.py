@@ -107,7 +107,9 @@ class BackupConfig(Base):
     filial_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("filial.id", ondelete="CASCADE"), nullable=False
     )
-    horario: Mapped[str] = mapped_column(String(5), nullable=False, server_default="02:00")
+    horario: Mapped[str] = mapped_column(
+        String(5), nullable=False, server_default="02:00"
+    )
     retencao_dias: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default="14"
     )
@@ -118,7 +120,9 @@ class BackupConfig(Base):
     ultimo_backup_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ultimo_backup_ok: Mapped[bool | None] = mapped_column(Boolean)
     ultimo_backup_tamanho: Mapped[int | None] = mapped_column(BigInteger)
-    ultimo_envio_neon_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ultimo_envio_neon_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     ultimo_envio_neon_ok: Mapped[bool | None] = mapped_column(Boolean)
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -142,7 +146,5 @@ class TermoBackup(Base):
     aceito_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    usuario_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("usuario.id")
-    )
+    usuario_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
     ip: Mapped[str | None] = mapped_column(String(45))

@@ -14,15 +14,14 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import httpx  # noqa: E402
-from PySide6.QtCore import QSettings, QTimer  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtWidgets import QApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import printgest.ui.conexao as mod_conexao  # noqa: E402
-from printgest.ui.conexao import ConexaoWindow  # noqa: E402
-from printgest.ui.theme import aplicar_theme  # noqa: E402
+import printgest.ui.conexao as mod_conexao
+from printgest.ui.conexao import ConexaoWindow
+from printgest.ui.theme import aplicar_theme
 
 ESTADO = (sys.argv[1] if len(sys.argv) > 1 else "inicial").strip().lower()
 LARGURA = int(sys.argv[2]) if len(sys.argv) > 2 else 1280

@@ -14,14 +14,11 @@ disponível no servidor. Aqui expomos o comando seguro e registramos o resultado
 
 from __future__ import annotations
 
-import os
-import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fastapi import HTTPException, status
-from sqlalchemy import func
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -31,9 +28,7 @@ _TERMO_VERSAO = "1.0"
 
 
 def _config(db: Session, filial_id: int, criar: bool = True) -> BackupConfig | None:
-    cfg = (
-        db.query(BackupConfig).filter(BackupConfig.filial_id == filial_id).first()
-    )
+    cfg = db.query(BackupConfig).filter(BackupConfig.filial_id == filial_id).first()
     if cfg is None and criar:
         cfg = BackupConfig(filial_id=filial_id, horario="02:00", retencao_dias=14)
         db.add(cfg)
@@ -100,14 +95,22 @@ def termo(db: Session, *, filial_id: int) -> dict:
 
 
 def aceitar_termo(
-    db: Session, *, filial_id: int, usuario_id: int, aceito: bool, versao: str,
-    ip: str | None = None
+    db: Session,
+    *,
+    filial_id: int,
+    usuario_id: int,
+    aceito: bool,
+    versao: str,
+    ip: str | None = None,
 ) -> dict:
     if aceito is False:
         # RF-LG-02: desativar — auditoria registra a retratação.
         registro = TermoBackup(
-            filial_id=filial_id, versao=versao, aceito=False,
-            usuario_id=usuario_id, ip=ip,
+            filial_id=filial_id,
+            versao=versao,
+            aceito=False,
+            usuario_id=usuario_id,
+            ip=ip,
         )
         db.add(registro)
         db.commit()
@@ -115,8 +118,11 @@ def aceitar_termo(
     cfg = _config(db, filial_id)
     cfg.neon_espelho = True
     registro = TermoBackup(
-        filial_id=filial_id, versao=versao or _TERMO_VERSAO,
-        aceito=True, usuario_id=usuario_id, ip=ip,
+        filial_id=filial_id,
+        versao=versao or _TERMO_VERSAO,
+        aceito=True,
+        usuario_id=usuario_id,
+        ip=ip,
     )
     db.add(registro)
     db.commit()
@@ -165,7 +171,8 @@ def executar_backup(db: Session, *, filial_id: int, usuario_id: int) -> dict:
         ok = processo.returncode == 0 and arquivo.exists()
         tamanho = arquivo.stat().st_size if arquivo.exists() else None
         mensagem = (
-            "Backup local concluído." if ok
+            "Backup local concluído."
+            if ok
             else f"pg_dump falhou: {(processo.stderr or 'erro desconhecido')[:300]}"
         )
     except (OSError, subprocess.SubprocessError) as exc:

@@ -38,7 +38,10 @@ def upgrade() -> None:
         sa.Column("id", sa.BigInteger(), primary_key=True),
         sa.Column("uuid", sa.String(36), nullable=False),
         sa.Column(
-            "filial_id", sa.BigInteger(), sa.ForeignKey("filial.id", ondelete="CASCADE"), nullable=False
+            "filial_id",
+            sa.BigInteger(),
+            sa.ForeignKey("filial.id", ondelete="CASCADE"),
+            nullable=False,
         ),
         sa.Column("entidade", sa.String(60), nullable=False),
         sa.Column("entidade_id", sa.BigInteger(), nullable=True),
@@ -62,7 +65,10 @@ def upgrade() -> None:
         "estacao",
         sa.Column("id", sa.BigInteger(), primary_key=True),
         sa.Column(
-            "filial_id", sa.BigInteger(), sa.ForeignKey("filial.id", ondelete="CASCADE"), nullable=False
+            "filial_id",
+            sa.BigInteger(),
+            sa.ForeignKey("filial.id", ondelete="CASCADE"),
+            nullable=False,
         ),
         sa.Column("nome", sa.String(120), nullable=False),
         sa.Column("fingerprint", sa.String(64), nullable=False),
@@ -78,13 +84,9 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.UniqueConstraint(
-            "filial_id", "fingerprint", name="uq_estacao_filial_fp"
-        ),
+        sa.UniqueConstraint("filial_id", "fingerprint", name="uq_estacao_filial_fp"),
     )
-    op.create_index(
-        "idx_estacao_filial", "estacao", ["filial_id", "ultimo_acesso"]
-    )
+    op.create_index("idx_estacao_filial", "estacao", ["filial_id", "ultimo_acesso"])
 
     op.create_table(
         "licenca_evento",
@@ -108,17 +110,19 @@ def upgrade() -> None:
         "backup_config",
         sa.Column("id", sa.BigInteger(), primary_key=True),
         sa.Column(
-            "filial_id", sa.BigInteger(), sa.ForeignKey("filial.id", ondelete="CASCADE"), nullable=False
+            "filial_id",
+            sa.BigInteger(),
+            sa.ForeignKey("filial.id", ondelete="CASCADE"),
+            nullable=False,
         ),
-        sa.Column(
-            "horario", sa.String(5), nullable=False, server_default="02:00"
-        ),
-        sa.Column(
-            "retencao_dias", sa.Integer(), nullable=False, server_default="14"
-        ),
+        sa.Column("horario", sa.String(5), nullable=False, server_default="02:00"),
+        sa.Column("retencao_dias", sa.Integer(), nullable=False, server_default="14"),
         sa.Column("destino", sa.Text(), nullable=True),
         sa.Column(
-            "neon_espelho", sa.Boolean(), nullable=False, server_default=sa.text("false")
+            "neon_espelho",
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.text("false"),
         ),
         sa.Column("ultimo_backup_em", sa.DateTime(timezone=True), nullable=True),
         sa.Column("ultimo_backup_ok", sa.Boolean(), nullable=True),
@@ -138,7 +142,10 @@ def upgrade() -> None:
         "termo_backup",
         sa.Column("id", sa.BigInteger(), primary_key=True),
         sa.Column(
-            "filial_id", sa.BigInteger(), sa.ForeignKey("filial.id", ondelete="CASCADE"), nullable=False
+            "filial_id",
+            sa.BigInteger(),
+            sa.ForeignKey("filial.id", ondelete="CASCADE"),
+            nullable=False,
         ),
         sa.Column("versao", sa.String(20), nullable=False, server_default="1.0"),
         sa.Column("aceito", sa.Boolean(), nullable=False),

@@ -34,12 +34,20 @@ def test_put_preserva_cotacao_snapshot_e_conversao(client, admin_token):
     orc, item = _criar_os_com_item_fornecedor(client, admin_token, cliente)
 
     lancamento = _lancar(
-        client, admin_token, orc["id"], item["id"], fornecedor["id"],
-        "100.00", selecionada=True, prazo_dias=5,
+        client,
+        admin_token,
+        orc["id"],
+        item["id"],
+        fornecedor["id"],
+        "100.00",
+        selecionada=True,
+        prazo_dias=5,
     )
     assert lancamento.status_code == 201, lancamento.text
 
-    antes = client.get(f"/v1/os/{orc['id']}", headers=auth(client, admin_token)).json()["data"]
+    antes = client.get(f"/v1/os/{orc['id']}", headers=auth(client, admin_token)).json()[
+        "data"
+    ]
     item_antes = antes["itens"][0]
     assert item_antes["estado_cotacao"] == "cotado"
     assert Decimal(str(item_antes["valor_unitario"])) == Decimal("243.80")
@@ -47,12 +55,12 @@ def test_put_preserva_cotacao_snapshot_e_conversao(client, admin_token):
     # UI reenvia TODOS os itens; altera só a quantidade (mantém o `id`).
     item_editado = dict(item_antes)
     item_editado["quantidade"] = "2"
-    resp = _put_orcamento(
-        client, admin_token, orc["id"], cliente["id"], [item_editado]
-    )
+    resp = _put_orcamento(client, admin_token, orc["id"], cliente["id"], [item_editado])
     assert resp.status_code == 200, resp.text
 
-    depois = client.get(f"/v1/os/{orc['id']}", headers=auth(client, admin_token)).json()["data"]
+    depois = client.get(
+        f"/v1/os/{orc['id']}", headers=auth(client, admin_token)
+    ).json()["data"]
     item_depois = depois["itens"][0]
     assert item_depois["id"] == item_antes["id"]
     assert item_depois["estado_cotacao"] == "cotado"
@@ -86,7 +94,11 @@ def test_put_validation_cliente_ou_avulso(client, admin_token):
     itens = [dict(item)]
 
     ambos = _put_orcamento(
-        client, admin_token, orc["id"], cliente["id"], itens,
+        client,
+        admin_token,
+        orc["id"],
+        cliente["id"],
+        itens,
         cliente_nome_avulso="Outro nome",
     )
     assert ambos.status_code == 422, ambos.text
@@ -102,8 +114,13 @@ def test_put_adiciona_e_remove_itens_sem_perder_os_demais(client, admin_token):
     orc, item = _criar_os_com_item_fornecedor(client, admin_token, cliente)
     fornecedor = _criar_fornecedor(client, admin_token)
     _lancar(
-        client, admin_token, orc["id"], item["id"], fornecedor["id"],
-        "100.00", selecionada=True,
+        client,
+        admin_token,
+        orc["id"],
+        item["id"],
+        fornecedor["id"],
+        "100.00",
+        selecionada=True,
     )
 
     # Reenvia o item cotado + um novo item próprio.
@@ -122,9 +139,7 @@ def test_put_adiciona_e_remove_itens_sem_perder_os_demais(client, admin_token):
     assert itens[1]["descricao_avulsa"] == "Item acrescentado na edição"
 
     # Remover o novo mantém o cotado (e o ID original).
-    resp = _put_orcamento(
-        client, admin_token, orc["id"], cliente["id"], [itens[0]]
-    )
+    resp = _put_orcamento(client, admin_token, orc["id"], cliente["id"], [itens[0]])
     assert resp.status_code == 200, resp.text
     itens = resp.json()["data"]["itens"]
     assert len(itens) == 1

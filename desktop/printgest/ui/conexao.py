@@ -29,13 +29,21 @@ from PySide6.QtWidgets import (
 
 from printgest.core.api import Api, base_url_padrao
 from printgest.core.tarefas import rodar
-from printgest.ui.widgets import EtiquetaQuebra, aplicar_estilo, marca_printgest, estado_sucesso, estado_erro, estado_primario, estado_secundario
+from printgest.ui.widgets import (
+    EtiquetaQuebra,
+    aplicar_estilo,
+    estado_erro,
+    estado_primario,
+    estado_secundario,
+    estado_sucesso,
+    marca_printgest,
+)
 
 _CHAVE_ENDERECO = "servidor/endereco"
 
 
 def normalizar_endereco(texto: str) -> str:
-    """"192.168.0.10:8000/" → "http://192.168.0.10:8000"."""
+    """ "192.168.0.10:8000/" → "http://192.168.0.10:8000"."""
     endereco = (texto or "").strip()
     if not endereco:
         return ""

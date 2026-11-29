@@ -186,4 +186,6 @@ def baixar_consumo(
 
 
 def registrar(api: APIRouter) -> None:
-    api.include_router(router, dependencies=[Depends(require_nivel(NivelAcesso.OPERADOR))])
+    api.include_router(
+        router, dependencies=[Depends(require_nivel(NivelAcesso.OPERADOR))]
+    )

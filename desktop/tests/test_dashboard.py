@@ -16,12 +16,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import httpx
-import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
-
 from printgest.core.api import Api
 from printgest.ui.tela_principal import TelaPrincipal
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
 _HOJE = date.today()
 
@@ -83,7 +81,11 @@ def _handler(request: httpx.Request) -> httpx.Response:
         )
     if request.method == "GET" and caminho == "/health":
         return httpx.Response(200, json={"status": "ok"})
-    if request.method == "GET" and caminho in ("/v1/clientes", "/v1/produtos", "/v1/os"):
+    if request.method == "GET" and caminho in (
+        "/v1/clientes",
+        "/v1/produtos",
+        "/v1/os",
+    ):
         dados = {
             "/v1/clientes": {"data": [{"id": 1, "nome_razao": "Ana"}]},
             "/v1/produtos": {"data": [{"id": 2, "nome": "Papel A4"}]},
@@ -91,7 +93,10 @@ def _handler(request: httpx.Request) -> httpx.Response:
         }[caminho]
         return httpx.Response(
             200,
-            json={"data": dados["data"], "meta": {"total": 1, "limit": 50, "offset": 0}},
+            json={
+                "data": dados["data"],
+                "meta": {"total": 1, "limit": 50, "offset": 0},
+            },
         )
     return httpx.Response(404, json={"detail": "rota não esperada"})
 
@@ -109,7 +114,9 @@ def _textos_botoes(principal):
 
 
 def test_admin_ve_cards_reais_e_filial_no_cabecalho(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     pumpar(lambda: "112,40" in principal._pagina_inicio._kpi_vendas_valor.text())
 
     inicio = principal._pagina_inicio
@@ -152,7 +159,17 @@ def test_kpis_pluralizam_corretamente(app, pumpar):
         return httpx.Response(404, json={"detail": "rota não esperada"})
 
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler_um))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}})
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Ana",
+                "login": "ana",
+                "nivel_acesso": "admin",
+            },
+        }
+    )
     principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
     inicio = principal._pagina_inicio
     pumpar(lambda: inicio._kpi_vendas_sub.text() != "")
@@ -161,10 +178,16 @@ def test_kpis_pluralizam_corretamente(app, pumpar):
 
 
 def test_combo_dias_recarrega_faturamento(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     inicio = principal._pagina_inicio
-    pumpar(lambda: inicio._container_barras.layout() is not None
-           and inicio._container_barras.layout().count() == 14)
+    pumpar(
+        lambda: (
+            inicio._container_barras.layout() is not None
+            and inicio._container_barras.layout().count() == 14
+        )
+    )
 
     inicio._combo_dias.setCurrentIndex(1)  # 30 dias
     # 59 colunas de dias + 1 divisor "hoje"
@@ -173,7 +196,9 @@ def test_combo_dias_recarrega_faturamento(app, pumpar):
 
 
 def test_caixa_ve_apenas_cards_de_vendas(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Zé", "login": "ze", "nivel_acesso": "caixa"})
+    principal = _principal(
+        {"id": 1, "nome": "Zé", "login": "ze", "nivel_acesso": "caixa"}
+    )
     pumpar(lambda: "112,40" in principal._pagina_inicio._kpi_vendas_valor.text())
 
     inicio = principal._pagina_inicio
@@ -198,7 +223,9 @@ def test_caixa_ve_apenas_cards_de_vendas(app, pumpar):
 
 
 def test_operador_ve_cards_operacionais_mas_nao_gerenciais(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Jo", "login": "jo", "nivel_acesso": "operador"})
+    principal = _principal(
+        {"id": 1, "nome": "Jo", "login": "jo", "nivel_acesso": "operador"}
+    )
     pumpar(lambda: principal._pagina_inicio._kpi_vendas_valor.text() != "—")
 
     inicio = principal._pagina_inicio
@@ -228,8 +255,20 @@ def test_estoque_critico_zerado_estado_neutro(app, pumpar):
             return httpx.Response(200, json={"status": "ok"})
         return httpx.Response(404, json={"detail": "rota não esperada"})
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler_zero))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Jo", "login": "jo", "nivel_acesso": "operador"}})
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(_handler_zero)
+    )
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Jo",
+                "login": "jo",
+                "nivel_acesso": "operador",
+            },
+        }
+    )
     principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
     inicio = principal._pagina_inicio
     pumpar(lambda: not inicio._lbl_estoque.text().startswith("Consultando"))
@@ -248,17 +287,28 @@ def test_entregas_vazias_mostram_estado_vazio_com_acao(app, pumpar):
             return httpx.Response(200, json={"status": "ok"})
         return httpx.Response(404, json={"detail": "rota não esperada"})
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler_vazio_entregas))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Jo", "login": "jo", "nivel_acesso": "operador"}})
+    api = Api(
+        base_url="http://daemon.test",
+        transport=httpx.MockTransport(_handler_vazio_entregas),
+    )
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Jo",
+                "login": "jo",
+                "nivel_acesso": "operador",
+            },
+        }
+    )
     principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
     inicio = principal._pagina_inicio
     # estado vazio: a lista some e entra o convite à ação (§8 empty-states)
     pumpar(lambda: not inicio._vazio_entregas.isHidden())
     assert inicio._lista_entregas.isHidden()
     assert not inicio._vazio_entregas.isHidden()
-    textos = [
-        w.text() for w in inicio._vazio_entregas.findChildren(QLabel)
-    ]
+    textos = [w.text() for w in inicio._vazio_entregas.findChildren(QLabel)]
     assert "Nenhuma entrega para hoje ou atrasada." in textos
     # Sem itens: sem link solto na borda (P1#9) — o convite é só texto
     acoes = [b for b in inicio._vazio_entregas.findChildren(QPushButton)]
@@ -276,8 +326,20 @@ def test_faturamento_vazio_mostra_convite(app, pumpar):
             return httpx.Response(200, json={"status": "ok"})
         return httpx.Response(404, json={"detail": "rota não esperada"})
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler_sem_fat))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}})
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(_handler_sem_fat)
+    )
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Ana",
+                "login": "ana",
+                "nivel_acesso": "admin",
+            },
+        }
+    )
     principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
     inicio = principal._pagina_inicio
     pumpar(lambda: "sem vendas" in inicio._lbl_grafico.text().lower())
@@ -285,7 +347,9 @@ def test_faturamento_vazio_mostra_convite(app, pumpar):
 
 
 def test_acesso_rapido_navega_para_cliente(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     pumpar(lambda: principal._pagina_inicio._kpi_vendas_valor.text() != "-")
     botoes = {b.text(): b for b in principal._pagina_inicio._botoes_rapidos}
     assert set(botoes) == {
@@ -298,17 +362,22 @@ def test_acesso_rapido_navega_para_cliente(app, pumpar):
     navegados = []
     principal.navegado.connect(lambda item_id: navegados.append(item_id))
     botoes["Novo cliente  (F2)"].click()
-    pumpar(lambda: principal._stack_paginas.currentWidget() is not principal._pagina_inicio)
+    pumpar(
+        lambda: principal._stack_paginas.currentWidget() is not principal._pagina_inicio
+    )
     assert principal._stack_paginas.currentWidget() is principal._paginas["cliente"]
     assert navegados == ["cliente"]
 
 
 def test_modo_leitura_banner_e_licenca_vermelha(app, pumpar):
     principal = _principal(
-        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}, modo_leitura=True
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"},
+        modo_leitura=True,
     )
     pumpar(lambda: principal._lbl_licenca.property("role") == "erro")
-    banners = [w for w in principal.findChildren(QLabel) if w.objectName() == "bannerLeitura"]
+    banners = [
+        w for w in principal.findChildren(QLabel) if w.objectName() == "bannerLeitura"
+    ]
     assert len(banners) == 1
     assert "modo leitura" in banners[0].text().lower()
     assert principal._lbl_licenca.text() == "● Modo leitura"
@@ -316,14 +385,18 @@ def test_modo_leitura_banner_e_licenca_vermelha(app, pumpar):
 
 
 def test_licenca_ativa_verde(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     pumpar(lambda: principal._lbl_licenca.property("role") == "success")
     assert principal._lbl_licenca.text() == "● Licença ativa"
     assert principal._lbl_licenca.property("role") == "success"
 
 
 def test_cabecalho_sem_duplicar_usuario_nem_daemon(app):
-    principal = _principal({"id": 1, "nome": "Ana Silva", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana Silva", "login": "ana", "nivel_acesso": "admin"}
+    )
     textos = _textos_botoes(principal)
     # badge técnico "Daemon: ..." e botão "Sair" solto deram lugar ao menu único
     assert not any("Daemon" in t for t in textos)
@@ -359,7 +432,9 @@ def test_cabecalho_nao_repete_perfil_igual_ao_nome(app):
 
 
 def test_servidor_local_deixa_ip_apenas_no_tooltip(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     pumpar(lambda: "online" in principal._lbl_conexao.text())
     # Estado legível no texto; IP só no tooltip (sem duplicar com o rodapé)
     assert principal._lbl_servidor.text() in ("● online", "○ offline")
@@ -367,14 +442,18 @@ def test_servidor_local_deixa_ip_apenas_no_tooltip(app, pumpar):
 
 
 def test_conteudo_do_inicio_tem_scroll(app):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     assert principal._pagina_inicio._scroll.widgetResizable() is True
     scrolls = principal._pagina_inicio.findChildren(QScrollArea)
     assert scrolls
 
 
 def test_colapso_da_lateral(app):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     assert principal._sidebar.width() == 224
     principal._btn_colapso.click()
     assert principal._sidebar.width() == 64
@@ -384,7 +463,9 @@ def test_colapso_da_lateral(app):
 
 
 def test_atalhos_de_criacao_so_no_acesso_rapido(app):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     botoes = _textos_botoes(principal)
     assert "Nova Venda Balcão" not in botoes
     assert "Nova OS" not in botoes
@@ -394,7 +475,9 @@ def test_atalhos_de_criacao_so_no_acesso_rapido(app):
 
 
 def test_rodape_relogio_estacao_e_conexao(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     pumpar(lambda: "online" in principal._lbl_conexao.text())
     import re
 
@@ -403,7 +486,9 @@ def test_rodape_relogio_estacao_e_conexao(app, pumpar):
 
 
 def test_busca_global_sugere_e_navega(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     busca = principal._busca
     busca._campo.setText("Ana")
     pumpar(lambda: busca._sugestoes.count() >= 4)
@@ -434,8 +519,20 @@ def test_sem_conexao_mostra_alerta_e_libera_banner(app, pumpar):
             return httpx.Response(200, json={"data": _resumo()})
         return httpx.Response(503, json={"detail": "indisponível"})
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler_off))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}})
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(_handler_off)
+    )
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Ana",
+                "login": "ana",
+                "nivel_acesso": "admin",
+            },
+        }
+    )
     principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
     inicio = principal._pagina_inicio
     pumpar(lambda: not inicio._alerta_conexao.isHidden())
@@ -451,12 +548,28 @@ def _vazio_handler(request: httpx.Request) -> httpx.Response:
 
 
 def test_dashboard_tolera_resumo_vazio(app, pumpar):
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_vazio_handler))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}})
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(_vazio_handler)
+    )
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Ana",
+                "login": "ana",
+                "nivel_acesso": "admin",
+            },
+        }
+    )
     principal = TelaPrincipal(
         api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8000"
     )
-    pumpar(lambda: not principal._pagina_inicio._lbl_estoque.text().startswith("Aguardando"))
+    pumpar(
+        lambda: (
+            not principal._pagina_inicio._lbl_estoque.text().startswith("Aguardando")
+        )
+    )
     assert principal._pagina_inicio._kpi_vendas_valor.text() == "—"
     assert not principal._pagina_inicio._lbl_estoque.text().startswith("Aguardando")
 
@@ -476,13 +589,19 @@ def test_voltar_ao_inicio_recarrega_kpis(app, pumpar, monkeypatch):
         base_url="http://daemon.test",
         transport=httpx.MockTransport(handler_com_contador),
     )
-    api.autenticar({"token": "tok", "usuario": {
-        "id": 1, "nome": "Admin", "login": "admin",
-        "nivel_acesso": "admin", "filial_nome": "Matriz",
-    }})
-    principal = TelaPrincipal(
-        api, usuario=api.usuario, base_url="127.0.0.1:8000"
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Admin",
+                "login": "admin",
+                "nivel_acesso": "admin",
+                "filial_nome": "Matriz",
+            },
+        }
     )
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
     principal.show()
     app.processEvents()
     pumpar(lambda: len(chamadas) >= 1)

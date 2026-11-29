@@ -11,8 +11,6 @@ import json
 
 import httpx
 import pytest
-from PySide6.QtWidgets import QMessageBox
-
 from printgest.core.api import Api
 from printgest.ui.modulos.financeiro import (
     PaginaCaixa,
@@ -20,6 +18,7 @@ from printgest.ui.modulos.financeiro import (
     PaginaFinanceiro,
     PaginaPlanoContas,
 )
+from PySide6.QtWidgets import QMessageBox
 
 _CLIENTES = [{"id": 1, "nome_razao": "Ana"}]
 
@@ -56,7 +55,8 @@ def _reset() -> None:
 
 def _paginado(linhas: list[dict]) -> httpx.Response:
     return httpx.Response(
-        200, json={"data": linhas, "meta": {"total": len(linhas), "limit": 50, "offset": 0}}
+        200,
+        json={"data": linhas, "meta": {"total": len(linhas), "limit": 50, "offset": 0}},
     )
 
 
@@ -72,7 +72,9 @@ def _recalcular() -> None:
         if m["tipo"] in ("entrada", "suprimento")
     )
     saidas = sum(
-        float(m["valor"]) for m in ESTADO["extrato"] if m["tipo"] in ("saida", "sangria")
+        float(m["valor"])
+        for m in ESTADO["extrato"]
+        if m["tipo"] in ("saida", "sangria")
     )
     ESTADO["caixa"].update(
         {
@@ -166,10 +168,18 @@ def _estado_limpo():
 @pytest.fixture(autouse=True)
 def _sem_modais(monkeypatch):
     """Impede que os `QMessageBox` modais travem o loop de eventos no offscreen."""
-    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: QMessageBox.StandardButton.Ok)
-    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: QMessageBox.StandardButton.Ok)
-    monkeypatch.setattr(QMessageBox, "critical", lambda *a, **k: QMessageBox.StandardButton.Ok)
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(
+        QMessageBox, "information", lambda *a, **k: QMessageBox.StandardButton.Ok
+    )
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda *a, **k: QMessageBox.StandardButton.Ok
+    )
+    monkeypatch.setattr(
+        QMessageBox, "critical", lambda *a, **k: QMessageBox.StandardButton.Ok
+    )
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes
+    )
 
 
 # --------------------------------------------------------------------- host
@@ -190,7 +200,9 @@ def test_criar_pagina_mapeia_modulo_e_ids_internos(app):
     from printgest.ui.modulos import criar_pagina
 
     api = _api()
-    assert isinstance(criar_pagina("financeiro", "Financeiro", api, False, "admin"), PaginaFinanceiro)
+    assert isinstance(
+        criar_pagina("financeiro", "Financeiro", api, False, "admin"), PaginaFinanceiro
+    )
     assert isinstance(criar_pagina("caixa", "Caixa", api, False, "caixa"), PaginaCaixa)
     assert isinstance(
         criar_pagina("contas_receber", "Contas a Receber", api, False, "gerente"),
@@ -205,7 +217,9 @@ def test_criar_pagina_mapeia_modulo_e_ids_internos(app):
 # -------------------------------------------------------------------- caixa
 def test_caixa_abre_lanca_movimento_e_fecha(app, pumpar):
     pagina = PaginaCaixa(_api())
-    pumpar(lambda: pagina._btn_abrir.isEnabled() and not pagina._painel_abertura.isHidden())
+    pumpar(
+        lambda: pagina._btn_abrir.isEnabled() and not pagina._painel_abertura.isHidden()
+    )
     assert not pagina._painel_abertura.isHidden()
     assert pagina._painel_movimento.isHidden()
 
@@ -262,7 +276,7 @@ def test_caixa_modo_leitura_bloqueia_abertura(app, pumpar):
 
 # ------------------------------------------------------------------- contas
 def test_contas_receber_lista_e_baixa(app, pumpar, monkeypatch):
-    import printgest.ui.modulos.financeiro as financeiro
+    from printgest.ui.modulos import financeiro
 
     monkeypatch.setattr(
         financeiro,
@@ -364,7 +378,8 @@ def test_divergencia_recusada_nao_fecha_caixa(app, pumpar, monkeypatch):
     pumpar(lambda: pagina._caixa is not None)
     pagina._f_informado.definir("90")  # esperado 100 → divergência -10
     monkeypatch.setattr(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         lambda *_a, **_k: QMessageBox.StandardButton.No,
     )
     pagina._btn_fechar.click()
@@ -375,7 +390,8 @@ def test_divergencia_recusada_nao_fecha_caixa(app, pumpar, monkeypatch):
 def test_sem_divergencia_mensagem_correta(app, pumpar, monkeypatch):
     mensagens = []
     monkeypatch.setattr(
-        QMessageBox, "information",
+        QMessageBox,
+        "information",
         lambda _pai, titulo, texto, *_a, **_k: mensagens.append(texto),
     )
     pagina = PaginaCaixa(_api())
@@ -391,7 +407,8 @@ def test_sem_divergencia_mensagem_correta(app, pumpar, monkeypatch):
 def test_423_de_usuario_bloqueado_titulo_especifico(app, monkeypatch):
     vistos = []
     monkeypatch.setattr(
-        QMessageBox, "warning",
+        QMessageBox,
+        "warning",
         lambda _pai, titulo, texto, *_a, **_k: vistos.append(str(titulo)),
     )
     pagina = PaginaCaixa(_api())
@@ -404,13 +421,15 @@ def test_fechamento_sem_valor_informado_confirma_dispensa(app, pumpar, monkeypat
     perguntas = []
     mensagens = []
     monkeypatch.setattr(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         lambda _pai, titulo, texto, *_a, **_k: (
             perguntas.append(texto) or QMessageBox.StandardButton.Yes
         ),
     )
     monkeypatch.setattr(
-        QMessageBox, "information",
+        QMessageBox,
+        "information",
         lambda _pai, titulo, texto, *_a, **_k: mensagens.append(texto),
     )
 

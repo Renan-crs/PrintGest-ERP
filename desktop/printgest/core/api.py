@@ -58,9 +58,10 @@ def base_url_padrao() -> str:
 
 def modo_estacao() -> bool:
     """True quando esta instalação é uma estação (servidor em outra máquina)."""
-    return bool(os.environ.get("PRINTGEST_API_URL", "").strip()) or os.environ.get(
-        "PRINTGEST_MODO_ESTACAO", ""
-    ).strip().lower() in _LIGADO
+    return (
+        bool(os.environ.get("PRINTGEST_API_URL", "").strip())
+        or os.environ.get("PRINTGEST_MODO_ESTACAO", "").strip().lower() in _LIGADO
+    )
 
 
 class ApiError(Exception):
@@ -92,7 +93,9 @@ def _detalhe(resp: httpx.Response) -> str:
                 mensagem = str(erro.get("msg") or "")
                 campo = erro.get("loc")
                 if isinstance(campo, (list, tuple)) and len(campo) > 1:
-                    mensagem = f"{campo[-1]}: {mensagem}" if mensagem else str(campo[-1])
+                    mensagem = (
+                        f"{campo[-1]}: {mensagem}" if mensagem else str(campo[-1])
+                    )
                 if mensagem:
                     mensagens.append(mensagem)
             elif str(erro).strip():
@@ -169,7 +172,9 @@ class Api:
 
     # ------------------------------------------------------------ CRUD
 
-    def listar(self, entidade: str, q: str = "", limit: int = 50, offset: int = 0) -> dict:
+    def listar(
+        self, entidade: str, q: str = "", limit: int = 50, offset: int = 0
+    ) -> dict:
         """Lista paginada com busca rápida: `{ \"data\": [...], \"total\": n, \"limit\": .., \"offset\": .. }`."""
         return self.listar_com_filtros(entidade, q=q, limit=limit, offset=offset)
 
@@ -250,7 +255,10 @@ class Api:
             if v is not None and v != "":
                 params[k] = v
         resp = self._enviar(
-            "get", "/v1/vendas/resumo", params=params, headers=self._headers(self._token)
+            "get",
+            "/v1/vendas/resumo",
+            params=params,
+            headers=self._headers(self._token),
         )
         return self._resposta_completa(resp)
 
@@ -311,12 +319,16 @@ class Api:
 
     def arquivar_cartao(self, cartao_id: int, versao: int) -> dict:
         return self._patch(
-            f"/v1/projetos/cartoes/{cartao_id}/arquivar", {"versao": versao}, self._token
+            f"/v1/projetos/cartoes/{cartao_id}/arquivar",
+            {"versao": versao},
+            self._token,
         )
 
     def restaurar_cartao(self, cartao_id: int, versao: int) -> dict:
         return self._patch(
-            f"/v1/projetos/cartoes/{cartao_id}/restaurar", {"versao": versao}, self._token
+            f"/v1/projetos/cartoes/{cartao_id}/restaurar",
+            {"versao": versao},
+            self._token,
         )
 
     def atribuir_cartao(self, cartao_id: int, versao: int, usuario_id: int) -> dict:
@@ -398,6 +410,7 @@ class Api:
         q: str = "",
         categoria_id: int | None = None,
         abaixo_minimo: bool = False,
+        status: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> dict:
@@ -407,6 +420,7 @@ class Api:
             q=q,
             categoria_id=categoria_id,
             abaixo_minimo=abaixo_minimo,
+            status=status,
             limit=limit,
             offset=offset,
         )
@@ -416,11 +430,14 @@ class Api:
         q: str = "",
         categoria_id: int | None = None,
         abaixo_minimo: bool = False,
+        status: str | None = None,
     ) -> dict:
-        """KPIs da consulta (itens, valor, bobinas, abaixo do mínimo)."""
+        """KPIs da consulta (itens, valor, bobinas, severidades, disponível)."""
         params = {"q": q, "abaixo_minimo": abaixo_minimo}
         if categoria_id is not None:
             params["categoria_id"] = categoria_id
+        if status is not None:
+            params["status"] = status
         resp = self._enviar(
             "get",
             "/v1/estoque/resumo",
@@ -468,6 +485,14 @@ class Api:
         """Lançamento manual de estoque: `POST /v1/estoque/movimentar`."""
         return self._post("/v1/estoque/movimentar", payload, self._token)
 
+    def filiais_estoque(self) -> dict:
+        """Filiais ativas (exceto a atual) para o seletor de transferência."""
+        return self.listar_com_filtros("estoque/filiais", limit=200)
+
+    def gerar_pedido_reposicao(self, payload: dict) -> dict:
+        """Gera pedido de compra a partir itens da reposição: `POST /v1/estoque/pedido-compra`."""
+        return self._post("/v1/estoque/pedido-compra", payload, self._token)
+
     # ---------------------------------------------------------- financeiro
 
     def caixa_atual(self) -> dict | None:
@@ -478,10 +503,14 @@ class Api:
         return self._post("/v1/financeiro/caixa/abrir", payload, self._token)
 
     def fechar_caixa(self, caixa_id: int, payload: dict) -> dict:
-        return self._post(f"/v1/financeiro/caixa/{caixa_id}/fechar", payload, self._token)
+        return self._post(
+            f"/v1/financeiro/caixa/{caixa_id}/fechar", payload, self._token
+        )
 
     def movimento_caixa(self, caixa_id: int, payload: dict) -> dict:
-        return self._post(f"/v1/financeiro/caixa/{caixa_id}/movimento", payload, self._token)
+        return self._post(
+            f"/v1/financeiro/caixa/{caixa_id}/movimento", payload, self._token
+        )
 
     def extrato_caixa(self, caixa_id: int, limit: int = 200, offset: int = 0) -> dict:
         """Extrato (movimentos) de um caixa: `GET /v1/financeiro/caixa/{id}/extrato`."""
@@ -491,7 +520,9 @@ class Api:
 
     def baixa_conta(self, tipo: str, conta_id: int, payload: dict) -> dict:
         """Baixa de título: `POST /v1/financeiro/{contas-receber|contas-pagar}/{id}/baixa`."""
-        return self._post(f"/v1/financeiro/{tipo}/{conta_id}/baixa", payload, self._token)
+        return self._post(
+            f"/v1/financeiro/{tipo}/{conta_id}/baixa", payload, self._token
+        )
 
     # -------------------------------------------------------------- fiscal
 
@@ -547,9 +578,7 @@ class Api:
 
     def consultar_documento_fiscal(self, item_id: int) -> dict:
         """Consulta o status do documento no gateway: `POST .../consultar`."""
-        return self._post(
-            f"/v1/fiscal/documentos/{item_id}/consultar", {}, self._token
-        )
+        return self._post(f"/v1/fiscal/documentos/{item_id}/consultar", {}, self._token)
 
     def cancelar_documento_fiscal(self, item_id: int, motivo: str) -> dict:
         """Cancela no gateway com motivo: `POST .../cancelar`."""
@@ -573,18 +602,14 @@ class Api:
         """
         from urllib.parse import quote
 
-        return self._get(
-            f"{base}/buscar-sku/{quote(termo, safe='')}", self._token
-        )
+        return self._get(f"{base}/buscar-sku/{quote(termo, safe='')}", self._token)
 
     def gerar_variacoes(self, payload: dict) -> dict:
         return self._post("/v1/produtos/variacoes/gerar", payload, self._token)
 
     def propagar_preco(self, produto_id: int) -> dict:
         """Propaga preço/custo/mínimo do pai às variantes (GERENTE+)."""
-        return self._post(
-            f"/v1/produtos/{produto_id}/propagar-preco", {}, self._token
-        )
+        return self._post(f"/v1/produtos/{produto_id}/propagar-preco", {}, self._token)
 
     def listar_transferencias(self, limit: int = 50, offset: int = 0) -> dict:
         """Lista paginada no mesmo envelope das demais (`data`/`total`).
@@ -627,9 +652,7 @@ class Api:
         self._delete(f"/v1/config/integracoes/{item_id}", self._token)
 
     def testar_integracao(self, item_id: int) -> dict:
-        return self._post(
-            f"/v1/config/integracoes/{item_id}/testar", {}, self._token
-        )
+        return self._post(f"/v1/config/integracoes/{item_id}/testar", {}, self._token)
 
     def eventos_integracao(self, item_id: int) -> list[dict]:
         """`/eventos` devolve uma lista crua (sem envelope `data`)."""
@@ -711,14 +734,10 @@ class Api:
         )
 
     def descer_mestres(self) -> dict:
-        return self._post(
-            "/v1/plataforma/consolidacao/mestres/descer", {}, self._token
-        )
+        return self._post("/v1/plataforma/consolidacao/mestres/descer", {}, self._token)
 
     def conflitos_clientes(self) -> dict:
-        return self._get(
-            "/v1/plataforma/consolidacao/conflitos", self._token
-        )
+        return self._get("/v1/plataforma/consolidacao/conflitos", self._token)
 
     def resolver_conflito_cliente(self, payload: dict) -> dict:
         return self._post(
@@ -730,7 +749,9 @@ class Api:
             "/v1/plataforma/consolidacao/conflitos/descer", {}, self._token
         )
 
-    def relatorio_consolidado(self, de: str | None = None, ate: str | None = None) -> dict:
+    def relatorio_consolidado(
+        self, de: str | None = None, ate: str | None = None
+    ) -> dict:
         params = {}
         if de:
             params["de"] = de
@@ -784,7 +805,9 @@ class Api:
             "config/reajuste/historico", limit=limit, offset=offset
         )
 
-    def acao(self, entidade: str, item_id: int, acao: str, payload: dict | None = None) -> dict:
+    def acao(
+        self, entidade: str, item_id: int, acao: str, payload: dict | None = None
+    ) -> dict:
         """POST de ação de negócio, ex.: `/v1/os/5/converter`."""
         resp = self._cliente.post(
             f"/v1/{entidade}/{item_id}/{acao}",
@@ -903,21 +926,15 @@ class Api:
 
         VF/snapshot **omitidos** pelo servidor para Operador/Caixa.
         """
-        return self._get(
-            f"/v1/os/{os_id}/itens/{item_id}/cotacoes", self._token
-        )
+        return self._get(f"/v1/os/{os_id}/itens/{item_id}/cotacoes", self._token)
 
-    def lancar_cotacao(
-        self, os_id: int, item_id: int, corpo: dict
-    ) -> dict:
+    def lancar_cotacao(self, os_id: int, item_id: int, corpo: dict) -> dict:
         """`POST /v1/os/{os_id}/itens/{item_id}/cotacoes` — Gerente/Admin."""
         return self._post(
             f"/v1/os/{os_id}/itens/{item_id}/cotacoes", corpo, self._token
         )
 
-    def selecionar_cotacao(
-        self, os_id: int, item_id: int, cotacao_id: int
-    ) -> dict:
+    def selecionar_cotacao(self, os_id: int, item_id: int, cotacao_id: int) -> dict:
         """`PUT .../cotacoes/{cotacao_id}/selecionar` — marca a escolhida."""
         resp = self._enviar(
             "put",
@@ -1005,7 +1022,11 @@ class Api:
         return self._tratar(resp)
 
     def _post(
-        self, path: str, payload: dict, token: str | None = None, timeout: float | None = None
+        self,
+        path: str,
+        payload: dict,
+        token: str | None = None,
+        timeout: float | None = None,
     ) -> dict:
         kwargs: dict = {"json": payload, "headers": self._headers(token)}
         if timeout is not None:
@@ -1017,13 +1038,17 @@ class Api:
         resp = self._enviar("put", path, json=payload, headers=self._headers(token))
         return self._tratar(resp)
 
-    def _patch(self, path: str, payload: dict | None = None, token: str | None = None) -> dict:
+    def _patch(
+        self, path: str, payload: dict | None = None, token: str | None = None
+    ) -> dict:
         resp = self._enviar(
             "patch", path, json=payload or {}, headers=self._headers(token)
         )
         return self._tratar(resp)
 
-    def _delete(self, path: str, token: str | None = None, json: dict | None = None) -> None:
+    def _delete(
+        self, path: str, token: str | None = None, json: dict | None = None
+    ) -> None:
         headers = self._headers(token)
         if json is not None:
             resp = self._cliente.request("DELETE", path, headers=headers, json=json)
@@ -1033,7 +1058,9 @@ class Api:
             self._log_erro(resp)
             raise ApiError(mascarar(_detalhe(resp)), resp.status_code)
 
-    def _delete_data(self, path: str, token: str | None = None, json: dict | None = None) -> dict:
+    def _delete_data(
+        self, path: str, token: str | None = None, json: dict | None = None
+    ) -> dict:
         """DELETE que devolve o corpo `data` (ex.: remover membro de um cartão)."""
         headers = self._headers(token)
         if json is not None:

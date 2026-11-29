@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 import httpx
-
 from printgest.core.api import Api
 from printgest.ui.modulos.categorias import PaginaCategorias
 
@@ -23,7 +22,10 @@ def _handler(request: httpx.Request) -> httpx.Response:
         _GETS.append(request)
         return httpx.Response(
             200,
-            json={"data": _CATEGORIAS, "meta": {"total": len(_CATEGORIAS), "limit": 50, "offset": 0}},
+            json={
+                "data": _CATEGORIAS,
+                "meta": {"total": len(_CATEGORIAS), "limit": 50, "offset": 0},
+            },
         )
     if request.method == "POST" and request.url.path == "/v1/categorias":
         _ESCRITAS.append(("POST", "", request.read().decode()))

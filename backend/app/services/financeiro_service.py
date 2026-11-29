@@ -150,8 +150,7 @@ def registrar_movimento(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    f"Saldo insuficiente para sangria. "
-                    f"Saldo atual do caixa: {saldo}."
+                    f"Saldo insuficiente para sangria. Saldo atual do caixa: {saldo}."
                 ),
             )
     movimento = MovimentoCaixa(

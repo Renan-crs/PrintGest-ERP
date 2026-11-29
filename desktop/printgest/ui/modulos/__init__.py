@@ -11,8 +11,8 @@ from PySide6.QtWidgets import QWidget
 
 from printgest.core.api import Api
 from printgest.ui.modulos.agendamento import PaginaAgendamento
-from printgest.ui.modulos.clientes import PaginaClientes
 from printgest.ui.modulos.categorias import PaginaCategorias
+from printgest.ui.modulos.clientes import PaginaClientes
 from printgest.ui.modulos.configuracao import (
     PaginaConfiguracoes,
     PaginaEmpresa,
@@ -21,14 +21,6 @@ from printgest.ui.modulos.configuracao import (
     PaginaUsuarios,
 )
 from printgest.ui.modulos.em_construcao import PaginaEmConstrucao
-from printgest.ui.modulos.integracoes import PaginaIntegracoes
-from printgest.ui.modulos.plataforma import (
-    PaginaBackup,
-    PaginaConsolidacao,
-    PaginaDiagnostico,
-    PaginaEstacoes,
-    PaginaFiliais,
-)
 from printgest.ui.modulos.estoque import (
     PaginaEstoque,
     PaginaEstoqueConsulta,
@@ -49,7 +41,15 @@ from printgest.ui.modulos.fiscal import (
 )
 from printgest.ui.modulos.fornecedores import PaginaFornecedores
 from printgest.ui.modulos.funcionarios import PaginaFuncionarios
-from printgest.ui.modulos.os import PaginaOS, PaginaOrcamento
+from printgest.ui.modulos.integracoes import PaginaIntegracoes
+from printgest.ui.modulos.os import PaginaOrcamento, PaginaOS
+from printgest.ui.modulos.plataforma import (
+    PaginaBackup,
+    PaginaConsolidacao,
+    PaginaDiagnostico,
+    PaginaEstacoes,
+    PaginaFiliais,
+)
 from printgest.ui.modulos.produtos import PaginaProdutos, PaginaServicos
 from printgest.ui.modulos.projetos import PaginaProjetos
 from printgest.ui.modulos.relatorios import PaginaRelatorios
@@ -119,9 +119,7 @@ def criar_pagina(
         return PaginaConfiguracoes(api, modo_leitura=modo_leitura, nivel=nivel)
     if construtora is PaginaRelatorios:
         # Abre direto na aba do id solicitado (evita fallback "em construção").
-        return PaginaRelatorios(
-            api, modo_leitura=True, nivel=nivel, item_id=item_id
-        )
+        return PaginaRelatorios(api, modo_leitura=True, nivel=nivel, item_id=item_id)
     if construtora is PaginaVendaBalcao:
         # O PDV usa o nível para esconder ações que o perfil não pode executar.
         return PaginaVendaBalcao(api, modo_leitura=modo_leitura, nivel=nivel)

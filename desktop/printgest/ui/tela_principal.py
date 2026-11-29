@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import logging
 import socket
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from PySide6.QtCore import QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
@@ -56,29 +56,33 @@ from printgest.core.rbac import (
 from printgest.core.tarefas import rodar
 from printgest.ui import animacao
 from printgest.ui.busca_global import (
-    MODULO_POR_ENTIDADE,
     _ROTULO_ENTIDADE,
+    MODULO_POR_ENTIDADE,
     BuscaGlobal,
 )
 from printgest.ui.formulario import formatar_moeda
 from printgest.ui.modulos import criar_pagina
-from printgest.ui.widgets_atualizacao import NotificacaoAtualizacao
 from printgest.ui.widgets import (
     ConteudoRolavel,
     ElideLabel,
     PilhaResponsiva,
     SkeletonCartao,
     aplicar_estilo,
-    aplicar_estado,
-    estado_sucesso,
-    estado_erro,
-    estado_atencao,
-    estado_muted,
-    estado_ghost,
-    estado_secundario,
-    estado_primario,
     badge,
+    estado_atencao,
+    estado_erro,
+    estado_ghost,
+    estado_muted,
+    estado_primario,
+    estado_secundario,
+    estado_sucesso,
     formatar_datahora,
+)
+from printgest.ui.notificacoes import (
+    AcaoNotificacao,
+    CentralNotificacoes,
+    Notificacao,
+    Severidade,
 )
 
 ITEM_INICIO = "inicio"
@@ -92,11 +96,24 @@ _PERFIL_CURTO = {
 # Rótulos curtos para o trilho colapsado (64 px). Nunca escondemos os links:
 # o menu inteiro continua clicável, com tooltip/accessibleName completos.
 _ITEM_CURTO = {
-    "inicio": "⌂", "pdv": "PDV", "orcamento": "ORC", "projetos": "PRJ", "agendamento": "AG",
-    "cliente": "CLI", "fornecedor": "FOR", "produto": "PRD", "servico": "SRV",
-    "categoria": "CAT", "funcionario": "FNC", "financeiro": "FIN",
-    "fiscal": "FIS", "estoque": "EST", "relatorios": "REL",
-    "configuracoes": "CFG", "filiais": "FIL", "consolidacao": "CON",
+    "inicio": "⌂",
+    "pdv": "PDV",
+    "orcamento": "ORC",
+    "projetos": "PRJ",
+    "agendamento": "AG",
+    "cliente": "CLI",
+    "fornecedor": "FOR",
+    "produto": "PRD",
+    "servico": "SRV",
+    "categoria": "CAT",
+    "funcionario": "FNC",
+    "financeiro": "FIN",
+    "fiscal": "FIS",
+    "estoque": "EST",
+    "relatorios": "REL",
+    "configuracoes": "CFG",
+    "filiais": "FIL",
+    "consolidacao": "CON",
 }
 
 
@@ -121,7 +138,7 @@ class CartaoClique(QWidget):
         super().__init__(parent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
-    def mousePressEvent(self, evento) -> None:  # noqa: N802 (API do Qt)
+    def mousePressEvent(self, evento) -> None:
         super().mousePressEvent(evento)
         self.clicado.emit()
 
@@ -131,16 +148,16 @@ def _momento(valor: object) -> datetime | None:
     if not valor:
         return None
     try:
-        momento = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        momento = datetime.fromisoformat(str(valor))
     except ValueError:
         return None
     if momento.tzinfo is None:
-        momento = momento.replace(tzinfo=timezone.utc)
+        momento = momento.replace(tzinfo=UTC)
     return momento
 
 
 def _agora_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def tempo_restante(valor: object, agora: datetime | None = None) -> str:
@@ -153,7 +170,7 @@ def tempo_restante(valor: object, agora: datetime | None = None) -> str:
         return ""
     agora = agora or _agora_utc()
     if agora.tzinfo is None:
-        agora = agora.replace(tzinfo=timezone.utc)
+        agora = agora.replace(tzinfo=UTC)
     segundos = int((fim - agora).total_seconds())
     if segundos <= 0:
         return "menos de 1 min"
@@ -179,7 +196,7 @@ def fracao_tolerancia(sit: dict, agora: datetime | None = None) -> float | None:
         return None
     agora = agora or _agora_utc()
     if agora.tzinfo is None:
-        agora = agora.replace(tzinfo=timezone.utc)
+        agora = agora.replace(tzinfo=UTC)
     total = (fim - inicio).total_seconds()
     return min(1.0, max(0.0, (fim - agora).total_seconds() / total))
 
@@ -536,7 +553,11 @@ class PaginaInicial(QWidget):
             on_ok=self._aplicar_resumo,
             on_erro=self._sem_resumo,
         )
-        rodar(self._api.testar_comunicacao, on_ok=self._status_conexao, on_erro=self._sem_status)
+        rodar(
+            self._api.testar_comunicacao,
+            on_ok=self._status_conexao,
+            on_erro=self._sem_status,
+        )
 
     def _aplicar_resumo(self, dados) -> None:
         self._resumo_recebido = True
@@ -554,14 +575,18 @@ class PaginaInicial(QWidget):
         )
         # Dado fresco com carimbo de hora (P0#1): distingue zero real de
         # carregando/falha e diz quando foi a última leitura.
-        self._lbl_atualizado.setText(f"Atualizado às {datetime.now().strftime('%H:%M')}")
+        self._lbl_atualizado.setText(
+            f"Atualizado às {datetime.now().strftime('%H:%M')}"
+        )
         self._btn_retry_resumo.setVisible(False)
 
         if dados.get("filial_nome"):
             self.filial_obtida.emit(dados["filial_nome"])
 
         if _eh_gerente_ou_mais(self._nivel):
-            self._kpi_receber_valor.setText(self._moeda(dados.get("a_receber_vence_hoje")))
+            self._kpi_receber_valor.setText(
+                self._moeda(dados.get("a_receber_vence_hoje"))
+            )
             self._kpi_receber_sub.setText(
                 f"atrasado: {self._moeda(dados.get('a_receber_atrasado'))}"
             )
@@ -585,7 +610,9 @@ class PaginaInicial(QWidget):
 
     def _aplicar_estoque(self, abaixo) -> None:
         if abaixo is None:
-            self._lbl_estoque.setText("Dados de estoque indisponíveis para o seu perfil.")
+            self._lbl_estoque.setText(
+                "Dados de estoque indisponíveis para o seu perfil."
+            )
             estado_muted(self._lbl_estoque)
             self._btn_estoque.setVisible(False)
         elif self._int(abaixo) > 0:
@@ -618,7 +645,8 @@ class PaginaInicial(QWidget):
             linha = QListWidgetItem(texto)
             linha.setToolTip(texto)
             linha.setData(
-                Qt.ItemDataRole.UserRole, {"os_id": e.get("os_id"), "numero": e.get("numero")}
+                Qt.ItemDataRole.UserRole,
+                {"os_id": e.get("os_id"), "numero": e.get("numero")},
             )
             if e.get("atrasada"):
                 # Cor NÃO é o único indicador: o texto já traz "⚠" e "atrasada"
@@ -676,9 +704,7 @@ class PaginaInicial(QWidget):
         if vazio:
             return
 
-        maior = max(
-            max(valores.values()) for valores in colunas.values() if valores
-        )
+        maior = max(max(valores.values()) for valores in colunas.values() if valores)
         linha = container.layout()
         for chave in sorted(colunas):
             valores = colunas[chave]
@@ -701,7 +727,9 @@ class PaginaInicial(QWidget):
                 divisor.setObjectName("divisorHojeGrafico")
                 linha.addWidget(divisor)
 
-    def _barra_serie(self, valores: dict[str, int], dia_txt: str, maior: int) -> QWidget:
+    def _barra_serie(
+        self, valores: dict[str, int], dia_txt: str, maior: int
+    ) -> QWidget:
         """Par de barras (Realizado | Previsto) de um dia, empilhadas numa célula."""
         par = QHBoxLayout()
         par.setContentsMargins(0, 0, 0, 0)
@@ -742,23 +770,38 @@ class PaginaInicial(QWidget):
             linhas.append(("Caixa fechado — abra para registrar vendas", "financeiro"))
         saldo = p.get("caixa_saldo")
         if p.get("caixa_aberto"):
-            linhas.append(
-                (f"Caixa aberto · saldo {self._moeda(saldo)}", "financeiro")
-            )
+            linhas.append((f"Caixa aberto · saldo {self._moeda(saldo)}", "financeiro"))
         n = self._int(p.get("orcamentos_aguardando_aprovacao"))
         if n:
             linhas.append(
-                (self._plural(n, "orçamento aguardando aprovação", "orçamentos aguardando aprovação"), "os")
+                (
+                    self._plural(
+                        n,
+                        "orçamento aguardando aprovação",
+                        "orçamentos aguardando aprovação",
+                    ),
+                    "os",
+                )
             )
         n = self._int(p.get("artes_aguardando_cliente"))
         if n:
             linhas.append(
-                (self._plural(n, "arte aguardando o cliente", "artes aguardando o cliente"), "os")
+                (
+                    self._plural(
+                        n, "arte aguardando o cliente", "artes aguardando o cliente"
+                    ),
+                    "os",
+                )
             )
         n = self._int(p.get("os_prontas_retirada"))
         if n:
             linhas.append(
-                (self._plural(n, "O.S. pronta para retirada", "O.S. prontas para retirada"), "os")
+                (
+                    self._plural(
+                        n, "O.S. pronta para retirada", "O.S. prontas para retirada"
+                    ),
+                    "os",
+                )
             )
         pagar = p.get("contas_pagar_hoje")
         if pagar is not None and self._num(pagar) > 0:
@@ -766,7 +809,12 @@ class PaginaInicial(QWidget):
         n = self._int(p.get("nfce_rejeitadas"))
         if n:
             linhas.append(
-                (self._plural(n, "NFC-e rejeitada — reemitir", "NFC-e rejeitadas — reemitir"), "fiscal")
+                (
+                    self._plural(
+                        n, "NFC-e rejeitada — reemitir", "NFC-e rejeitadas — reemitir"
+                    ),
+                    "fiscal",
+                )
             )
 
         if not linhas:
@@ -944,18 +992,24 @@ class TelaPrincipal(QMainWindow):
         coluna.setContentsMargins(0, 0, 0, 0)
         coluna.setSpacing(0)
         self._coluna_raiz = coluna
-        self._banner_atualizacao: NotificacaoAtualizacao | None = None
+        # Area única de avisos não bloqueantes (atualização, estoque crítico,
+        # etc.). Fica acima de tudo para qualquer aviso ser visto de imediato.
+        self._central_notificacoes = CentralNotificacoes(self)
+        coluna.addWidget(self._central_notificacoes)
+        # Compatibilidade: `_banner_atualizacao` aponta para o banner publicado
+        # na central (usado por atalhos e testes antigos).
+        self._banner_atualizacao = None
 
         # Banner único de modo leitura — sempre no layout, oculto por padrão.
         # Criado uma vez para poder aparecer quando a licença mudar em runtime.
         self._banner_leitura = self._banner_modo_leitura()
         self._banner_leitura.setVisible(False)
-        coluna.addWidget(self._banner_leitura)
+        self._central_notificacoes.publicar_widget("modo-leitura", self._banner_leitura)
 
         # Banner não bloqueante do estado `tolerancia` (doc de integração §9.3):
         # fica oculto por padrão e o layout ignora widget oculto.
         self._banner_tol = self._banner_tolerancia()
-        coluna.addWidget(self._banner_tol)
+        self._central_notificacoes.publicar_widget("tolerancia", self._banner_tol)
 
         coluna.addWidget(self._cabecalho())
 
@@ -1029,16 +1083,51 @@ class TelaPrincipal(QMainWindow):
     def _mostrar_atualizacao(self, informacoes: dict | None) -> None:
         if not informacoes:
             return
-        if self._banner_atualizacao is not None:
+        chave = "atualizacao"
+        anterior = self._central_notificacoes.obter(chave)
+        if anterior is not None:
             # O usuário pode ter fechado o banner; uma checagem manual deve
             # trazê-lo de volta em vez de ser silenciosamente ignorada.
-            self._banner_atualizacao.mostrar()
+            anterior.mostrar()
+            self._banner_atualizacao = anterior
             return
-        banner = NotificacaoAtualizacao(informacoes, self)
-        banner.atualizar_solicitado.connect(self._abrir_release)
-        banner.instalacao_solicitada.connect(self._instalar_atualizacao)
-        self._banner_atualizacao = banner
-        self._coluna_raiz.insertWidget(0, banner)
+
+        revisoes = list(informacoes.get("revisoes") or [])[:3]
+        mensagem_parts = []
+        if revisoes:
+            mensagem_parts.append("Principais melhorias:")
+            mensagem_parts.extend(f"• {r}" for r in revisoes)
+        data = str(informacoes.get("data") or "")
+        if data:
+            mensagem_parts.append(data)
+        url = str(informacoes.get("download_url") or "")
+
+        notificacao = Notificacao(
+            chave=chave,
+            titulo=f"Atualização disponível: PrintGest "
+            f"{informacoes.get('versao_nova', '')}",
+            mensagem="\n".join(mensagem_parts),
+            severidade=Severidade.ATENCAO,
+            acoes=(
+                AcaoNotificacao(
+                    "Instalar atualização",
+                    lambda: self._instalar_atualizacao(informacoes),
+                    primaria=True,
+                    dica="Baixar e instalar a nova versão",
+                ),
+                AcaoNotificacao(
+                    "Ver atualização",
+                    lambda: self._abrir_release(url),
+                    dica="Abrir a página da release",
+                ),
+                AcaoNotificacao(
+                    "Mais informações",
+                    lambda: self._abrir_release(url),
+                    dica="Abrir os detalhes da versão",
+                ),
+            ),
+        )
+        self._banner_atualizacao = self._central_notificacoes.publicar(notificacao)
 
     @staticmethod
     def _abrir_release(url: str) -> None:
@@ -1053,7 +1142,8 @@ class TelaPrincipal(QMainWindow):
 
         if not self._pode_instalar_atualizacao():
             QMessageBox.warning(
-                self, "Atualização",
+                self,
+                "Atualização",
                 "Somente gerência pode atualizar o servidor da gráfica.",
             )
             return
@@ -1151,7 +1241,7 @@ class TelaPrincipal(QMainWindow):
 
         # Indicador do servidor local — estado legível ("online"/"offline"),
         # IP fica só no tooltip (duplicava com o rodapé; revisão P0#4/P2#14).
-        server_ip = self._base_url.split(":")[0] if ":" in self._base_url else self._base_url
+        (self._base_url.split(":")[0] if ":" in self._base_url else self._base_url)
         self._lbl_servidor = ElideLabel("● verificando…")
         estado_muted(self._lbl_servidor)
         self._lbl_servidor.setToolTip(f"Servidor local: {self._base_url}")
@@ -1164,7 +1254,8 @@ class TelaPrincipal(QMainWindow):
         # Caixa não pode abrir clientes/produtos/O.S.: esconder o campo evita
         # uma busca que nunca retorna nada (antes ficava visível e morto).
         self._entidades_busca = [
-            entidade for entidade, modulo in MODULO_POR_ENTIDADE.items()
+            entidade
+            for entidade, modulo in MODULO_POR_ENTIDADE.items()
             if pode_abrir(self._nivel, modulo)
         ]
         self._busca.setVisible(bool(self._entidades_busca))
@@ -1205,9 +1296,10 @@ class TelaPrincipal(QMainWindow):
         texto_menu = f"{self._iniciais(nome)}  {nome}"
         nome_norm = nome.strip().casefold()
         perfil_norm = perfil.strip().casefold()
-        repetido = bool(nome_norm) and bool(perfil_norm) and (
-            nome_norm.startswith(perfil_norm)
-            or perfil_norm.startswith(nome_norm)
+        repetido = (
+            bool(nome_norm)
+            and bool(perfil_norm)
+            and (nome_norm.startswith(perfil_norm) or perfil_norm.startswith(nome_norm))
         )
         if not repetido:
             texto_menu += f"  · {perfil}"
@@ -1244,12 +1336,14 @@ class TelaPrincipal(QMainWindow):
     def _abrir_alertas(self) -> None:
         menu = QMenu(self)
         menu.addAction("Nenhum alerta no momento").setEnabled(False)
-        menu.exec(
-            self._btn_alertas.mapToGlobal(self._btn_alertas.rect().bottomLeft())
-        )
+        menu.exec(self._btn_alertas.mapToGlobal(self._btn_alertas.rect().bottomLeft()))
 
     def _abrir_preferencias(self) -> None:
-        alvo = "personalizacao" if pode_abrir(self._nivel, "personalizacao") else "configuracoes"
+        alvo = (
+            "personalizacao"
+            if pode_abrir(self._nivel, "personalizacao")
+            else "configuracoes"
+        )
         if pode_abrir(self._nivel, alvo):
             self._navegar(alvo)
 
@@ -1304,7 +1398,9 @@ class TelaPrincipal(QMainWindow):
             self._situacao_licenca = sit
         self._sincronizar_modo_leitura()
         self._detalhe_licenca = self._detalhe_texto(sit, self._modo_leitura)
-        self._lbl_licenca.setText(self._texto_indicador_licenca(sit, self._modo_leitura))
+        self._lbl_licenca.setText(
+            self._texto_indicador_licenca(sit, self._modo_leitura)
+        )
         self._lbl_licenca.setProperty(
             "role", self._estilo_licenca(sit, self._modo_leitura)
         )
@@ -1318,9 +1414,14 @@ class TelaPrincipal(QMainWindow):
 
         Estado + prazo quando legível: "Licença · 29 d", "Tolerância", "Leitura".
         """
-        if modo_leitura or sit.get("modo_leitura") or sit.get("estado") in (
-            "leitura",
-            "revogada",
+        if (
+            modo_leitura
+            or sit.get("modo_leitura")
+            or sit.get("estado")
+            in (
+                "leitura",
+                "revogada",
+            )
         ):
             return "● Modo leitura"
         if sit.get("estado") == "tolerancia":
@@ -1360,7 +1461,7 @@ class TelaPrincipal(QMainWindow):
         fracao = fracao_tolerancia(sit)
         self._barra_tol.setVisible(fracao is not None)
         if fracao is not None:
-            self._barra_tol.setValue(int(round(fracao * 1000)))
+            self._barra_tol.setValue(round(fracao * 1000))
         if not self._timer_tolerancia.isActive():
             self._timer_tolerancia.start()
 
@@ -1500,13 +1601,9 @@ class TelaPrincipal(QMainWindow):
         rolagem.setObjectName("menuScroll")
         rolagem.setWidgetResizable(True)
         rolagem.setFrameShape(QFrame.Shape.NoFrame)
-        rolagem.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
+        rolagem.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         rolagem.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        rolagem.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored
-        )
+        rolagem.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         conteudo = QWidget()
         conteudo.setObjectName("menuConteudo")
         lista = QVBoxLayout(conteudo)
@@ -1523,9 +1620,7 @@ class TelaPrincipal(QMainWindow):
                 botao = self._botao_menu(item["rotulo"])
                 botao.setToolTip(item["rotulo"])
                 botao.setAccessibleName(item["rotulo"])
-                botao.clicked.connect(
-                    lambda _=False, i=item["id"]: self._navegar(i)
-                )
+                botao.clicked.connect(lambda _=False, i=item["id"]: self._navegar(i))
                 self._btn_menu[item["id"]] = botao
                 self._rotulo_por_id[item["id"]] = item["rotulo"]
                 self._botoes_menu.append(botao)
@@ -1540,7 +1635,7 @@ class TelaPrincipal(QMainWindow):
         # "Acesso rápido" do Início — evita duplicar ações com rótulos diferentes.
         return lateral
 
-    def resizeEvent(self, evento) -> None:  # noqa: N802 (API do Qt)
+    def resizeEvent(self, evento) -> None:
         super().resizeEvent(evento)
         # P3 (1024px): em janelas estreitas, esconde os indicadores secundários
         # do topo (filial/servidor) para preservar marca, busca, licença e
@@ -1603,7 +1698,8 @@ class TelaPrincipal(QMainWindow):
         for item_id, botao in self._btn_menu.items():
             botao.setText(
                 _rotulo_curto(item_id, self._rotulo_por_id[item_id])
-                if colapsada else self._rotulo_por_id[item_id]
+                if colapsada
+                else self._rotulo_por_id[item_id]
             )
         for grupo in self._grupos_menu:
             grupo.setVisible(not colapsada)
@@ -1628,7 +1724,9 @@ class TelaPrincipal(QMainWindow):
             self._api,
             self._nivel,
             self._modo_leitura,
-            nome_usuario=self._usuario.get("nome", self._usuario.get("login", "Usuário")),
+            nome_usuario=self._usuario.get(
+                "nome", self._usuario.get("login", "Usuário")
+            ),
         )
         self._pagina_inicio.filial_obtida.connect(self._definir_filial)
         self._pagina_inicio.navegar.connect(self._navegar)
@@ -1664,7 +1762,9 @@ class TelaPrincipal(QMainWindow):
         linha.addWidget(host)
 
         # Servidor: IP/Porta do servidor (extraído de base_url)
-        server_ip = self._base_url.split(":")[0] if ":" in self._base_url else self._base_url
+        server_ip = (
+            self._base_url.split(":")[0] if ":" in self._base_url else self._base_url
+        )
         server_label = ElideLabel(f"  · Servidor: {server_ip}")
         server_label.setToolTip(f"Servidor local: {self._base_url}")
         estado_muted(server_label)
@@ -1765,9 +1865,7 @@ class TelaPrincipal(QMainWindow):
     def _instalar_atalhos(self) -> None:
         # F6 também é "Novo" dentro dos cadastros (contexto WidgetShortcut);
         # fora deles, abre o fluxo de orçamento.
-        atalhos = {
-            "F2": "cliente", "F3": "produto", "F5": "pdv", "F6": "orcamento"
-        }
+        atalhos = {"F2": "cliente", "F3": "produto", "F5": "pdv", "F6": "orcamento"}
         for tecla, item_id in atalhos.items():
             if not pode_abrir(self._nivel, item_id):
                 continue

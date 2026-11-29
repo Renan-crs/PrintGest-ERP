@@ -103,8 +103,12 @@ class PaginaFuncionarios(PaginaCrud):
             return primeiro_valor(dado, "telefone", "email")
         if chave == "funcoes":
             papéis = [
-                rot for rot, ligado in
-                (("Vend.", dado.get("e_vendedor")), ("Atend.", dado.get("e_atendente")), ("Prod.", dado.get("e_producao")))
+                rot
+                for rot, ligado in (
+                    ("Vend.", dado.get("e_vendedor")),
+                    ("Atend.", dado.get("e_atendente")),
+                    ("Prod.", dado.get("e_producao")),
+                )
                 if ligado
             ]
             return " / ".join(papéis)
@@ -137,8 +141,10 @@ class PaginaFuncionarios(PaginaCrud):
             login = self._login.valor().strip()
             if not _LOGIN_VALIDO.match(login):
                 return (
-                    "Informe um login de 3 a 60 caracteres (letras, números, "
-                    "ponto, hífen ou sublinhado).",
+                    (
+                        "Informe um login de 3 a 60 caracteres (letras, números, "
+                        "ponto, hífen ou sublinhado)."
+                    ),
                     self._login,
                 )
         return None
@@ -174,7 +180,7 @@ class PaginaFuncionarios(PaginaCrud):
             f"Acesso criado para {dado.get('nome', 'o funcionário')}.\n\n"
             f"Login: {login}\n\n"
             "O funcionário define a senha no primeiro acesso: na tela de login, "
-            "ele clica em \"Primeiro acesso — definir senha\", informa esse login "
+            'ele clica em "Primeiro acesso — definir senha", informa esse login '
             "e escolhe a senha. O administrador não precisa (nem deve) definir "
             "uma senha inicial.",
         )

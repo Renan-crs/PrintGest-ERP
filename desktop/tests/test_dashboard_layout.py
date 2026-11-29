@@ -16,6 +16,9 @@ from datetime import date, timedelta
 
 import httpx
 import pytest
+from printgest.core.api import Api
+from printgest.ui.tela_principal import TelaPrincipal
+from printgest.ui.widgets import ElideLabel
 from PySide6.QtWidgets import (
     QComboBox,
     QLabel,
@@ -25,10 +28,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest.core.api import Api
-from printgest.ui.tela_principal import TelaPrincipal
-from printgest.ui.widgets import ElideLabel
-
 _HOJE = date.today()
 
 _RESOLUCOES = [(1280, 720), (1366, 768), (1920, 1080)]
@@ -37,35 +36,53 @@ _RESOLUCOES = [(1280, 720), (1366, 768), (1920, 1080)]
 def _handler(request: httpx.Request) -> httpx.Response:
     caminho = request.url.path
     if caminho == "/v1/dashboard/resumo":
-        dias = int(request.url.params.get("dias", 7))
-        return httpx.Response(200, json={"data": {
-            "filial_nome": "Matriz",
-            "vendas_hoje_qtd": 12,
-            "vendas_hoje_valor": "123456.78",
-            "vendas_ontem_qtd": 9,
-            "vendas_ontem_valor": "98765.43",
-            "projetos_em_producao": 18,
-            "projetos_atrasados": 3,
-            "a_receber_vence_hoje": "98765.43",
-            "a_receber_atrasado": "12345.67",
-            "estoque_abaixo_minimo": 2,
-            "entregas_hoje": [
-                {"os_id": 1, "numero": 1,
-                 "cliente_nome": "Gráfica Impressos Comunicação Visual Ltda ME",
-                 "servico": "Cartões de visita", "prazo": _HOJE.isoformat(),
-                 "status": "producao", "atrasada": False},
-            ],
-            "vendas_7_dias": [
-                {"data": (_HOJE - timedelta(days=6 - i)).isoformat(), "valor": f"{(i + 1) * 100}.0"}
-                for i in range(7)
-            ],
-            "faturamento_previsto": [
-                {"data": (_HOJE + timedelta(days=i)).isoformat(), "valor": f"{(i + 1) * 70}.0"}
-                for i in range(7)
-            ],
-        }})
+        int(request.url.params.get("dias", 7))
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "filial_nome": "Matriz",
+                    "vendas_hoje_qtd": 12,
+                    "vendas_hoje_valor": "123456.78",
+                    "vendas_ontem_qtd": 9,
+                    "vendas_ontem_valor": "98765.43",
+                    "projetos_em_producao": 18,
+                    "projetos_atrasados": 3,
+                    "a_receber_vence_hoje": "98765.43",
+                    "a_receber_atrasado": "12345.67",
+                    "estoque_abaixo_minimo": 2,
+                    "entregas_hoje": [
+                        {
+                            "os_id": 1,
+                            "numero": 1,
+                            "cliente_nome": "Gráfica Impressos Comunicação Visual Ltda ME",
+                            "servico": "Cartões de visita",
+                            "prazo": _HOJE.isoformat(),
+                            "status": "producao",
+                            "atrasada": False,
+                        },
+                    ],
+                    "vendas_7_dias": [
+                        {
+                            "data": (_HOJE - timedelta(days=6 - i)).isoformat(),
+                            "valor": f"{(i + 1) * 100}.0",
+                        }
+                        for i in range(7)
+                    ],
+                    "faturamento_previsto": [
+                        {
+                            "data": (_HOJE + timedelta(days=i)).isoformat(),
+                            "valor": f"{(i + 1) * 70}.0",
+                        }
+                        for i in range(7)
+                    ],
+                }
+            },
+        )
     if caminho == "/v1/licenca":
-        return httpx.Response(200, json={"data": {"status": "ativa", "modo_leitura": False}})
+        return httpx.Response(
+            200, json={"data": {"status": "ativa", "modo_leitura": False}}
+        )
     if caminho == "/health":
         return httpx.Response(200, json={"status": "ok"})
     return httpx.Response(404, json={"detail": "rota não esperada"})
@@ -73,10 +90,18 @@ def _handler(request: httpx.Request) -> httpx.Response:
 
 def _principal() -> TelaPrincipal:
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
-    api.autenticar({"token": "tok", "usuario": {
-        "id": 1, "nome": "Maria Silva", "login": "maria",
-        "nivel_acesso": "admin", "filial_nome": "Matriz",
-    }})
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Maria Silva",
+                "login": "maria",
+                "nivel_acesso": "admin",
+                "filial_nome": "Matriz",
+            },
+        }
+    )
     return TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
 
 
@@ -128,9 +153,7 @@ def test_kpis_ocupam_a_linha_inteira(app, pumpar):
     assert grade.count() == 4
     for i in range(grade.count()):
         cartao = grade.itemAt(i).widget()
-        assert cartao.sizePolicy().horizontalPolicy() == (
-            QSizePolicy.Policy.Expanding
-        )
+        assert cartao.sizePolicy().horizontalPolicy() == (QSizePolicy.Policy.Expanding)
 
 
 def test_rotulos_de_grupo_alinhados_aos_itens(app):
@@ -157,7 +180,8 @@ def test_rotulos_de_grupo_alinhados_aos_itens(app):
 
     grupos = [w for w in sidebar.findChildren(QLabel) if w.objectName() == "grupoMenu"]
     itens = [
-        w for w in sidebar.findChildren(QPushButton)
+        w
+        for w in sidebar.findChildren(QPushButton)
         if w.property("nav") == "true" and w.isCheckable()
     ]
     assert grupos and itens

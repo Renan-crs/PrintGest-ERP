@@ -2,31 +2,40 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from PySide6.QtWidgets import QLabel, QPushButton
-
 from printgest.core.api import Api
-from printgest.ui.modulos.em_construcao import PaginaEmConstrucao
+from printgest.ui import tela_principal as tela_principal_mod
 from printgest.ui.modulos.categorias import PaginaCategorias
 from printgest.ui.modulos.estoque import PaginaEstoque
 from printgest.ui.modulos.funcionarios import PaginaFuncionarios
 from printgest.ui.modulos.relatorios import PaginaRelatorios
-from printgest.ui import tela_principal as tela_principal_mod
 from printgest.ui.tela_principal import (
-    ITEM_INICIO,
     TelaPrincipal,
     fracao_tolerancia,
     mensagem_tolerancia,
     tempo_restante,
 )
 from printgest.ui.widgets import formatar_datahora
+from PySide6.QtWidgets import QLabel, QPushButton
 
 _CLIENTES = [
-    {"id": 1, "nome_razao": "Ana", "tipo_pessoa": "pf", "cpf_cnpj": "123", "celular": "1"},
-    {"id": 2, "nome_razao": "Biz Ltda", "tipo_pessoa": "pj", "cpf_cnpj": "99", "celular": "2"},
+    {
+        "id": 1,
+        "nome_razao": "Ana",
+        "tipo_pessoa": "pf",
+        "cpf_cnpj": "123",
+        "celular": "1",
+    },
+    {
+        "id": 2,
+        "nome_razao": "Biz Ltda",
+        "tipo_pessoa": "pj",
+        "cpf_cnpj": "99",
+        "celular": "2",
+    },
 ]
 
 
@@ -34,7 +43,10 @@ def _cliente_handler(request: httpx.Request) -> httpx.Response:
     if request.method == "GET" and request.url.path == "/v1/clientes":
         return httpx.Response(
             200,
-            json={"data": _CLIENTES, "meta": {"total": len(_CLIENTES), "limit": 50, "offset": 0}},
+            json={
+                "data": _CLIENTES,
+                "meta": {"total": len(_CLIENTES), "limit": 50, "offset": 0},
+            },
         )
     return httpx.Response(404, json={"detail": "rota não esperada"})
 
@@ -45,7 +57,9 @@ def _principal(
     situacao: dict | None = None,
     estacao: bool = False,
 ) -> TelaPrincipal:
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_cliente_handler))
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(_cliente_handler)
+    )
     api.autenticar({"token": "tok", "usuario": usuario})
     return TelaPrincipal(
         api,
@@ -80,7 +94,9 @@ def test_estacao_nao_oferece_instalador_de_servidor(app, monkeypatch):
 
 
 def test_abre_no_inicio_com_menu_visivel(app):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     assert principal._stack_paginas.currentWidget() is principal._pagina_inicio
     botoes = _textos_botoes(principal)
     assert "PDV" in botoes
@@ -90,7 +106,9 @@ def test_abre_no_inicio_com_menu_visivel(app):
 
 
 def test_caixa_ve_pdv_financeiro_e_fiscal(app):
-    principal = _principal({"id": 1, "nome": "Zé", "login": "ze", "nivel_acesso": "caixa"})
+    principal = _principal(
+        {"id": 1, "nome": "Zé", "login": "ze", "nivel_acesso": "caixa"}
+    )
     botoes = _textos_botoes(principal)
     assert "PDV" in botoes
     assert "Financeiro" in botoes
@@ -102,7 +120,9 @@ def test_caixa_ve_pdv_financeiro_e_fiscal(app):
 
 
 def test_operador_nao_ve_gestao_na_lateral(app):
-    principal = _principal({"id": 1, "nome": "Jo", "login": "jo", "nivel_acesso": "operador"})
+    principal = _principal(
+        {"id": 1, "nome": "Jo", "login": "jo", "nivel_acesso": "operador"}
+    )
     botoes = _textos_botoes(principal)
     assert "PDV" in botoes and "Projetos" in botoes and "Clientes" in botoes
     assert "Fornecedores" not in botoes
@@ -112,19 +132,25 @@ def test_operador_nao_ve_gestao_na_lateral(app):
 
 
 def test_caixa_nao_tem_acesso_a_clientes(app):
-    principal = _principal({"id": 1, "nome": "Zé", "login": "ze", "nivel_acesso": "caixa"})
+    principal = _principal(
+        {"id": 1, "nome": "Zé", "login": "ze", "nivel_acesso": "caixa"}
+    )
     principal._navegar("cliente")
     assert principal._stack_paginas.currentWidget() is principal._pagina_inicio
 
 
 def test_operador_nao_tem_acesso_a_financeiro(app):
-    principal = _principal({"id": 1, "nome": "Jo", "login": "jo", "nivel_acesso": "operador"})
+    principal = _principal(
+        {"id": 1, "nome": "Jo", "login": "jo", "nivel_acesso": "operador"}
+    )
     principal._navegar("financeiro")
     assert principal._stack_paginas.currentWidget() is principal._pagina_inicio
 
 
 def test_navegar_para_clientes_carrega_grade(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "operador"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "operador"}
+    )
     principal._navegar("cliente")
     pumpar(lambda: principal._paginas["cliente"]._tabela.rowCount() == 2)
     assert principal._stack_paginas.currentWidget() is principal._paginas["cliente"]
@@ -134,8 +160,20 @@ def test_navegar_para_projetos_abre_o_quadro(app):
     # usa handler que responde 200 para qualquer rota (a nova tela carrega o
     # quadro e os cartões no construtor; um 404 abriria QMessageBox modal e
     # travaria o próximo pump).
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_vazio_handler))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "operador"}})
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(_vazio_handler)
+    )
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Ana",
+                "login": "ana",
+                "nivel_acesso": "operador",
+            },
+        }
+    )
     principal = TelaPrincipal(
         api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8000"
     )
@@ -147,14 +185,19 @@ def test_navegar_para_projetos_abre_o_quadro(app):
 
 def test_modo_leitura_exibe_banner(app):
     principal = _principal(
-        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}, modo_leitura=True
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"},
+        modo_leitura=True,
     )
-    banners = [w for w in principal.findChildren(QLabel) if w.objectName() == "bannerLeitura"]
+    banners = [
+        w for w in principal.findChildren(QLabel) if w.objectName() == "bannerLeitura"
+    ]
     assert len(banners) >= 1
 
 
 def test_sair_emite_logout_e_limpa_sessao(app):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     saidas = []
     principal.solicitado_logout.connect(lambda: saidas.append(True))
     principal._sair()
@@ -173,22 +216,34 @@ def test_navega_por_todo_o_menu_sem_erro(app):
     from printgest.core.rbac import MENU
     from printgest.ui.modulos.clientes import PaginaClientes
     from printgest.ui.modulos.configuracao import PaginaConfiguracoes
-    from printgest.ui.modulos.plataforma import PaginaConsolidacao, PaginaFiliais
     from printgest.ui.modulos.financeiro import PaginaFinanceiro
     from printgest.ui.modulos.fiscal import PaginaFiscal
-    from printgest.ui.modulos.os import PaginaOrcamento
     from printgest.ui.modulos.fornecedores import PaginaFornecedores
-    from printgest.ui.modulos.projetos import PaginaProjetos
+    from printgest.ui.modulos.os import PaginaOrcamento
+    from printgest.ui.modulos.plataforma import PaginaConsolidacao, PaginaFiliais
     from printgest.ui.modulos.produtos import PaginaProdutos, PaginaServicos
+    from printgest.ui.modulos.projetos import PaginaProjetos
     from printgest.ui.modulos.venda_balcao import PaginaVendaBalcao
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_vazio_handler))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}})
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(_vazio_handler)
+    )
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Ana",
+                "login": "ana",
+                "nivel_acesso": "admin",
+            },
+        }
+    )
     principal = TelaPrincipal(
         api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8000"
     )
     from printgest.ui.modulos.agendamento import PaginaAgendamento
-    from printgest.ui.modulos.em_construcao import PaginaEmConstrucao
+
     esperadas = {
         "pdv": PaginaVendaBalcao,
         "orcamento": PaginaOrcamento,
@@ -222,7 +277,9 @@ def test_navega_por_todo_o_menu_sem_erro(app):
 
 
 def test_configuracoes_apenas_admin(app):
-    gerente = _principal({"id": 1, "nome": "Ge", "login": "ge", "nivel_acesso": "gerente"})
+    gerente = _principal(
+        {"id": 1, "nome": "Ge", "login": "ge", "nivel_acesso": "gerente"}
+    )
     botoes = _textos_botoes(gerente)
     assert "Configurações" not in botoes
     gerente._navegar("configuracoes")
@@ -274,7 +331,7 @@ def test_detalhe_licenca_inclui_motivo_e_diagnostico():
 
 def _tolerancia(horas: int = 48) -> dict:
     """Situação `tolerancia` com prazos relativos ao agora (evita data fixa)."""
-    fim = datetime.now(timezone.utc) + timedelta(hours=horas)
+    fim = datetime.now(UTC) + timedelta(hours=horas)
     return {
         "estado": "tolerancia",
         "motivo": "Sem contato com o RedGest.",
@@ -361,7 +418,7 @@ def test_atualizar_tolerancia_recompoe_o_countdown_sem_rede(app, monkeypatch):
     monkeypatch.setattr(
         tela_principal_mod,
         "_agora_utc",
-        lambda: datetime(2026, 10, 18, 12, 0, tzinfo=timezone.utc),
+        lambda: datetime(2026, 10, 18, 12, 0, tzinfo=UTC),
     )
     principal._atualizar_tolerancia()
     assert principal._lbl_tol.text() != prazo_antes
@@ -369,7 +426,7 @@ def test_atualizar_tolerancia_recompoe_o_countdown_sem_rede(app, monkeypatch):
 
 
 def test_tempo_restante_formata_dias_horas_minutos():
-    agora = datetime(2026, 10, 18, 12, 0, tzinfo=timezone.utc)
+    agora = datetime(2026, 10, 18, 12, 0, tzinfo=UTC)
     assert tempo_restante("2026-10-21T09:00:00+00:00", agora) == "2 dias e 21 h"
     assert tempo_restante("2026-10-19T13:00:00+00:00", agora) == "1 dia e 1 h"
     assert tempo_restante("2026-10-18T15:12:00Z", agora) == "3 h e 12 min"
@@ -384,10 +441,10 @@ def test_fracao_tolerancia_avanca_na_janela():
         "expira_em": "2026-10-18T09:00:00+00:00",
         "tolerancia_expira_em": "2026-10-21T09:00:00+00:00",
     }
-    meio = datetime(2026, 10, 19, 21, 0, tzinfo=timezone.utc)
+    meio = datetime(2026, 10, 19, 21, 0, tzinfo=UTC)
     assert fracao_tolerancia(sit, meio) == pytest.approx(0.5)
     # tolerância esgotada -> 0 (valor não fica negativo)
-    depois = datetime(2026, 10, 24, 9, 0, tzinfo=timezone.utc)
+    depois = datetime(2026, 10, 24, 9, 0, tzinfo=UTC)
     assert fracao_tolerancia(sit, depois) == 0.0
     # sem vigência (vitalícia): não há janela de tolerância a desenhar
     assert (
@@ -406,7 +463,9 @@ def test_mensagem_tolerancia_traz_o_prazo_do_documento():
 
 def test_sidebar_colapsado_em_1024_mantem_todos_os_links(app):
     """Regressão P0: antes todos os itens eram escondidos no trilho de 64px."""
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     principal.show()
     app.processEvents()
     principal.resize(1024, 768)
@@ -426,7 +485,9 @@ def test_sidebar_colapsado_em_1024_mantem_todos_os_links(app):
 def test_sidebar_tem_scroll_area_para_menu_do_admin(app):
     from PySide6.QtWidgets import QScrollArea
 
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     principal.resize(1366, 768)
     app.processEvents()
 
@@ -437,10 +498,11 @@ def test_sidebar_tem_scroll_area_para_menu_do_admin(app):
 
 def test_sidebar_com_fonte_maior_rola_ate_o_ultimo_grupo(app):
     """DPI 125%/150%: fonte maior não pode cortar o grupo SISTEMA."""
-    from PySide6.QtGui import QFont
     from PySide6.QtWidgets import QScrollArea
 
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     # Estilo local nos itens (evita repolir a aplicação inteira, que pendura
     # os widgets com minimumSizeHint customizado no harness offscreen).
     for botao in principal._botoes_menu:
@@ -466,23 +528,28 @@ def test_sidebar_com_fonte_maior_rola_ate_o_ultimo_grupo(app):
 
 
 def test_caixa_sem_busca_global_e_sem_atalhos_de_cadastro(app):
-    principal = _principal({"id": 1, "nome": "Cx", "login": "cx", "nivel_acesso": "caixa"})
+    principal = _principal(
+        {"id": 1, "nome": "Cx", "login": "cx", "nivel_acesso": "caixa"}
+    )
     assert principal._busca.isHidden()
     textos = [lbl.text() for lbl in principal._rodape_widget.findChildren(QLabel)]
     assert not any("F2" in t or "F3" in t for t in textos)
     assert any("F5" in t for t in textos)
 
-    admin = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    admin = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     assert not admin._busca.isHidden()
 
 
 def test_atalho_f6_abre_orcamento(app, monkeypatch):
+    from printgest.ui.modulos.os import PaginaOrcamento
     from PySide6.QtGui import QShortcut
 
-    from printgest.ui.modulos.os import PaginaOrcamento
-
     monkeypatch.setattr(PaginaOrcamento, "recarregar", lambda self, *a, **k: None)
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     atalhos = {s.key().toString(): s for s in principal.findChildren(QShortcut)}
 
     assert "F6" in atalhos
@@ -495,7 +562,9 @@ def test_navegacao_com_contexto_preenche_cliente_no_orcamento(app, monkeypatch):
     from printgest.ui.modulos.os import PaginaOrcamento
 
     monkeypatch.setattr(PaginaOrcamento, "recarregar", lambda self, *a, **k: None)
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
 
     principal._navegar_com_contexto("orcamento", {"cliente_id": 2})
 
@@ -505,7 +574,9 @@ def test_navegacao_com_contexto_preenche_cliente_no_orcamento(app, monkeypatch):
 
 
 def test_busca_global_abre_registro_no_modulo(app, pumpar):
-    principal = _principal({"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"})
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
     principal._navegar("cliente")
     pumpar(lambda: principal._paginas["cliente"]._tabela.rowCount() == 2)
 
@@ -517,8 +588,12 @@ def test_busca_global_abre_registro_no_modulo(app, pumpar):
 def test_links_granulares_de_relatorio_nao_caem_no_placeholder(app):
     from printgest.ui.modulos import criar_pagina
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_cliente_handler))
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(_cliente_handler)
+    )
     api.autenticar({"token": "tok", "usuario": {"id": 1, "nivel_acesso": "admin"}})
-    pagina = criar_pagina("rel_clientes", "Clientes que Mais Compram", api, True, "admin")
+    pagina = criar_pagina(
+        "rel_clientes", "Clientes que Mais Compram", api, True, "admin"
+    )
     assert isinstance(pagina, PaginaRelatorios)
     assert pagina._botoes[1].isChecked()

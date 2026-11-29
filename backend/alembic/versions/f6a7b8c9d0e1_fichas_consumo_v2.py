@@ -47,9 +47,7 @@ def upgrade() -> None:
             sa.ForeignKey("produto.id", ondelete="RESTRICT"),
             nullable=False,
         ),
-        sa.Column(
-            "quantidade_por_unidade", sa.Numeric(14, 4), nullable=False
-        ),
+        sa.Column("quantidade_por_unidade", sa.Numeric(14, 4), nullable=False),
         sa.Column(
             "perda_percentual",
             sa.Numeric(6, 3),

@@ -84,9 +84,7 @@ def criar_aliquota_ibs_cbs(
 ) -> IbsCbsAliquota:
     """Grava alíquota informada pelo contador — nunca inventa valor padrão."""
     empresa = empresa_atual(db, filial_id=filial_id)
-    informadas = (
-        dados.cbs_pct, dados.ibs_uf_pct, dados.ibs_municipio_pct
-    )
+    informadas = (dados.cbs_pct, dados.ibs_uf_pct, dados.ibs_municipio_pct)
     if all(valor is None for valor in informadas):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -143,7 +141,8 @@ def encerrar_aliquota_ibs_cbs(
     # encerramento é imediatamente após o início (a alíquota nunca vigora).
     agora = datetime.now(UTC)
     aliquota.vigencia_fim = (
-        agora if agora > aliquota.vigencia_inicio
+        agora
+        if agora > aliquota.vigencia_inicio
         else aliquota.vigencia_inicio + timedelta(seconds=1)
     )
     db.commit()

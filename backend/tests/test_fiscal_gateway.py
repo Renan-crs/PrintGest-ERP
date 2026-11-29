@@ -13,12 +13,13 @@ from sqlalchemy import text as sa_text
 
 from app.core.config import Settings, settings
 from app.db import SessionLocal
-from app.models.enums import ModeloFiscal, StatusFiscal
+from app.models.enums import StatusFiscal
 from app.models.fiscal import FiscalEvento
 from app.services import fiscal_gateway, fiscal_service
 from tests.conftest import auth
 
 FILIAL = 1
+
 
 def _chave() -> str:
     """Chave única por emissão — o banco de teste é compartilhado entre casos."""
@@ -189,12 +190,17 @@ def test_emissao_nfce_e_idempotencia(client, admin_token, caixa_admin, monkeypat
     )
     assert segunda.status_code == 200
     assert segunda.json()["data"]["id"] == doc["id"]
-    assert len(
-        [c for c in monitor["chamadas"] if c[0] == "POST" and c[1] == "/documentos"]
-    ) == 1
+    assert (
+        len(
+            [c for c in monitor["chamadas"] if c[0] == "POST" and c[1] == "/documentos"]
+        )
+        == 1
+    )
 
 
-def test_consulta_cancelamento_e_auditoria(client, admin_token, caixa_admin, monkeypatch):
+def test_consulta_cancelamento_e_auditoria(
+    client, admin_token, caixa_admin, monkeypatch
+):
     monitor: dict = {}
     _mockar_gateway(monkeypatch, _handler_sucesso(monitor))
     headers = auth(client, admin_token)
@@ -320,18 +326,20 @@ def test_documento_de_outra_filial_nao_e_visivel(
         db.add(filial)
         db.flush()
         db.execute(
-            sa_text(
-                "UPDATE documento_fiscal SET filial_id = :filial WHERE id = :id"
-            ),
+            sa_text("UPDATE documento_fiscal SET filial_id = :filial WHERE id = :id"),
             {"filial": filial.id, "id": doc["id"]},
         )
         db.commit()
     finally:
         db.close()
 
-    assert client.get(
-        f"/v1/fiscal/documentos/{doc['id']}", headers=headers
-    ).status_code == 404
-    assert client.post(
-        f"/v1/fiscal/documentos/{doc['id']}/consultar", headers=headers
-    ).status_code == 404
+    assert (
+        client.get(f"/v1/fiscal/documentos/{doc['id']}", headers=headers).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/v1/fiscal/documentos/{doc['id']}/consultar", headers=headers
+        ).status_code
+        == 404
+    )

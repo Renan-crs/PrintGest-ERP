@@ -11,14 +11,13 @@ import json
 
 import httpx
 import pytest
-from PySide6.QtWidgets import QInputDialog, QMessageBox
-
 from printgest.core.api import Api
 from printgest.ui.modulos.plataforma import (
     PaginaConsolidacao,
     PaginaEstacoes,
     PaginaFiliais,
 )
+from PySide6.QtWidgets import QInputDialog, QMessageBox
 
 CONFIG = {"filial_id": 1, "configurado": False, "url_mascarada": None}
 

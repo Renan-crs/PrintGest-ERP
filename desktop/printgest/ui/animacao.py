@@ -38,8 +38,8 @@ from shiboken6 import Shiboken
 # ----------------------------------------------------------------- parâmetros
 # Apple: response do drawer/sheet ~0.3 s; reposicionamento ~0.4 s. Em desktop
 # (mouse/teclado) encurtamos para parecer instantâneo sem perder a continuidade.
-RESPOSTA_CURTA = 180   # micro-transições (fade de página, materializar)
-RESPOSTA_MEDIA = 260   # colapso de barra lateral, crescimento/reposição
+RESPOSTA_CURTA = 180  # micro-transições (fade de página, materializar)
+RESPOSTA_MEDIA = 260  # colapso de barra lateral, crescimento/reposição
 
 
 def _curva(tipo: QEasingCurve.Type, overshoot: float | None = None) -> QEasingCurve:
@@ -81,7 +81,9 @@ def guardar(widget: QWidget, animacao: QAbstractAnimation) -> QAbstractAnimation
         atuais = []
         widget._animacoes_ativas = atuais
     atuais.append(animacao)
-    animacao.finished.connect(lambda: atuais.remove(animacao) if animacao in atuais else None)
+    animacao.finished.connect(
+        lambda: atuais.remove(animacao) if animacao in atuais else None
+    )
     return animacao
 
 
@@ -257,17 +259,17 @@ def pixmap_com_sombra(widget: QWidget, elevacao: int = 18, dy: int = 6):
 
 
 __all__ = [
+    "CURVA_MOMENTO",
+    "CURVA_PADRAO",
+    "CURVA_RAPIDA",
     "RESPOSTA_CURTA",
     "RESPOSTA_MEDIA",
-    "CURVA_PADRAO",
-    "CURVA_MOMENTO",
-    "CURVA_RAPIDA",
+    "QPoint",
     "animacoes_habilitadas",
-    "guardar",
-    "suavizar",
     "animar_largura",
     "aparecer",
-    "revelar_janela",
+    "guardar",
     "pixmap_com_sombra",
-    "QPoint",
+    "revelar_janela",
+    "suavizar",
 ]

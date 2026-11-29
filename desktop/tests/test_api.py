@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import httpx
 import pytest
-
 from printgest.core.api import Api, ApiError
 
 
@@ -47,7 +46,12 @@ def test_login_envia_credenciais_e_retorna_token():
             {
                 "token": "abc123",
                 "expira_em": "2026-09-21T12:00:00",
-                "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"},
+                "usuario": {
+                    "id": 1,
+                    "nome": "Ana",
+                    "login": "ana",
+                    "nivel_acesso": "admin",
+                },
             }
         )
 
@@ -134,7 +138,9 @@ def test_resumo_dashboard_envia_token_e_parse():
         )
 
     api = _api(handler)
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}})
+    api.autenticar(
+        {"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}}
+    )
     dados = api.resumo_dashboard()
     assert dados["filial_nome"] == "Matriz"
     assert dados["vendas_hoje_qtd"] == 3
@@ -153,7 +159,12 @@ def test_autenticar_guarda_token_e_usuario():
     api.autenticar(
         {
             "token": "tok123",
-            "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"},
+            "usuario": {
+                "id": 1,
+                "nome": "Ana",
+                "login": "ana",
+                "nivel_acesso": "admin",
+            },
         }
     )
     assert api.autenticado is True
@@ -227,6 +238,7 @@ def test_erro_crud_mapea_detail():
 
     with pytest.raises(ApiError, match="Modo leitura"):
         _api(handler).criar("clientes", _payload())
+
 
 def test_listar_integracoes_usa_envelope_com_meta():
     """Contrato real do backend: {data, total, meta} — cliente normaliza."""

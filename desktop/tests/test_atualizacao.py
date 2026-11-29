@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QTextEdit
-
 from printgest.core import atualizacao
 from printgest.ui.tela_principal import TelaPrincipal
 from printgest.ui.widgets_atualizacao import NotificacaoAtualizacao
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QTextEdit
 
 SHA = "a" * 64
 MANIFESTO = {
@@ -172,6 +171,7 @@ def test_mostrar_atualizacao_sem_dados_nao_cria_banner(app):
     tela = TelaPrincipal(api=object(), usuario={"id": 1, "nome": "Ana", "login": "ana"})
     tela._mostrar_atualizacao(None)
     assert tela._banner_atualizacao is None
+    assert not tela._central_notificacoes.tem("atualizacao")
 
 
 def test_mostrar_atualizacao_reabre_banner_fechado(app):
@@ -190,3 +190,23 @@ def test_mostrar_atualizacao_reabre_banner_fechado(app):
     tela._mostrar_atualizacao(dados)
     assert tela._banner_atualizacao is banner
     assert banner.esta_visivel()
+    # A notificação vive na central única — sem banner solto no layout.
+    # A central também guarda os banners de modo leitura e tolerância.
+    assert tela._central_notificacoes.obter("atualizacao") is banner
+
+
+def test_atualizacao_tem_acoes_de_instalar_e_ver(app):
+    tela = TelaPrincipal(api=object(), usuario={"id": 1, "nome": "Ana", "login": "ana"})
+    tela._mostrar_atualizacao(
+        {
+            "versao_nova": "0.5.52",
+            "data": "2026-11-28",
+            "revisoes": ["Refinamento do estoque"],
+            "download_url": MANIFESTO["url"],
+        }
+    )
+    banner = tela._central_notificacoes.obter("atualizacao")
+    acoes = [a.rotulo for a in banner.notificacao.acoes]
+    assert acoes == ["Instalar atualização", "Ver atualização", "Mais informações"]
+    assert banner.notificacao.severidade == "atencao"
+    assert "Refinamento do estoque" in banner.notificacao.mensagem

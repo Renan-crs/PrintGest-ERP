@@ -12,27 +12,27 @@ distribuída: cada filial escreve apenas no seu próprio `filial_id`.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy import text as sa_text
 from sqlalchemy.orm import Session
 
+from app.models.cadastros import MovimentoEstoque, Produto
+from app.models.core import Filial
 from app.models.enums import (
     EstadoTransferencia,
     OrigemMov,
     TipoMovEstoque,
 )
-from app.models.cadastros import MovimentoEstoque
-from app.models.core import Filial
 from app.models.transferencia import TransferenciaEstoque
+
 
 def _saldo(db: Session, filial_id: int, produto_id: int) -> Decimal:
     valor = db.execute(
         sa_text(
-            "SELECT saldo FROM produto_estoque "
-            "WHERE filial_id = :f AND produto_id = :p"
+            "SELECT saldo FROM produto_estoque WHERE filial_id = :f AND produto_id = :p"
         ),
         {"f": filial_id, "p": produto_id},
     ).scalar_one_or_none()
@@ -82,9 +82,7 @@ def _movimentar(
                 ),
                 {"f": filial_id, "p": produto_id, "q": quantidade},
             )
-    posterior = (
-        anterior - quantidade if tipo == "saida" else anterior + quantidade
-    )
+    posterior = anterior - quantidade if tipo == "saida" else anterior + quantidade
     db.add(
         MovimentoEstoque(
             filial_id=filial_id,
@@ -122,6 +120,34 @@ def listar(
 def contar(db: Session, *, filial_id: int) -> int:
     """Total real (antes da paginação) para o `meta.total` da listagem."""
     return _escopo(db, filial_id).count()
+
+
+def para_out(db: Session, doc: TransferenciaEstoque) -> dict:
+    """Serializa o documento com os nomes resolvidos (evita IDs crus na tela).
+
+    As consultas são pontuais (uma transferência por vez na escrita; no máximo
+    `limit` na listagem) e usam `get` — o custo é desprezível frente à utilidade
+    de mostrar "Papel Couché" em vez de "produto_id=42".
+    """
+    origem = db.get(Filial, doc.filial_origem_id)
+    destino = db.get(Filial, doc.filial_destino_id)
+    produto = db.get(Produto, doc.produto_id)
+    return {
+        "id": doc.id,
+        "numero": doc.numero,
+        "filial_origem_id": doc.filial_origem_id,
+        "filial_destino_id": doc.filial_destino_id,
+        "produto_id": doc.produto_id,
+        "quantidade": doc.quantidade,
+        "estado": doc.estado,
+        "observacoes": doc.observacoes,
+        "enviado_em": doc.enviado_em,
+        "recebido_em": doc.recebido_em,
+        "cancelado_em": doc.cancelado_em,
+        "filial_origem_nome": origem.nome if origem else None,
+        "filial_destino_nome": destino.nome if destino else None,
+        "produto_nome": produto.nome if produto else None,
+    }
 
 
 def registrar_saida(
@@ -185,7 +211,7 @@ def confirmar_recebimento(
     )
     doc.estado = EstadoTransferencia.RECEBIDA
     doc.recebido_por = usuario_id
-    doc.recebido_em = datetime.now(timezone.utc)
+    doc.recebido_em = datetime.now(UTC)
     db.commit()
     db.refresh(doc)
     return doc
@@ -211,7 +237,7 @@ def cancelar(
         documento_id=doc.id,
     )
     doc.estado = EstadoTransferencia.CANCELADA
-    doc.cancelado_em = datetime.now(timezone.utc)
+    doc.cancelado_em = datetime.now(UTC)
     db.commit()
     db.refresh(doc)
     return doc

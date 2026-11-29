@@ -83,9 +83,7 @@ class BuscaGlobal(QWidget):
         # `setFixedWidth`, que forçava o cabeçalho a ~1401px e estourava 1280).
         self.setMinimumWidth(180)
         self.setMaximumWidth(360)
-        self.setSizePolicy(
-            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
-        )
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
     # ------------------------------------------------------------- entrada
 
@@ -116,9 +114,7 @@ class BuscaGlobal(QWidget):
                     q=t, tipo=tp, limit=6
                 )
             else:
-                chamada = (
-                    lambda e=entidade, t=texto: self._api.listar(e, q=t, limit=6)
-                )
+                chamada = lambda e=entidade, t=texto: self._api.listar(e, q=t, limit=6)
             rodar(
                 chamada,
                 on_ok=lambda dados, e=entidade, m=modulo, g=geracao: self._receber(
@@ -133,8 +129,12 @@ class BuscaGlobal(QWidget):
         registros = dados.get("data", []) if isinstance(dados, dict) else []
         for reg in registros[:6]:
             rotulo = self._rotulo(entidade, reg)
-            item = QListWidgetItem(f"{rotulo} #{reg.get('id')} — {self._nome(entidade, reg)}")
-            item.setData(Qt.ItemDataRole.UserRole, {"modulo": modulo, "id": reg.get("id")})
+            item = QListWidgetItem(
+                f"{rotulo} #{reg.get('id')} — {self._nome(entidade, reg)}"
+            )
+            item.setData(
+                Qt.ItemDataRole.UserRole, {"modulo": modulo, "id": reg.get("id")}
+            )
             self._sugestoes.addItem(item)
             item.setToolTip(f"Abrir {rotulo}")
         self._concluir_pendencia(geracao)
@@ -171,8 +171,10 @@ class BuscaGlobal(QWidget):
     @staticmethod
     def _rotulo(entidade: str, reg: dict) -> str:
         base = {
-            "clientes": "Cliente", "produtos": "Produto",
-            "os": "O.S.", "orcamento": "Orçamento",
+            "clientes": "Cliente",
+            "produtos": "Produto",
+            "os": "O.S.",
+            "orcamento": "Orçamento",
         }[entidade]
         if entidade in ("os", "orcamento"):
             return f"{base} {reg.get('numero') or reg.get('id')}"

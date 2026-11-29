@@ -9,25 +9,32 @@ from __future__ import annotations
 
 import httpx
 import pytest
+from printgest.core.api import Api
+from printgest.ui.modulos.os import DialogoArte, PaginaOS
 from PySide6.QtWidgets import (
     QFileDialog,
     QInputDialog,
     QMessageBox,
 )
 
-from printgest.core.api import Api
-from printgest.ui.modulos.os import DialogoArte, PaginaOS
-
 # ------------------------------------------------------------- estado do mock
 
 _V1 = {
-    "id": 1, "os_id": 7, "versao": 1, "nome_arquivo": "flyer.png",
-    "hash_sha256": "a" * 64, "tamanho_bytes": 2048,
+    "id": 1,
+    "os_id": 7,
+    "versao": 1,
+    "nome_arquivo": "flyer.png",
+    "hash_sha256": "a" * 64,
+    "tamanho_bytes": 2048,
     "criado_em": "2026-10-27T10:00:00",
 }
 _V2 = {
-    "id": 2, "os_id": 7, "versao": 2, "nome_arquivo": "flyer_v2.png",
-    "hash_sha256": "b" * 64, "tamanho_bytes": 4096,
+    "id": 2,
+    "os_id": 7,
+    "versao": 2,
+    "nome_arquivo": "flyer_v2.png",
+    "hash_sha256": "b" * 64,
+    "tamanho_bytes": 4096,
     "criado_em": "2026-10-27T15:30:00",
 }
 
@@ -37,13 +44,15 @@ _estado: dict = {}
 
 def _reset(versoes: list[dict] | None = None, estado: str = "aguardando_aprovacao"):
     _estado.clear()
-    _estado.update({
-        "versoes": list(versoes if versoes is not None else [_V2, _V1]),
-        "estado": estado,
-        "uploads": [],      # corpos multipart recebidos
-        "decisoes": [],     # (versao_id, corpo_json)
-        "links": 0,
-    })
+    _estado.update(
+        {
+            "versoes": list(versoes if versoes is not None else [_V2, _V1]),
+            "estado": estado,
+            "uploads": [],  # corpos multipart recebidos
+            "decisoes": [],  # (versao_id, corpo_json)
+            "links": 0,
+        }
+    )
 
 
 def _handler(request: httpx.Request) -> httpx.Response:
@@ -55,11 +64,15 @@ def _handler(request: httpx.Request) -> httpx.Response:
     if p == "/v1/os/7/arte" and request.method == "POST":
         _estado["uploads"].append(request.read())
         nova = dict(_V1)
-        nova.update({
-            "id": 3, "versao": len(_estado["versoes"]) + 1,
-            "nome_arquivo": "nova.png", "tamanho_bytes": 100,
-            "criado_em": "2026-10-28T09:00:00",
-        })
+        nova.update(
+            {
+                "id": 3,
+                "versao": len(_estado["versoes"]) + 1,
+                "nome_arquivo": "nova.png",
+                "tamanho_bytes": 100,
+                "criado_em": "2026-10-28T09:00:00",
+            }
+        )
         _estado["versoes"].insert(0, nova)
         _estado["estado"] = "aguardando_aprovacao"
         return httpx.Response(201, json={"data": nova})
@@ -78,8 +91,13 @@ def _handler(request: httpx.Request) -> httpx.Response:
         _estado["links"] += 1
         return httpx.Response(
             200,
-            json={"data": {"token": "tok-abc123-xyz", "tipo": "prova",
-                           "expira_em": "2026-10-31T09:00:00"}},
+            json={
+                "data": {
+                    "token": "tok-abc123-xyz",
+                    "tipo": "prova",
+                    "expira_em": "2026-10-31T09:00:00",
+                }
+            },
         )
     # rotas da PaginaOS
     if p == "/v1/os" and request.method == "GET":
@@ -90,15 +108,24 @@ def _handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}}
         )
-    return httpx.Response(200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}})
+    return httpx.Response(
+        200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}}
+    )
 
 
 def _api():
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
-    api.autenticar({
-        "token": "t",
-        "usuario": {"id": 1, "nome": "Admin", "login": "admin", "nivel_acesso": "admin"},
-    })
+    api.autenticar(
+        {
+            "token": "t",
+            "usuario": {
+                "id": 1,
+                "nome": "Admin",
+                "login": "admin",
+                "nivel_acesso": "admin",
+            },
+        }
+    )
     return api
 
 
@@ -161,7 +188,8 @@ def test_upload_envia_multipart_e_recarrega(app, avisos, monkeypatch, tmp_path):
     arquivo = tmp_path / "nova_arte.png"
     arquivo.write_bytes(b"PNG fake de teste")
     monkeypatch.setattr(
-        QFileDialog, "getOpenFileName",
+        QFileDialog,
+        "getOpenFileName",
         staticmethod(lambda *a, **k: (str(arquivo), "")),
     )
 
@@ -183,7 +211,8 @@ def test_upload_bloqueia_extensao_executavel(app, avisos, monkeypatch, tmp_path)
     arquivo = tmp_path / "virus.exe"
     arquivo.write_bytes(b"MZ")
     monkeypatch.setattr(
-        QFileDialog, "getOpenFileName",
+        QFileDialog,
+        "getOpenFileName",
         staticmethod(lambda *a, **k: (str(arquivo), "")),
     )
 
@@ -199,7 +228,8 @@ def test_upload_arquivo_vazio_avisa(app, avisos, monkeypatch, tmp_path):
     arquivo = tmp_path / "vazio.png"
     arquivo.write_bytes(b"")
     monkeypatch.setattr(
-        QFileDialog, "getOpenFileName",
+        QFileDialog,
+        "getOpenFileName",
         staticmethod(lambda *a, **k: (str(arquivo), "")),
     )
 
@@ -243,7 +273,8 @@ def test_aprovar_sem_selecao_avisa(app, avisos):
 def test_ajuste_envia_comentario(app, avisos, monkeypatch):
     _reset()
     monkeypatch.setattr(
-        QInputDialog, "getMultiLineText",
+        QInputDialog,
+        "getMultiLineText",
         staticmethod(lambda *a, **k: ("Logo maior no cabeçalho", True)),
     )
     dialogo = DialogoArte(None, _api(), 7)

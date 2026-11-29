@@ -29,11 +29,11 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND))
 
-from app.core.config import settings  # noqa: E402
-from app.core.security import hash_password  # noqa: E402
-from app.db import SessionLocal  # noqa: E402
-from app.models.core import Usuario  # noqa: E402
-from app.services.auth_service import revogar_sessoes  # noqa: E402
+from app.core.config import settings
+from app.core.security import hash_password
+from app.db import SessionLocal
+from app.models.core import Usuario
+from app.services.auth_service import revogar_sessoes
 
 _ENVS_SEGUROS = {"dev", "local", "test"}
 
@@ -101,10 +101,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--login",
         default=settings.admin_inicial_login,
-        help=(
-            "login do usuário a resetar "
-            f"(default: {settings.admin_inicial_login})"
-        ),
+        help=(f"login do usuário a resetar (default: {settings.admin_inicial_login})"),
     )
     parser.add_argument(
         "--senha",

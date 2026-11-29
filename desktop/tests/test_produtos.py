@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import json
-
 import json as _json
 
 import httpx
-from PySide6.QtWidgets import QPushButton
-
 from printgest.core.api import Api
 from printgest.ui.modulos.produtos import PaginaProdutos
+from PySide6.QtWidgets import QPushButton
 
 _PRODUTOS = [
     {
@@ -50,12 +48,18 @@ def _handler(request: httpx.Request) -> httpx.Response:
         _GETS.append(request)
         return httpx.Response(
             200,
-            json={"data": _PRODUTOS, "meta": {"total": len(_PRODUTOS), "limit": 50, "offset": 0}},
+            json={
+                "data": _PRODUTOS,
+                "meta": {"total": len(_PRODUTOS), "limit": 50, "offset": 0},
+            },
         )
     if request.method == "GET" and request.url.path == "/v1/categorias":
         return httpx.Response(
             200,
-            json={"data": _CATEGORIAS, "meta": {"total": len(_CATEGORIAS), "limit": 1000, "offset": 0}},
+            json={
+                "data": _CATEGORIAS,
+                "meta": {"total": len(_CATEGORIAS), "limit": 1000, "offset": 0},
+            },
         )
     if request.method == "POST" and request.url.path == "/v1/produtos":
         _ESCRITAS.append(("POST", "", request.read().decode()))
@@ -160,9 +164,9 @@ def test_modo_leitura_nao_salva(app, pumpar):
     pagina._btn_salvar.click()
     assert _ESCRITAS == []
 
+
 def test_variacoes_gera_e_atualiza_cache():
     import httpx as _httpx
-
     from printgest.core.api import Api
 
     chamadas = []
@@ -221,12 +225,16 @@ def test_servicos_nao_oferecem_gerar_variacoes(app):
     from printgest.ui.modulos.produtos import PaginaServicos
 
     pagina = PaginaServicos(_pagina()._api)
-    assert not any(b.text() == "Gerar variações" for b in pagina.findChildren(QPushButton))
+    assert not any(
+        b.text() == "Gerar variações" for b in pagina.findChildren(QPushButton)
+    )
 
 
-def test_botao_gerar_variacoes_envia_payload_e_usa_contagem_real(app, pumpar, monkeypatch):
-    from PySide6.QtWidgets import QDialog, QMessageBox
+def test_botao_gerar_variacoes_envia_payload_e_usa_contagem_real(
+    app, pumpar, monkeypatch
+):
     from printgest.ui.modulos import produtos as produtos_mod
+    from PySide6.QtWidgets import QDialog, QMessageBox
 
     class DialogoFalso:
         DialogCode = QDialog.DialogCode
@@ -242,7 +250,8 @@ def test_botao_gerar_variacoes_envia_payload_e_usa_contagem_real(app, pumpar, mo
 
     monkeypatch.setattr(produtos_mod, "DialogoVariacoes", DialogoFalso)
     monkeypatch.setattr(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         lambda *_a, **_k: QMessageBox.StandardButton.Yes,
     )
     pagina = _pagina()
@@ -250,7 +259,8 @@ def test_botao_gerar_variacoes_envia_payload_e_usa_contagem_real(app, pumpar, mo
     pagina._tabela.selectRow(0)
     mensagens = []
     monkeypatch.setattr(
-        QMessageBox, "information",
+        QMessageBox,
+        "information",
         lambda _pai, titulo, texto, *_a, **_k: mensagens.append(texto),
     )
 
@@ -265,8 +275,8 @@ def test_botao_gerar_variacoes_envia_payload_e_usa_contagem_real(app, pumpar, mo
 
 
 def test_variacao_sem_atributo_nao_chama_api(app, pumpar, monkeypatch):
-    from PySide6.QtWidgets import QDialog
     from printgest.ui.modulos import produtos as produtos_mod
+    from PySide6.QtWidgets import QDialog
 
     class DialogoVazio:
         DialogCode = QDialog.DialogCode
@@ -293,11 +303,13 @@ def test_secoes_colocam_preco_e_estoque_antes_das_fotos(app):
     pagina = _pagina()
     titulos = [titulo for titulo, _campos in pagina._lista_secoes]
     assert titulos == [
-        "Cadastro", "Precificação", "Estoque", "Variação (filha)", "Imagens"
+        "Cadastro",
+        "Precificação",
+        "Estoque",
+        "Variação (filha)",
+        "Imagens",
     ]
-    imagens = [
-        campos for titulo, campos in pagina._lista_secoes if titulo == "Imagens"
-    ]
+    imagens = [campos for titulo, campos in pagina._lista_secoes if titulo == "Imagens"]
     assert imagens == [[pagina._foto1, pagina._foto2]]
 
 
@@ -318,8 +330,8 @@ def test_botao_variacoes_so_habilitado_com_produto_selecionado(app, pumpar):
 
 
 def test_dialogo_variacoes_sugere_dominios_do_catalogo(app, pumpar, monkeypatch):
-    from PySide6.QtWidgets import QDialog, QMessageBox
     from printgest.ui.modulos import produtos as produtos_mod
+    from PySide6.QtWidgets import QDialog, QMessageBox
 
     capturado: dict = {}
 
@@ -354,20 +366,24 @@ def test_dialogo_variacoes_sugere_dominios_do_catalogo(app, pumpar, monkeypatch)
 
     pagina._btn_variacoes.click()
     assert capturado["dominios"] == {
-        "tamanho": ["G", "M"], "marca": ["Marca X"], "cor": ["Azul", "Preto"]
+        "tamanho": ["G", "M"],
+        "marca": ["Marca X"],
+        "cor": ["Azul", "Preto"],
     }
     assert capturado["produto_pai"]["id"] == 1
+
+
 """Testes do diálogo estruturado de variações e da distinção pai/filha."""
 
 
 def test_preview_sku_dedupe_e_remocao(app, monkeypatch):
-    from PySide6.QtWidgets import QMessageBox
-
     from printgest.ui.modulos.dialogo_variacoes import DialogoVariacoes
+    from PySide6.QtWidgets import QMessageBox
 
     avisos = []
     monkeypatch.setattr(
-        QMessageBox, "warning",
+        QMessageBox,
+        "warning",
         lambda _pai, titulo, texto, *_a, **_k: avisos.append(texto),
     )
     dialogo = DialogoVariacoes(
@@ -395,9 +411,8 @@ def test_preview_sku_dedupe_e_remocao(app, monkeypatch):
 
 
 def test_dialogo_exige_ao_menos_um_atributo(app, monkeypatch):
-    from PySide6.QtWidgets import QMessageBox
-
     from printgest.ui.modulos.dialogo_variacoes import DialogoVariacoes
+    from PySide6.QtWidgets import QMessageBox
 
     monkeypatch.setattr(QMessageBox, "warning", lambda *_a, **_k: None)
     dialogo = DialogoVariacoes({"codigo": "cv01"})
@@ -428,20 +443,22 @@ def test_filtro_variacoes_e_marcador_na_grade(app, monkeypatch):
 
 def test_formulario_variante_mostra_pai_sku_e_atributos(app):
     pagina = _pagina()
-    pagina._preencher_campos({
-        "id": 9,
-        "codigo": "CV01-M-MARCAX-AZUL-a1b2c3d4",
-        "nome": "Cartão de visita M Marca X Azul",
-        "tipo": "produto",
-        "unidade": "un",
-        "preco_venda": "120.00",
-        "produto_pai_id": 1,
-        "sku": "CV01-M-MARCAX-AZUL",
-        "uuid": "abc-123",
-        "atrib_tamanho": "M",
-        "atrib_marca": "Marca X",
-        "atrib_cor": "Azul",
-    })
+    pagina._preencher_campos(
+        {
+            "id": 9,
+            "codigo": "CV01-M-MARCAX-AZUL-a1b2c3d4",
+            "nome": "Cartão de visita M Marca X Azul",
+            "tipo": "produto",
+            "unidade": "un",
+            "preco_venda": "120.00",
+            "produto_pai_id": 1,
+            "sku": "CV01-M-MARCAX-AZUL",
+            "uuid": "abc-123",
+            "atrib_tamanho": "M",
+            "atrib_marca": "Marca X",
+            "atrib_cor": "Azul",
+        }
+    )
     assert pagina._pai_id.valor() == "#1"
     assert not pagina._pai_id.widget.isEnabled()
     assert pagina._sku.valor() == "CV01-M-MARCAX-AZUL"
@@ -457,9 +474,8 @@ def test_formulario_variante_mostra_pai_sku_e_atributos(app):
 
 
 def test_dialogo_variacoes_inclui_preco_e_barras(app, monkeypatch):
-    from PySide6.QtWidgets import QMessageBox
-
     from printgest.ui.modulos.dialogo_variacoes import DialogoVariacoes
+    from PySide6.QtWidgets import QMessageBox
 
     monkeypatch.setattr(QMessageBox, "warning", lambda *_a, **_k: None)
     dialogo = DialogoVariacoes({"codigo": "cv01"})
@@ -480,19 +496,21 @@ def test_botao_propagar_preco_chama_api_e_reporta_contagem(app, pumpar, monkeypa
     pumpar(lambda: pagina._tabela.rowCount() == 2)
     pagina._tabela.selectRow(0)
     monkeypatch.setattr(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         lambda *_a, **_k: QMessageBox.StandardButton.Yes,
     )
     mensagens = []
     monkeypatch.setattr(
-        QMessageBox, "information",
+        QMessageBox,
+        "information",
         lambda _pai, titulo, texto, *_a, **_k: mensagens.append(texto),
     )
     chamadas = []
     monkeypatch.setattr(
-        pagina._api, "propagar_preco",
-        lambda produto_id: chamadas.append(produto_id)
-        or {"variantes_atualizadas": 2},
+        pagina._api,
+        "propagar_preco",
+        lambda produto_id: chamadas.append(produto_id) or {"variantes_atualizadas": 2},
     )
 
     pagina._btn_propagar.click()

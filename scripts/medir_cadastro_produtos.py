@@ -18,10 +18,9 @@ sys.path.insert(0, str(RAIZ / "desktop"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import httpx
+from printgest.core import tarefas
 from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QApplication, QScrollArea
-
-import printgest.core.tarefas as tarefas
+from PySide6.QtWidgets import QApplication
 
 
 def _rodar_sync(fn, on_ok, on_erro):
@@ -37,25 +36,40 @@ from printgest.core.api import Api
 from printgest.ui.modulos.produtos import PaginaProdutos
 from printgest.ui.theme import aplicar_theme
 
-_PRODUTOS = [{
-    "id": 4, "codigo": "cv01", "nome": "Cartão de visita", "tipo": "produto",
-    "categoria_id": None, "preco_venda": "120.00", "preco_custo": "60.00",
-    "controla_estoque": True, "estoque_minimo": "0", "unidade": "un",
-}]
+_PRODUTOS = [
+    {
+        "id": 4,
+        "codigo": "cv01",
+        "nome": "Cartão de visita",
+        "tipo": "produto",
+        "categoria_id": None,
+        "preco_venda": "120.00",
+        "preco_custo": "60.00",
+        "controla_estoque": True,
+        "estoque_minimo": "0",
+        "unidade": "un",
+    }
+]
 _CATEGORIAS = [{"id": 1, "nome": "Papéis & Gramaturas"}]
 
 
 def _handler(request: httpx.Request) -> httpx.Response:
     if request.url.path == "/v1/produtos":
-        return httpx.Response(200, json={
-            "data": _PRODUTOS,
-            "meta": {"total": 1, "limit": 50, "offset": 0},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "data": _PRODUTOS,
+                "meta": {"total": 1, "limit": 50, "offset": 0},
+            },
+        )
     if request.url.path == "/v1/categorias":
-        return httpx.Response(200, json={
-            "data": _CATEGORIAS,
-            "meta": {"total": 1, "limit": 1000, "offset": 0},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "data": _CATEGORIAS,
+                "meta": {"total": 1, "limit": 1000, "offset": 0},
+            },
+        )
     return httpx.Response(404, json={"detail": "off"})
 
 

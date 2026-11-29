@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QEvent, QRect, QRectF, QSize, Qt, QVariantAnimation
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import (
     QColor,
     QIcon,
@@ -30,8 +30,8 @@ _ASSETS = Path(__file__).resolve().parent / "assets"
 # Marca oficial (out/2026): símbolo "mira" em vetorial. O SVG em assets/ é a
 # fonte; o mesmo traço abaixo é o fallback desenhado em código quando o plugin
 # de SVG não está disponível.
-_MARCA_TRACO = "#0F1B2D"   # navy do símbolo
-_MARCA_PONTO = "#1166D6"   # azul do ponto central
+_MARCA_TRACO = "#0F1B2D"  # navy do símbolo
+_MARCA_PONTO = "#1166D6"  # azul do ponto central
 
 
 def marca_printgest(tamanho: int = 44) -> QLabel:
@@ -53,8 +53,12 @@ def marca_printgest(tamanho: int = 44) -> QLabel:
         p.setPen(caneta)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawEllipse(17, 17, 30, 30)  # círculo (centro 32,32 r15)
-        for linha in (QRectF(30, 4, 4, 18), QRectF(30, 42, 4, 18),
-                      QRectF(4, 30, 18, 4), QRectF(42, 30, 18, 4)):
+        for linha in (
+            QRectF(30, 4, 4, 18),
+            QRectF(30, 42, 4, 18),
+            QRectF(4, 30, 18, 4),
+            QRectF(42, 30, 18, 4),
+        ):
             p.drawRoundedRect(linha, 2, 2)  # retículas com pontas arredondadas
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(_MARCA_PONTO))
@@ -83,12 +87,13 @@ def aplicar_estilo(widget: QWidget) -> None:
 # Helpers para estados visuais (refatoração de repetição de setProperty)
 # =============================================================================
 
+
 def aplicar_estado(widget: QWidget, tipo: str) -> None:
     """Aplica propriedade de estado e recompila o estilo.
-    
-    Tipos comuns: 'success', 'error', 'atencao', 'muted', 'primary', 
+
+    Tipos comuns: 'success', 'error', 'atencao', 'muted', 'primary',
                   'secondary', 'danger', 'ghost', 'subtitulo', 'painelDia'
-    
+
     Uso: aplicar_estado(self._lbl_estoque, 'atencao')
     """
     widget.setProperty("role", tipo)
@@ -181,7 +186,7 @@ def formatar_datahora(valor: object) -> str:
     if not valor:
         return ""
     try:
-        momento = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        momento = datetime.fromisoformat(str(valor))
     except ValueError:
         return str(valor)
     return momento.strftime("%d/%m/%Y %H:%M")
@@ -198,11 +203,9 @@ class EtiquetaQuebra(QLabel):
     def __init__(self, texto: str = "", parent: QWidget | None = None) -> None:
         super().__init__(texto, parent)
         self.setWordWrap(True)
-        self.setSizePolicy(
-            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum
-        )
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
 
-    def resizeEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def resizeEvent(self, evento) -> None:
         super().resizeEvent(evento)
         largura = max(self.width(), 1)
         necessaria = self.heightForWidth(largura)
@@ -223,12 +226,12 @@ class ElideLabel(QLabel):
         super().__init__(texto, parent)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
 
-    def minimumSizeHint(self) -> QSize:  # noqa: N802 (API Qt)
+    def minimumSizeHint(self) -> QSize:
         # Não impõe a largura do texto: o rótulo pode encolher (elide) para
         # liberar espaço em telas estreitas, sem travar o layout.
         return QSize(0, super().minimumSizeHint().height())
 
-    def paintEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def paintEvent(self, evento) -> None:
         painter = QPainter(self)
         metrics = self.fontMetrics()
         elidido = metrics.elidedText(
@@ -237,7 +240,7 @@ class ElideLabel(QLabel):
         painter.setPen(self.palette().color(self.foregroundRole()))
         painter.drawText(self.rect(), int(self.alignment()), elidido)
 
-    def resizeEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def resizeEvent(self, evento) -> None:
         super().resizeEvent(evento)
         self._atualizar_tooltip()
 
@@ -255,7 +258,7 @@ class ConteudoRolavel(QWidget):
     rolar internamente (P3/DPI).
     """
 
-    def minimumSizeHint(self) -> QSize:  # noqa: N802 (API Qt)
+    def minimumSizeHint(self) -> QSize:
         return QSize(0, 0)
 
 
@@ -269,7 +272,7 @@ class PilhaResponsiva(QStackedWidget):
     tamanho escolhido pelo operador (P3 / 1024x768).
     """
 
-    def minimumSizeHint(self) -> QSize:  # noqa: N802 (API Qt)
+    def minimumSizeHint(self) -> QSize:
         return QSize(0, 0)
 
 
@@ -293,39 +296,39 @@ class FlowLayout(QLayout):
         self._espaco_v = espaco_v
         self.setContentsMargins(margem, margem, margem, margem)
 
-    def addItem(self, item) -> None:  # noqa: N802 (API Qt)
+    def addItem(self, item) -> None:
         self._itens.append(item)
 
     def count(self) -> int:
         return len(self._itens)
 
-    def itemAt(self, indice: int):  # noqa: N802 (API Qt)
+    def itemAt(self, indice: int):
         if 0 <= indice < len(self._itens):
             return self._itens[indice]
         return None
 
-    def takeAt(self, indice: int):  # noqa: N802 (API Qt)
+    def takeAt(self, indice: int):
         if 0 <= indice < len(self._itens):
             return self._itens.pop(indice)
         return None
 
-    def expandingDirections(self):  # noqa: N802 (API Qt)
+    def expandingDirections(self):
         return Qt.Orientation(0)
 
-    def hasHeightForWidth(self) -> bool:  # noqa: N802 (API Qt)
+    def hasHeightForWidth(self) -> bool:
         return True
 
-    def heightForWidth(self, largura: int) -> int:  # noqa: N802 (API Qt)
+    def heightForWidth(self, largura: int) -> int:
         return self._dispor(QRect(0, 0, largura, 0), aplicar=False)
 
-    def setGeometry(self, rect: QRect) -> None:  # noqa: N802 (API Qt)
+    def setGeometry(self, rect: QRect) -> None:
         super().setGeometry(rect)
         self._dispor(rect, aplicar=True)
 
-    def sizeHint(self) -> QSize:  # noqa: N802 (API Qt)
+    def sizeHint(self) -> QSize:
         return self.minimumSize()
 
-    def minimumSize(self) -> QSize:  # noqa: N802 (API Qt)
+    def minimumSize(self) -> QSize:
         tamanho = QSize()
         for item in self._itens:
             tamanho = tamanho.expandedTo(item.minimumSize())
@@ -370,11 +373,14 @@ def animacoes_habilitadas() -> bool:
     """Mesma preferência do Windows respeitada pela tela de ativação (D7)."""
     try:
         import ctypes
-        import ctypes.wintypes as wintypes
+        from ctypes import wintypes
 
         ligado = wintypes.BOOL()
         ok = ctypes.windll.user32.SystemParametersInfoW(
-            0x1042, 0, ctypes.byref(ligado), 0  # SPI_GETCLIENTAREAANIMATION
+            0x1042,
+            0,
+            ctypes.byref(ligado),
+            0,  # SPI_GETCLIENTAREAANIMATION
         )
         return bool(ok and ligado.value)
     except Exception:  # noqa: BLE001 — fora do Windows ou indisponível: liga
@@ -406,7 +412,7 @@ class SkeletonBase(QWidget):
 
     # ------------------------------------------------------------- controle
 
-    def eventFilter(self, obj, evento):  # noqa: N802 (API Qt)
+    def eventFilter(self, obj, evento):
         if obj is self._pai and evento.type() == QEvent.Type.Resize:
             self.setGeometry(self._pai.rect())
         return False
@@ -429,7 +435,7 @@ class SkeletonBase(QWidget):
         self._fase = float(valor)
         self.update()
 
-    def paintEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def paintEvent(self, evento) -> None:
         pintor = QPainter(self)
         pintor.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         pintor.setPen(Qt.PenStyle.NoPen)
@@ -499,7 +505,7 @@ class SkeletonCartao(SkeletonBase):
         largura = max(self.width() - margem_x * 2, 40)
         topo = margem_y
         return [
-            (margem_x, topo, largura * 0.40, 10),            # título
-            (margem_x, topo + 18, largura * 0.70, 20),       # valor
-            (margem_x, topo + 46, largura * 0.52, 10),       # subtexto
+            (margem_x, topo, largura * 0.40, 10),  # título
+            (margem_x, topo + 18, largura * 0.70, 20),  # valor
+            (margem_x, topo + 46, largura * 0.52, 10),  # subtexto
         ]

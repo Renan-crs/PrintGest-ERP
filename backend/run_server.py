@@ -54,9 +54,9 @@ def _anexar_log_em_arquivo() -> None:
     é o pré-requisito para trocar o spec do daemon para `console=False`.
     """
     from app.core.log_seguranca import (
+        _LOG_FORMAT,
         FiltroRequestId,
         FiltroSeguranca,
-        _LOG_FORMAT,
     )
 
     if not getattr(sys, "frozen", False):

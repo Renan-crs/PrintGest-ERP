@@ -15,6 +15,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -24,7 +25,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-import printgest.core.tarefas as tarefas
+from printgest.core import catalogos, tarefas
+from printgest.core.api import Api
 from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.ui import animacao
 from printgest.ui.formulario import (
@@ -37,12 +39,18 @@ from printgest.ui.formulario import (
     limpo,
 )
 from printgest.ui.modulos.pagina_crud import PaginaCrud
+from printgest.ui.notificacoes import (
+    AcaoNotificacao,
+    CentralNotificacoes,
+    Notificacao,
+    Severidade,
+)
 from printgest.ui.paginador import LOTE
 from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import (
+    ElideLabel,
     badge,
     botao_com_atalho,
-    ElideLabel,
     estado_primario,
     estado_secundario,
 )
@@ -169,21 +177,19 @@ class PaginaEstoqueBase(PaginaCrud):
 
     def _acao_extra(self):
         kardex, self._btn_kardex = botao_com_atalho("Extrato Kardex", "F4")
-        self._btn_kardex.clicked.connect(lambda: self._abrir_kardex(
-            self._produto_atual or self._tabela.objeto_selecionado()
-        ))
+        self._btn_kardex.clicked.connect(
+            lambda: self._abrir_kardex(
+                self._produto_atual or self._tabela.objeto_selecionado()
+            )
+        )
         return [kardex]
 
     def _abrir_kardex(self, dado: dict | None) -> None:
         if not dado:
-            QMessageBox.information(
-                self, "Kardex", "Selecione um insumo na lista."
-            )
+            QMessageBox.information(self, "Kardex", "Selecione um insumo na lista.")
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle(
-            f"Ficha Kardex — {dado.get('codigo')} {dado.get('nome')}"
-        )
+        dialog.setWindowTitle(f"Ficha Kardex — {dado.get('codigo')} {dado.get('nome')}")
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(14, 14, 14, 14)
         tabela = TabelaDensa(_KARDEX_CHAVES, _KARDEX_COLUNAS)
@@ -227,11 +233,100 @@ class PaginaEstoqueBase(PaginaCrud):
 
 
 class PaginaEstoqueConsulta(PaginaEstoqueBase):
-    """4.1 — Gestão de Estoque & Bobinas: consulta com KPIs na barra de título."""
+    """4.1 — Gestão de Estoque & Bobinas: KPIs, alerta crítico e filtros granulares."""
+
+    STATUS_OPCOES = [
+        ("", "Todos"),
+        ("critico", "Crítico"),
+        ("atencao", "Atenção"),
+        ("normal", "Normal"),
+    ]
 
     def __init__(self, api, modo_leitura: bool = False) -> None:
         self._ultimo_resumo: tuple | None = None
+        self._filtro_categoria_id: int | None = None
+        self._filtro_status: str | None = None
+        # Cria a central ANTES da base: `__init__` dela já dispara `recarregar`,
+        # cujo callback do resumo publica a notificação (nos testes, `rodar` é
+        # síncrono). Depois da base é tarde — o erro virava QMessageBox modal.
+        self._central_alertas = CentralNotificacoes()
+        self._alerta = self._central_alertas  # compatibilidade com testes antigos
+
         super().__init__(api, modo_leitura=True)
+        self.layout().insertWidget(2, self._central_alertas)
+
+        # Só conecta depois da construção: `catalogos.carregar` pode responder
+        # da cache na hora e disparar currentIndexChanged antes do `_listar`
+        # inicial da base (evita requisição duplicada no primeiro paint).
+        self._combo_categoria.currentIndexChanged.connect(self._filtros_mudaram)
+        self._combo_status.currentIndexChanged.connect(self._filtros_mudaram)
+
+    # ------------------------------------------------------- filtros avançados
+
+    def _barra_busca(self) -> QWidget:
+        base = super()._barra_busca()
+        linha = QWidget()
+        fluxo = QHBoxLayout(linha)
+        fluxo.setContentsMargins(0, 0, 0, 0)
+        fluxo.setSpacing(12)
+
+        fluxo.addWidget(QLabel("Categoria:"))
+        self._combo_categoria = QComboBox()
+        self._combo_categoria.addItem("Todas", None)
+        fluxo.addWidget(self._combo_categoria, 1)
+
+        fluxo.addWidget(QLabel("Status:"))
+        self._combo_status = QComboBox()
+        for valor, rotulo in self.STATUS_OPCOES:
+            self._combo_status.addItem(rotulo, valor)
+        fluxo.addWidget(self._combo_status)
+
+        limpar = QPushButton("Limpar filtros")
+        limpar.setObjectName("acaoLinha")
+        limpar.clicked.connect(self._limpar_filtros)
+        fluxo.addWidget(limpar)
+        base.layout().addWidget(linha)
+        catalogos.carregar(
+            "categorias",
+            lambda: self._api.listar("categorias", limit=1000),
+            on_ok=self._categorias_recebidas,
+        )
+        return base
+
+    def _categorias_recebidas(self, saida: dict) -> None:
+        atual = self._combo_categoria.currentData()
+        self._combo_categoria.blockSignals(True)
+        self._combo_categoria.clear()
+        self._combo_categoria.addItem("Todas", None)
+        for cat in saida.get("data", []):
+            self._combo_categoria.addItem(str(cat.get("nome") or "—"), cat.get("id"))
+        indice = self._combo_categoria.findData(atual)
+        if indice >= 0:
+            self._combo_categoria.setCurrentIndex(indice)
+        self._combo_categoria.blockSignals(False)
+
+    def _filtros_mudaram(self) -> None:
+        self._filtro_categoria_id = self._combo_categoria.currentData()
+        self._filtro_status = self._combo_status.currentData() or None
+        self.recarregar(self._busca.texto(), 0)
+
+    def _limpar_filtros(self) -> None:
+        # `setCurrentIndex` já dispara `_filtros_mudaram` quando há mudança;
+        # o `_aplicar_filtro` cobre os botões "Todos / Abaixo do Mínimo".
+        self._combo_categoria.setCurrentIndex(0)
+        self._combo_status.setCurrentIndex(0)
+        if self._filtro:
+            self._aplicar_filtro("")
+
+    def _listar(self, q: str, offset: int, filtros: dict) -> dict:
+        return self._api.consulta_estoque(
+            q=q,
+            categoria_id=self._filtro_categoria_id,
+            abaixo_minimo=self._filtro == "abaixo",
+            status=self._filtro_status,
+            limit=LOTE,
+            offset=offset,
+        )
 
     # --------------------------------------------------------------- KPIs
 
@@ -240,14 +335,10 @@ class PaginaEstoqueConsulta(PaginaEstoqueBase):
             "itens": badge("Itens: –", "primary"),
             "valor": badge("Avaliação: –", "primary"),
             "bobinas": badge("Bobinas: –", "atencao"),
-            "abaixo": badge("Abaixo mín.: –", "erro"),
+            "critico": badge("Críticos: –", "erro"),
+            "atencao": badge("Atenção: –", "atencao"),
         }
-        return [
-            self._badges_kpi["itens"],
-            self._badges_kpi["valor"],
-            self._badges_kpi["bobinas"],
-            self._badges_kpi["abaixo"],
-        ]
+        return list(self._badges_kpi.values())
 
     def _carregar_resumo(self, q: str, baixo: bool) -> None:
         def _aplicar(dados) -> None:
@@ -260,9 +351,29 @@ class PaginaEstoqueConsulta(PaginaEstoqueBase):
             self._badges_kpi["bobinas"].setText(
                 f"Bobinas: {dados.get('total_bobinas', 0)}"
             )
-            self._badges_kpi["abaixo"].setText(
-                f"Abaixo mín.: {dados.get('abaixo_minimo', 0)}"
-            )
+            criticos = int(dados.get("abaixo_minimo", 0) or 0)
+            self._badges_kpi["critico"].setText(f"Críticos: {criticos}")
+            self._badges_kpi["atencao"].setText(f"Atenção: {dados.get('atencao', 0)}")
+            # Alerta proativo: mostra o total mesmo quando a grade está filtrada.
+            if criticos:
+                self._central_alertas.publicar(
+                    Notificacao(
+                        chave="estoque-critico",
+                        titulo=f"⚠ {criticos} item(ns) abaixo do estoque mínimo",
+                        mensagem=(
+                            "Saldo disponível total: "
+                            f"{formatar_moeda(dados.get('disponivel_total'))}."
+                        ),
+                        severidade=Severidade.ERRO,
+                        acoes=(
+                            AcaoNotificacao(
+                                "Ver críticos", self._ver_criticos, primaria=True
+                            ),
+                        ),
+                    )
+                )
+            else:
+                self._central_alertas.remover("estoque-critico")
 
         def _erro(msg: str, status: int | None = None) -> None:
             # Antes o erro era engolido e os KPIs ficavam em "—" sem explicação.
@@ -272,10 +383,19 @@ class PaginaEstoqueConsulta(PaginaEstoqueBase):
                 QMessageBox.warning(self, "Resumo de estoque", msg)
 
         tarefas.rodar(
-            lambda: self._api.resumo_estoque(q=q, abaixo_minimo=baixo),
+            lambda: self._api.resumo_estoque(
+                q=q,
+                abaixo_minimo=baixo,
+                categoria_id=self._filtro_categoria_id,
+                status=self._filtro_status,
+            ),
             on_ok=_aplicar,
             on_erro=_erro,
         )
+
+    def _ver_criticos(self) -> None:
+        """Atalho do alerta: aplica o filtro de severidade crítica."""
+        self._combo_status.setCurrentIndex(self._combo_status.findData("critico"))
 
     def recarregar(self, q: str = "", offset: int | None = None) -> None:
         if offset is None:
@@ -283,8 +403,13 @@ class PaginaEstoqueConsulta(PaginaEstoqueBase):
         baixo = self._filtro == "abaixo"
         super().recarregar(q, offset)
         # KPIs não mudam ao só paginar — refaz o resumo apenas quando a busca
-        # ou o filtro mudam de fato (evita GET /resumo redundante por página).
-        chave = (q, baixo)
+        # ou os filtros mudam de fato (evita GET /resumo redundante por página).
+        chave = (
+            q,
+            baixo,
+            self._filtro_categoria_id,
+            self._filtro_status,
+        )
         if chave != self._ultimo_resumo:
             self._ultimo_resumo = chave
             self._carregar_resumo(q, baixo)
@@ -326,7 +451,10 @@ class PaginaEstoqueConsulta(PaginaEstoqueBase):
         self._f_disponivel.definir(dado.get("disponivel"))
         self._f_custo.definir(dado.get("preco_custo"))
         self._f_venda.definir(dado.get("preco_venda"))
-        self._f_status.definir(_STATUS.get(dado.get("status"), dado.get("status") or ""))
+        self._f_status.definir(
+            _STATUS.get(dado.get("status"), dado.get("status") or "")
+        )
+
 
 class PaginaEstoqueMovimento(PaginaEstoqueBase):
     """4.2 — Movimentação Manual de Estoque & Ficha Kardex."""
@@ -374,7 +502,7 @@ class PaginaEstoqueMovimento(PaginaEstoqueBase):
         if not atual:
             return
         saldo = Decimal(str(atual.get("saldo") or 0))
-        qtd = self._quantidade.valor() or Decimal("0")
+        qtd = self._quantidade.valor() or Decimal(0)
         tipo = self._tipo.valor()
         if tipo == "entrada":
             projetado = saldo + qtd
@@ -488,7 +616,16 @@ class PaginaEstoqueReposicao(PaginaEstoqueBase):
     ]
 
     def __init__(self, api, modo_leitura: bool = False) -> None:
+        self._fornecedores: list[dict] = []
         super().__init__(api, modo_leitura=True)
+        catalogos.carregar(
+            "fornecedores",
+            lambda: self._api.listar("fornecedores", limit=1000),
+            on_ok=self._fornecedores_recebidos,
+        )
+
+    def _fornecedores_recebidos(self, saida: dict) -> None:
+        self._fornecedores = [f for f in saida.get("data", []) if f.get("ativo", True)]
 
     def _badges_barra(self) -> list:
         self._badge_itens = badge("Itens: –", "erro")
@@ -508,7 +645,7 @@ class PaginaEstoqueReposicao(PaginaEstoqueBase):
         self._badge_itens.setText(f"Itens: {saida.get('total', 0)}")
         total = sum(
             (Decimal(str(i.get("custo_est") or 0)) for i in linhas),
-            Decimal("0"),
+            Decimal(0),
         )
         self._badge_valor.setText(f"Reposição (pág.): {formatar_moeda(total)}")
 
@@ -539,9 +676,7 @@ class PaginaEstoqueReposicao(PaginaEstoqueBase):
         self._f_minimo.definir(dado.get("estoque_minimo"))
         self._f_giro.definir(dado.get("giro_diario"))
         autonomia = dado.get("autonomia_dias")
-        self._f_autonomia.definir(
-            f"{autonomia} dias" if autonomia is not None else "—"
-        )
+        self._f_autonomia.definir(f"{autonomia} dias" if autonomia is not None else "—")
         self._f_sugestao.definir(dado.get("sugestao"))
         self._f_custo.definir(dado.get("custo_est"))
 
@@ -556,7 +691,89 @@ class PaginaEstoqueReposicao(PaginaEstoqueBase):
     def _acao_extra(self):
         pedir, self._btn_pedir = botao_com_atalho("Emitir Pedido", "F9")
         self._btn_pedir.clicked.connect(self._emitir_pedido)
-        return [pedir]
+        consolidado, self._btn_consolidado = botao_com_atalho(
+            "Pedido Consolidado", "F7", "secondary"
+        )
+        self._btn_consolidado.clicked.connect(self._emitir_pedido_consolidado)
+        return [pedir, consolidado]
+
+    # --------------------------------------------------- pedido de compra
+
+    def _selecionar_fornecedor(self, resumo: str) -> tuple[bool, int | None]:
+        """Diálogo leve: escolhe o fornecedor (ou nenhum) antes de gerar.
+
+        O primeiro valor distingue "confirmado" de "cancelado" — sem isso,
+        escolher "Nenhum" cancelaria a geração do pedido.
+        """
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Gerar pedido de compra")
+        coluna = QVBoxLayout(dialog)
+        coluna.setContentsMargins(16, 14, 16, 14)
+        coluna.setSpacing(12)
+        texto = QLabel(resumo)
+        texto.setWordWrap(True)
+        coluna.addWidget(texto)
+
+        rotulo = QLabel("Fornecedor:")
+        rotulo.setObjectName("labelForm")
+        coluna.addWidget(rotulo)
+        combo = QComboBox()
+        combo.addItem("Nenhum (definir depois)", None)
+        for fornecedor in self._fornecedores:
+            combo.addItem(
+                str(fornecedor.get("nome_razao") or "—"), fornecedor.get("id")
+            )
+        coluna.addWidget(combo)
+
+        botoes = QHBoxLayout()
+        cancelar = QPushButton("Cancelar")
+        cancelar.clicked.connect(dialog.reject)
+        gerar = QPushButton("Gerar pedido")
+        estado_primario(gerar)
+        gerar.clicked.connect(dialog.accept)
+        botoes.addStretch(1)
+        botoes.addWidget(cancelar)
+        botoes.addWidget(gerar)
+        coluna.addLayout(botoes)
+        dialog.resize(460, 200)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False, None
+        return True, combo.currentData()
+
+    def _gerar_pedido(self, itens: list[dict], resumo: str) -> None:
+        confirmado, fornecedor_id = self._selecionar_fornecedor(resumo)
+        if not confirmado:
+            return
+        payload = {
+            "itens": [
+                {
+                    "produto_id": item["produto_id"],
+                    "quantidade": str(item["quantidade"]),
+                }
+                for item in itens
+            ],
+            "fornecedor_id": fornecedor_id,
+        }
+        self._btn_pedir.setEnabled(False)
+        self._btn_consolidado.setEnabled(False)
+
+        def _ok(saida: dict) -> None:
+            self._btn_pedir.setEnabled(True)
+            self._btn_consolidado.setEnabled(True)
+            QMessageBox.information(
+                self,
+                "Pedido de compra gerado",
+                f"Pedido #{saida.get('numero')} criado em rascunho com "
+                f"{saida.get('itens')} item(ns) · "
+                f"total {formatar_moeda(saida.get('valor_total'))}.",
+            )
+
+        def _erro(msg: str, status: int | None = None) -> None:
+            self._btn_pedir.setEnabled(True)
+            self._btn_consolidado.setEnabled(True)
+            QMessageBox.warning(self, "Pedido de compra", mensagem_segura(msg))
+
+        tarefas.rodar(lambda: self._api.gerar_pedido_reposicao(payload), _ok, _erro)
 
     def _emitir_pedido(self) -> None:
         dado = self._produto_atual
@@ -565,20 +782,52 @@ class PaginaEstoqueReposicao(PaginaEstoqueBase):
                 self, self.ROTULO_PAGINA, "Selecione um insumo na lista."
             )
             return
-        QMessageBox.information(
-            self,
-            self.ROTULO_PAGINA,
-            "Pedidos de Compra consolidados serão gerados na próxima etapa "
-            f"(recomendação atual: {dado.get('sugestao')} unidades).",
+        sugestao = dado.get("sugestao") or 0
+        if Decimal(str(sugestao)) <= 0:
+            QMessageBox.information(
+                self, self.ROTULO_PAGINA, "Este insumo não tem sugestão de reposição."
+            )
+            return
+        self._gerar_pedido(
+            [{"produto_id": dado["produto_id"], "quantidade": sugestao}],
+            f"Item: {dado.get('codigo')} — {dado.get('nome')}\n"
+            f"Quantidade sugerida: {sugestao} · "
+            f"custo estimado: {formatar_moeda(dado.get('custo_est'))}",
+        )
+
+    def _emitir_pedido_consolidado(self) -> None:
+        itens = [
+            linha
+            for linha in self._linhas
+            if Decimal(str(linha.get("sugestao") or 0)) > 0
+        ]
+        if not itens:
+            QMessageBox.information(
+                self,
+                self.ROTULO_PAGINA,
+                "Não há itens com sugestão de reposição na página atual.",
+            )
+            return
+        total = sum((Decimal(str(i.get("custo_est") or 0)) for i in itens), Decimal(0))
+        self._gerar_pedido(
+            [
+                {
+                    "produto_id": i["produto_id"],
+                    "quantidade": i["sugestao"],
+                }
+                for i in itens
+            ],
+            f"{len(itens)} item(ns) com reposição sugerida nesta página · "
+            f"custo estimado: {formatar_moeda(total)}",
         )
 
 
 __all__ = [
     "PaginaEstoque",
+    "PaginaEstoqueBase",
     "PaginaEstoqueConsulta",
     "PaginaEstoqueMovimento",
     "PaginaEstoqueReposicao",
-    "PaginaEstoqueBase",
 ]
 
 
@@ -588,11 +837,18 @@ __all__ = [
 class PaginaEstoqueTransferencias(QWidget):
     """Transferência entre filiais em dois passos (PRD §5.6)."""
 
-    # Colunas reais do `TransferenciaOut` — `produto_nome`/`destino` não
-    # existem no contrato e deixavam a grade sempre com "—".
-    CHAVES = ["numero", "produto_id", "quantidade", "estado", "filial_destino_id"]
-    COLUNAS = ["Nº", "Produto ID", "Qtd", "Estado", "Destino ID"]
-    PESOS = [3, 4, 2, 3, 4]
+    # O backend resolve os nomes (`produto_nome`, `filial_destino_nome`) —
+    # usar IDs crus na grade era o motivo das colunas ficarem inúteis.
+    CHAVES = [
+        "numero",
+        "produto_nome",
+        "quantidade",
+        "filial_destino_nome",
+        "estado",
+        "enviado_em",
+    ]
+    COLUNAS = ["Nº", "Produto", "Qtd", "Destino", "Estado", "Enviado em"]
+    PESOS = [2, 5, 2, 3, 2, 3]
     _ESTADOS = {
         "enviada": "Enviada",
         "recebida": "Recebida",
@@ -609,9 +865,7 @@ class PaginaEstoqueTransferencias(QWidget):
         titulo = ElideLabel("Transferências entre filiais")
         titulo.setObjectName("titulo")
         col.addWidget(titulo)
-        aviso = QLabel(
-            "Saída na origem; o destino só recebe o estoque após confirmar."
-        )
+        aviso = QLabel("Saída na origem; o destino só recebe o estoque após confirmar.")
         aviso.setObjectName("subtitulo")
         col.addWidget(aviso)
 
@@ -622,19 +876,48 @@ class PaginaEstoqueTransferencias(QWidget):
         formulario = QWidget()
         formulario.setObjectName("card")
         linha = QHBoxLayout(formulario)
-        self._destino = CampoTexto("Filial destino (ID)", maximo=10)
-        self._produto = CampoTexto("Produto (ID)", maximo=10)
+        linha.setContentsMargins(16, 12, 16, 12)
+        linha.setSpacing(16)
+
+        self._destino = QComboBox()
+        self._destino.addItem("Selecione a filial destino", None)
+        self._produto = QComboBox()
+        self._produto.addItem("Selecione o insumo", None)
         # CampoValor aceita o formato brasileiro ("2,5") que o Pydantic
         # rejeitaria se enviado como string.
         self._quantidade = CampoValor("Quantidade", prefixo="")
-        linha.addWidget(em_volta(self._destino))
-        linha.addWidget(em_volta(self._produto))
-        linha.addWidget(em_volta(self._quantidade))
+
+        def bloco(rotulo: str, combo: QComboBox) -> QWidget:
+            caixa = QWidget()
+            coluna = QVBoxLayout(caixa)
+            coluna.setContentsMargins(0, 0, 0, 0)
+            coluna.setSpacing(4)
+            titulo = QLabel(rotulo)
+            titulo.setObjectName("labelForm")
+            coluna.addWidget(titulo)
+            coluna.addWidget(combo)
+            return caixa
+
+        linha.addWidget(bloco("Filial destino", self._destino), 2)
+        linha.addWidget(bloco("Insumo", self._produto), 2)
+        linha.addWidget(em_volta(self._quantidade), 1)
         self._btn_enviar = QPushButton("Enviar")
         estado_primario(self._btn_enviar)
         self._btn_enviar.clicked.connect(self._enviar)
         linha.addWidget(self._btn_enviar)
         col.addWidget(formulario)
+
+        # Catálogos em cache — a tela abre com os nomes já disponíveis.
+        catalogos.carregar(
+            "estoque-filiais",
+            self._api.filiais_estoque,
+            on_ok=self._filiais_recebidas,
+        )
+        catalogos.carregar(
+            "estoque-insumos",
+            lambda: self._api.consulta_estoque(limit=1000),
+            on_ok=self._insumos_recebidos,
+        )
 
         acoes = QHBoxLayout()
         self._btn_receber = QPushButton("Confirmar recebimento")
@@ -649,10 +932,42 @@ class PaginaEstoqueTransferencias(QWidget):
         col.addLayout(acoes)
         self._carregar()
 
+    def _filiais_recebidas(self, saida: dict) -> None:
+        atual = self._destino.currentData()
+        self._destino.blockSignals(True)
+        self._destino.clear()
+        self._destino.addItem("Selecione a filial destino", None)
+        for filial in saida.get("data", []):
+            self._destino.addItem(str(filial.get("nome") or "—"), filial.get("id"))
+        indice = self._destino.findData(atual)
+        if indice >= 0:
+            self._destino.setCurrentIndex(indice)
+        self._destino.setEnabled(not self._modo_leitura)
+        self._destino.blockSignals(False)
+
+    def _insumos_recebidos(self, saida: dict) -> None:
+        atual = self._produto.currentData()
+        self._produto.blockSignals(True)
+        self._produto.clear()
+        self._produto.addItem("Selecione o insumo", None)
+        for insumo in saida.get("data", []):
+            rotulo = f"{insumo.get('codigo')} — {insumo.get('nome')}"
+            self._produto.addItem(rotulo, insumo.get("produto_id"))
+        indice = self._produto.findData(atual)
+        if indice >= 0:
+            self._produto.setCurrentIndex(indice)
+        self._produto.setEnabled(not self._modo_leitura)
+        self._produto.blockSignals(False)
+
     def _formatar(self, dado: dict, chave: str) -> str:
         if chave == "estado":
             estado = str(dado.get("estado") or "")
             return self._ESTADOS.get(estado, estado or "—")
+        if chave == "enviado_em":
+            return _dt(dado.get(chave))
+        if chave == "quantidade":
+            valor = dado.get(chave)
+            return str(valor) if valor is not None else "—"
         valor = dado.get(chave)
         return str(valor) if valor is not None else "—"
 
@@ -673,14 +988,16 @@ class PaginaEstoqueTransferencias(QWidget):
     def _selecionada(self) -> dict | None:
         dado = self._tabela.objeto_selecionado()
         if not dado:
-            QMessageBox.information(self, "Transferências", "Selecione uma transferência.")
+            QMessageBox.information(
+                self, "Transferências", "Selecione uma transferência."
+            )
         return dado
 
     def _validar(self):
-        if not str(self._destino.valor() or "").strip().isdigit():
-            return ("Informe o ID da filial destino.", self._destino)
-        if not str(self._produto.valor() or "").strip().isdigit():
-            return ("Informe o ID do produto.", self._produto)
+        if self._destino.currentData() is None:
+            return ("Selecione a filial destino.", self._destino)
+        if self._produto.currentData() is None:
+            return ("Selecione o insumo a transferir.", self._produto)
         qtd = self._quantidade.valor()
         if qtd is None or qtd <= 0:
             return ("Informe uma quantidade maior que zero.", self._quantidade)
@@ -693,14 +1010,15 @@ class PaginaEstoqueTransferencias(QWidget):
         if problema:
             msg, campo = problema
             QMessageBox.warning(self, "Transferência", msg)
-            if getattr(campo, "widget", None) is not None:
-                campo.widget.setFocus()
+            widget = getattr(campo, "widget", campo)
+            if widget is not None:
+                widget.setFocus()
             return
         # Trava contra duplo clique (a API não é idempotente em POST).
         self._btn_enviar.setEnabled(False)
         payload = {
-            "filial_destino_id": int(str(self._destino.valor()).strip()),
-            "produto_id": int(str(self._produto.valor()).strip()),
+            "filial_destino_id": self._destino.currentData(),
+            "produto_id": self._produto.currentData(),
             "quantidade": str(self._quantidade.valor()),
         }
 
@@ -718,6 +1036,19 @@ class PaginaEstoqueTransferencias(QWidget):
         dado = self._selecionada()
         if dado is None or self._modo_leitura:
             return
+        resposta = QMessageBox.question(
+            self,
+            "Confirmar recebimento",
+            f"Confirmar o recebimento da transferência {dado.get('numero')}?\n\n"
+            f"{dado.get('quantidade')} × {dado.get('produto_nome') or 'insumo'} "
+            f"de {dado.get('filial_origem_nome') or 'origem'} para "
+            f"{dado.get('filial_destino_nome') or 'destino'}.\n\n"
+            "O estoque da filial de destino será acrescido.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if resposta != QMessageBox.StandardButton.Yes:
+            return
         tarefas.rodar(
             lambda: self._api.receber_transferencia(dado["id"]),
             lambda _: self._carregar(),
@@ -727,6 +1058,16 @@ class PaginaEstoqueTransferencias(QWidget):
     def _cancelar(self) -> None:
         dado = self._selecionada()
         if dado is None or self._modo_leitura:
+            return
+        resposta = QMessageBox.question(
+            self,
+            "Cancelar envio",
+            f"Cancelar a transferência {dado.get('numero')}?\n\n"
+            "A saída já lançada na origem será estornada.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if resposta != QMessageBox.StandardButton.Yes:
             return
         tarefas.rodar(
             lambda: self._api.cancelar_transferencia(dado["id"]),

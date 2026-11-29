@@ -2,11 +2,15 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.models.enums import MotivoAjuste, OrigemMov, TipoMovEstoque
+from app.models.enums import OrigemMov, TipoMovEstoque
 from app.schemas.common import ORMModel
+
+# Filtros granulares da consulta (refinamento do módulo Estoque).
+StatusEstoqueFiltro = Literal["critico", "atencao", "normal"]
 
 
 class EstoqueLinhaOut(ORMModel):
@@ -35,6 +39,11 @@ class EstoqueResumoOut(BaseModel):
     valor_total: Decimal
     total_bobinas: int
     abaixo_minimo: int
+    # Refinamento: quebra por severidade e saldo disponível (saldo − reservado).
+    # Defaults preservam consumidores antigos que constroem o schema direto.
+    atencao: int = 0
+    normal: int = 0
+    disponivel_total: Decimal = Decimal("0")
 
 
 class MovimentarIn(BaseModel):
@@ -115,3 +124,36 @@ class TransferenciaOut(ORMModel):
     enviado_em: datetime
     recebido_em: datetime | None = None
     cancelado_em: datetime | None = None
+    # Nomes resolvidos pelo serviço — a tela não precisa busca-los depois.
+    produto_nome: str | None = None
+    filial_origem_nome: str | None = None
+    filial_destino_nome: str | None = None
+
+
+class FilialOpcaoOut(ORMModel):
+    """Opção de filial para o seletor de transferência (sem dados fiscais)."""
+
+    id: int
+    nome: str
+    papel: str | None = None
+
+
+# -------------------------------------------- pedido de compra via reposição
+
+
+class PedidoReposicaoItemIn(BaseModel):
+    produto_id: int
+    quantidade: Decimal = Field(gt=0, description="Quantidade a pedir (sugestão).")
+
+
+class PedidoReposicaoIn(BaseModel):
+    itens: list[PedidoReposicaoItemIn] = Field(min_length=1)
+    fornecedor_id: int | None = None
+    observacoes: str | None = Field(default=None, max_length=500)
+
+
+class PedidoReposicaoOut(BaseModel):
+    pedido_id: int
+    numero: int
+    itens: int
+    valor_total: Decimal

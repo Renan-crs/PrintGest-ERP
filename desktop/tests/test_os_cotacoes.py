@@ -5,12 +5,11 @@ from __future__ import annotations
 from decimal import Decimal
 
 import httpx
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QLabel, QRadioButton
-
 from printgest.core.api import Api
 from printgest.ui.grade_itens import GradeItens, calcular_preco, calcular_preco_item
 from printgest.ui.modulos.os import DialogoCotacoes
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QLabel, QRadioButton
 
 _PRODUTOS = [
     {"id": 5, "codigo": "B015", "nome": "Adesivo", "preco_venda": "10.00"},
@@ -20,40 +19,87 @@ _FORNECEDORES = [
     {"id": 4, "nome_razao": "Gráfica B", "tipo_pessoa": "pj"},
 ]
 _COTACOES = [
-    {"id": 1, "fornecedor_id": 3, "fornecedor_nome": "Laminadora",
-     "vf": "87.35", "prazo_dias": 5, "validade": "2026-11-30",
-     "selecionada": True, "criado_em": "2026-10-27T10:00:00"},
-    {"id": 2, "fornecedor_id": 4, "fornecedor_nome": "Gráfica B",
-     "vf": "100.00", "prazo_dias": 3, "validade": None,
-     "selecionada": False, "criado_em": "2026-10-27T11:00:00"},
+    {
+        "id": 1,
+        "fornecedor_id": 3,
+        "fornecedor_nome": "Laminadora",
+        "vf": "87.35",
+        "prazo_dias": 5,
+        "validade": "2026-11-30",
+        "selecionada": True,
+        "criado_em": "2026-10-27T10:00:00",
+    },
+    {
+        "id": 2,
+        "fornecedor_id": 4,
+        "fornecedor_nome": "Gráfica B",
+        "vf": "100.00",
+        "prazo_dias": 3,
+        "validade": None,
+        "selecionada": False,
+        "criado_em": "2026-10-27T11:00:00",
+    },
 ]
 
 
 def _handler(request: httpx.Request) -> httpx.Response:
     p = request.url.path
     if p.startswith("/v1/produtos"):
-        return httpx.Response(200, json={"data": _PRODUTOS, "meta": {"total": 1, "limit": 50, "offset": 0}})
+        return httpx.Response(
+            200,
+            json={"data": _PRODUTOS, "meta": {"total": 1, "limit": 50, "offset": 0}},
+        )
     if p.startswith("/v1/fornecedores"):
-        return httpx.Response(200, json={"data": _FORNECEDORES, "meta": {"total": 2, "limit": 50, "offset": 0}})
-    if p.startswith("/v1/funcionarios") or p.startswith("/v1/clientes"):
-        return httpx.Response(200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}})
+        return httpx.Response(
+            200,
+            json={
+                "data": _FORNECEDORES,
+                "meta": {"total": 2, "limit": 50, "offset": 0},
+            },
+        )
+    if p.startswith(("/v1/funcionarios", "/v1/clientes")):
+        return httpx.Response(
+            200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}}
+        )
     if p == "/v1/os" and request.method == "GET":
-        return httpx.Response(200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}})
+        return httpx.Response(
+            200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}}
+        )
     if "/cotacoes" in p and request.method == "GET":
-        return httpx.Response(200, json={
-            "data": _COTACOES,
-            "estado_cotacao": "cotado",
-            "selecionado": {"vf": "87.35", "cp": "200.91", "vo": "212.96",
-                            "acrescimo_fornecedor_pct": "130", "markup_orcamento_pct": "6"},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "data": _COTACOES,
+                "estado_cotacao": "cotado",
+                "selecionado": {
+                    "vf": "87.35",
+                    "cp": "200.91",
+                    "vo": "212.96",
+                    "acrescimo_fornecedor_pct": "130",
+                    "markup_orcamento_pct": "6",
+                },
+            },
+        )
     if "/cotacoes" in p and request.method == "POST":
         return httpx.Response(201, json={"data": {"id": 9}})
-    return httpx.Response(200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}})
+    return httpx.Response(
+        200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}}
+    )
 
 
 def _api():
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
-    api.autenticar({"token": "t", "usuario": {"id": 1, "nome": "Admin", "login": "admin", "nivel_acesso": "admin"}})
+    api.autenticar(
+        {
+            "token": "t",
+            "usuario": {
+                "id": 1,
+                "nome": "Admin",
+                "login": "admin",
+                "nivel_acesso": "admin",
+            },
+        }
+    )
     return api
 
 
@@ -109,7 +155,7 @@ def test_editor_empilha_rotulo_acima_do_campo(app):
 
 
 def test_calculo_preco_item_vf_total_24_unidades(app):
-    resultado = calcular_preco_item("35.00", Decimal("24"), "total")
+    resultado = calcular_preco_item("35.00", Decimal(24), "total")
     assert str(resultado["vf_tipo"]) == "total"
     assert str(resultado["cp"]) == "80.50"
     assert str(resultado["vo_total"]) == "85.33"
@@ -158,31 +204,55 @@ def test_grade_proprio_por_padrao(app):
 
 def test_grade_definir_le_tipo_e_estado_do_backend(app):
     grade = GradeItens(api=_api())
-    grade.definir([
-        {"id": 10, "tipo": "fornecedor", "estado_cotacao": "cotado",
-         "descricao_avulsa": "Hot stamping", "quantidade": "1",
-         "valor_unitario": "212.96", "desconto": "0"},
-    ])
+    grade.definir(
+        [
+            {
+                "id": 10,
+                "tipo": "fornecedor",
+                "estado_cotacao": "cotado",
+                "descricao_avulsa": "Hot stamping",
+                "quantidade": "1",
+                "valor_unitario": "212.96",
+                "desconto": "0",
+            },
+        ]
+    )
     assert grade._itens[0]["estado_cotacao"] == "cotado"
     assert "Cotado" in grade._linhas_display()[0]["tipo"]
 
 
 def test_grade_item_selecionado_devolve_dados_internos(app):
     grade = GradeItens(api=_api())
-    grade.definir([
-        {"id": 10, "tipo": "fornecedor", "descricao_avulsa": "Hot stamping",
-         "quantidade": "1", "valor_unitario": "0", "desconto": "0"},
-    ])
+    grade.definir(
+        [
+            {
+                "id": 10,
+                "tipo": "fornecedor",
+                "descricao_avulsa": "Hot stamping",
+                "quantidade": "1",
+                "valor_unitario": "0",
+                "desconto": "0",
+            },
+        ]
+    )
     grade._tabela.selectRow(0)
     assert grade.item_selecionado["id"] == 10
 
 
 def test_valor_unitario_editavel_direto_na_grade(app):
     grade = GradeItens(api=_api())
-    grade.definir([{
-        "id": 10, "tipo": "proprio", "descricao_avulsa": "Impressão",
-        "quantidade": "2", "valor_unitario": "10", "desconto": "0",
-    }])
+    grade.definir(
+        [
+            {
+                "id": 10,
+                "tipo": "proprio",
+                "descricao_avulsa": "Impressão",
+                "quantidade": "2",
+                "valor_unitario": "10",
+                "desconto": "0",
+            }
+        ]
+    )
 
     celula = grade._tabela.item(0, 6)  # Preço Unit.
     assert celula.flags() & Qt.ItemFlag.ItemIsEditable
@@ -205,10 +275,18 @@ def test_item_aguardando_cotacao_tem_aviso_visual(app):
 
 def test_selecao_de_item_abre_formulario_de_edicao(app):
     grade = GradeItens(api=_api())
-    grade.definir([{
-        "id": 10, "tipo": "proprio", "descricao_avulsa": "Impressão",
-        "quantidade": "2", "valor_unitario": "10", "desconto": "0",
-    }])
+    grade.definir(
+        [
+            {
+                "id": 10,
+                "tipo": "proprio",
+                "descricao_avulsa": "Impressão",
+                "quantidade": "2",
+                "valor_unitario": "10",
+                "desconto": "0",
+            }
+        ]
+    )
     grade._tabela.selectRow(0)
 
     assert grade._btn_adicionar.text() == "Salvar item"
@@ -234,7 +312,9 @@ def test_grade_resumo_e_estado_vazio(app):
 
 
 def test_dialogo_mostra_tabela_com_vf_e_snapshot(app):
-    dialogo = DialogoCotacoes(None, _api(), 7, {"id": 10, "descricao_avulsa": "Hot stamping"})
+    dialogo = DialogoCotacoes(
+        None, _api(), 7, {"id": 10, "descricao_avulsa": "Hot stamping"}
+    )
     assert dialogo._tabela.rowCount() == 2
     assert "87.35" in dialogo._tabela.item(0, 1).text()
     assert isinstance(dialogo._tabela.cellWidget(0, 0), QComboBox)
@@ -252,10 +332,15 @@ def test_dialogo_sem_item_salvo_desabilita(app):
 def test_dialogo_sem_cotacoes_mostra_orientacao(app):
     def handler_vazio(request):
         if "/cotacoes" in request.url.path and request.method == "GET":
-            return httpx.Response(200, json={"data": [], "estado_cotacao": "aguardando", "selecionado": None})
+            return httpx.Response(
+                200,
+                json={"data": [], "estado_cotacao": "aguardando", "selecionado": None},
+            )
         return _handler(request)
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(handler_vazio))
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(handler_vazio)
+    )
     api.autenticar({"token": "t", "usuario": {"id": 1, "nome": "x", "login": "x"}})
     dialogo = DialogoCotacoes(None, api, 7, {"id": 10, "descricao_avulsa": "X"})
     assert dialogo._tabela.rowCount() == 0
@@ -265,14 +350,28 @@ def test_dialogo_sem_cotacoes_mostra_orientacao(app):
 def test_dialogo_vf_restrito_para_operador(app):
     def handler_operador(request):
         if "/cotacoes" in request.url.path and request.method == "GET":
-            return httpx.Response(200, json={
-                "data": [{"id": 1, "fornecedor_id": 3, "fornecedor_nome": "Laminadora",
-                          "prazo_dias": 5, "validade": None, "selecionada": True}],
-                "estado_cotacao": "cotado", "selecionado": None,
-            })
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": 1,
+                            "fornecedor_id": 3,
+                            "fornecedor_nome": "Laminadora",
+                            "prazo_dias": 5,
+                            "validade": None,
+                            "selecionada": True,
+                        }
+                    ],
+                    "estado_cotacao": "cotado",
+                    "selecionado": None,
+                },
+            )
         return _handler(request)
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(handler_operador))
+    api = Api(
+        base_url="http://daemon.test", transport=httpx.MockTransport(handler_operador)
+    )
     api.autenticar({"token": "t", "usuario": {"id": 1, "nome": "x", "login": "x"}})
     dialogo = DialogoCotacoes(None, api, 7, {"id": 10, "descricao_avulsa": "X"})
     assert "(restrito)" in dialogo._tabela.item(0, 1).text()
@@ -314,8 +413,13 @@ def test_dialogo_aprovar_existente_usa_put_sem_duplicar(app, monkeypatch):
         chamadas.append(f"{request.method} {request.url.path}")
         return _handler(request)
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(handler_com_registro))
-    api.autenticar({"token": "t", "usuario": {"id": 1, "nome": "Admin", "nivel_acesso": "admin"}})
+    api = Api(
+        base_url="http://daemon.test",
+        transport=httpx.MockTransport(handler_com_registro),
+    )
+    api.autenticar(
+        {"token": "t", "usuario": {"id": 1, "nome": "Admin", "nivel_acesso": "admin"}}
+    )
     monkeypatch.setattr(QDialog, "accept", lambda self: None)
 
     dialogo = DialogoCotacoes(None, api, 7, {"id": 10, "descricao_avulsa": "X"})
@@ -336,7 +440,10 @@ def test_api_cotacoes_rota_correta(app):
         chamadas.append(f"{request.method} {request.url.path}")
         return _handler(request)
 
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(handler_com_registro))
+    api = Api(
+        base_url="http://daemon.test",
+        transport=httpx.MockTransport(handler_com_registro),
+    )
     api.autenticar({"token": "t", "usuario": {"id": 1, "nome": "x", "login": "x"}})
     api.listar_cotacoes(7, 10)
     assert "GET /v1/os/7/itens/10/cotacoes" in chamadas

@@ -120,11 +120,14 @@ class FiscalGateway:
             from app.services import integracao_service
 
             try:
-                token = integracao_service.usar_credencial(
-                    self._db,
-                    filial_id=self._filial_id,
-                    tipo=TipoIntegracao.FISCAL,
-                ) or token
+                token = (
+                    integracao_service.usar_credencial(
+                        self._db,
+                        filial_id=self._filial_id,
+                        tipo=TipoIntegracao.FISCAL,
+                    )
+                    or token
+                )
                 cabecalhos[self._integracao.auth_header or "Authorization"] = (
                     f"{self._integracao.auth_prefix or ''}{token}"
                 )
@@ -192,9 +195,7 @@ class FiscalGateway:
             dados=dados,
             status=normalizar_status(dados.get("status")),
             mensagem=dados.get("mensagem") or dados.get("message"),
-            gateway_id=(
-                dados.get("id") or dados.get("ref") or dados.get("gateway_id")
-            ),
+            gateway_id=(dados.get("id") or dados.get("ref") or dados.get("gateway_id")),
             chave_acesso=dados.get("chave_acesso") or dados.get("chaveNFe"),
             numero=dados.get("numero") or dados.get("numero_nota"),
             serie=dados.get("serie"),
@@ -207,9 +208,10 @@ class FiscalGateway:
 
     def health(self) -> bool:
         """Checagem leve de disponibilidade (não lança)."""
-        if not self.configurado or not (
-            self._cfg.fiscal_gateway_health_path or ""
-        ).strip():
+        if (
+            not self.configurado
+            or not (self._cfg.fiscal_gateway_health_path or "").strip()
+        ):
             return False
         try:
             return self._request("GET", self._cfg.fiscal_gateway_health_path).ok

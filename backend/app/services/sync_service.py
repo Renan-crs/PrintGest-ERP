@@ -16,7 +16,6 @@ NOTA: nenhuma credencial é logada. O destino é validado (psycopg com SSL).
 from __future__ import annotations
 
 import random
-import time
 from datetime import UTC, datetime
 
 import psycopg
@@ -54,9 +53,7 @@ def configurado(db: Session, filial_id: int) -> bool:
 def _url_destino(filial_id: int) -> str:
     url = cofre_sync.url(filial_id)
     if not url:
-        raise SyncNaoConfigurado(
-            "Consolidação não configurada para esta filial."
-        )
+        raise SyncNaoConfigurado("Consolidação não configurada para esta filial.")
     return url
 
 
@@ -126,9 +123,7 @@ def sincronizar(db: Session, *, filial_id: int, conexao=None) -> dict:
     )
     if not pendentes:
         return {"ok": True, "motivo": "sem_pendencias", "enviados": 0}
-    resultado = enviar_lote(
-        db, filial_id=filial_id, eventos=pendentes, conexao=conexao
-    )
+    resultado = enviar_lote(db, filial_id=filial_id, eventos=pendentes, conexao=conexao)
     return {
         "ok": resultado["erro"] is None,
         "motivo": resultado["erro"] or "ok",
@@ -139,9 +134,7 @@ def sincronizar(db: Session, *, filial_id: int, conexao=None) -> dict:
 def backoff(falhas: int) -> float:
     """Segundos até a próxima tentativa, com jitter ±%."""
     valores = [
-        int(v)
-        for v in settings.sync_backoff_segundos.split(",")
-        if v.strip().isdigit()
+        int(v) for v in settings.sync_backoff_segundos.split(",") if v.strip().isdigit()
     ] or [60, 300, 900, 3600]
     base = valores[min(falhas, len(valores) - 1)]
     jitter = max(0, settings.sync_jitter_percentual) / 100.0

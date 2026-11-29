@@ -9,15 +9,15 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import httpx  # noqa: E402
-from PySide6.QtCore import QTimer  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+import httpx
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from printgest.core.api import Api  # noqa: E402
-from printgest.ui.theme import aplicar_theme  # noqa: E402
-from printgest.ui.tela_principal import TelaPrincipal  # noqa: E402
+from printgest.core.api import Api
+from printgest.ui.tela_principal import TelaPrincipal
+from printgest.ui.theme import aplicar_theme
 
 HOJE = date.today()
 
@@ -55,11 +55,17 @@ def resumo(dias: int = 7) -> dict:
             },
         ],
         "vendas_7_dias": [
-            {"data": (HOJE - timedelta(days=i)).isoformat(), "valor": f"{i * 40 + 55}.00"}
+            {
+                "data": (HOJE - timedelta(days=i)).isoformat(),
+                "valor": f"{i * 40 + 55}.00",
+            }
             for i in range(dias)
         ],
         "faturamento_previsto": [
-            {"data": (HOJE + timedelta(days=i)).isoformat(), "valor": f"{i * 33 + 20}.00"}
+            {
+                "data": (HOJE + timedelta(days=i)).isoformat(),
+                "valor": f"{i * 33 + 20}.00",
+            }
             for i in range(dias)
         ],
     }
@@ -69,7 +75,9 @@ def handler(request: httpx.Request) -> httpx.Response:
     if request.url.path == "/v1/dashboard/resumo":
         return httpx.Response(200, json={"data": resumo()})
     if request.url.path == "/v1/licenca":
-        return httpx.Response(200, json={"data": {"status": "ativa", "modo_leitura": False}})
+        return httpx.Response(
+            200, json={"data": {"status": "ativa", "modo_leitura": False}}
+        )
     if request.url.path == "/health":
         return httpx.Response(200, json={"status": "ok"})
     return httpx.Response(404, json={"detail": "x"})
@@ -80,7 +88,15 @@ def main() -> None:
     aplicar_theme(app)
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(handler))
     api.autenticar(
-        {"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}}
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Ana",
+                "login": "ana",
+                "nivel_acesso": "admin",
+            },
+        }
     )
     tela = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
     tela.resize(1440, 900)

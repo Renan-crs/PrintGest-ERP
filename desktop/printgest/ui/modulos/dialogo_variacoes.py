@@ -8,21 +8,22 @@ from __future__ import annotations
 
 import re
 
-from printgest.ui.formulario import para_decimal
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
-    QLineEdit,
     QDialogButtonBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
 )
+
+from printgest.ui.formulario import para_decimal
 
 
 def _slug(valor: str | None) -> str:
@@ -54,11 +55,13 @@ class DialogoVariacoes(QDialog):
         self._skus: set[str] = set()
 
         col = QVBoxLayout(self)
-        col.addWidget(QLabel(
-            "Monte as combinações. Cada linha gera uma variante filha com "
-            "SKU único e estoque próprio. Combinações já existentes são "
-            "ignoradas (idempotente)."
-        ))
+        col.addWidget(
+            QLabel(
+                "Monte as combinações. Cada linha gera uma variante filha com "
+                "SKU único e estoque próprio. Combinações já existentes são "
+                "ignoradas (idempotente)."
+            )
+        )
         col.addWidget(QLabel(f"Prefixo do SKU: {prefixo}"))
 
         form = QFormLayout()
@@ -73,13 +76,13 @@ class DialogoVariacoes(QDialog):
             "cor": ["Azul", "Preto", "Branco"],
         }
         for chave, rotulo in (
-            ("tamanho", "Tamanho"), ("marca", "Marca"), ("cor", "Cor")
+            ("tamanho", "Tamanho"),
+            ("marca", "Marca"),
+            ("cor", "Cor"),
         ):
             combo = QComboBox()
             combo.setEditable(True)
-            valores = list(dict.fromkeys(
-                dominios.get(chave) or opcoes_padrao[chave]
-            ))
+            valores = list(dict.fromkeys(dominios.get(chave) or opcoes_padrao[chave]))
             combo.addItems(valores)
             combo.setCurrentText("")
             self._campos[chave] = combo
@@ -101,8 +104,7 @@ class DialogoVariacoes(QDialog):
         col.addWidget(self._lista)
 
         self._botoes = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok
-            | QDialogButtonBox.StandardButton.Cancel
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         self._botoes.accepted.connect(self.accept)
         self._botoes.rejected.connect(self.reject)
@@ -119,9 +121,7 @@ class DialogoVariacoes(QDialog):
         marca = self._campos["marca"].currentText().strip()
         cor = self._campos["cor"].currentText().strip()
         if not any((tamanho, marca, cor)):
-            QMessageBox.warning(
-                self, "Variações", "Informe ao menos um atributo."
-            )
+            QMessageBox.warning(self, "Variações", "Informe ao menos um atributo.")
             return
         texto_preco = self._preco.text().strip()
         preco = para_decimal(texto_preco) if texto_preco else None
@@ -131,9 +131,7 @@ class DialogoVariacoes(QDialog):
         barras = self._barras.text().strip()
         sku = self._sku(tamanho, marca, cor)
         if sku in self._skus:
-            QMessageBox.warning(
-                self, "Variações", "Essa combinação já foi adicionada."
-            )
+            QMessageBox.warning(self, "Variações", "Essa combinação já foi adicionada.")
             return
         self._skus.add(sku)
         combo: dict[str, str] = {"tamanho": tamanho, "marca": marca, "cor": cor}

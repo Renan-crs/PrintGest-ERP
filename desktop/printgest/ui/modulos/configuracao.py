@@ -30,10 +30,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest.core import catalogos
+from printgest.core import catalogos, tarefas
 from printgest.core.api import Api
 from printgest.core.rbac import pode_abrir
-import printgest.core.tarefas as tarefas
 from printgest.ui.formulario import (
     CampoArquivo,
     CampoCheck,
@@ -50,13 +49,13 @@ from printgest.ui.formulario import (
     rotulo_secao,
 )
 from printgest.ui.modulos.integracoes import PaginaIntegracoes
+from printgest.ui.modulos.pagina_crud import PaginaCrud
 from printgest.ui.modulos.plataforma import (
     PaginaBackup,
     PaginaConsolidacao,
     PaginaDiagnostico,
     PaginaEstacoes,
 )
-from printgest.ui.modulos.pagina_crud import PaginaCrud
 from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import ElideLabel, badge, botao_com_atalho
 
@@ -126,7 +125,9 @@ class PaginaFicha(QWidget):
         self._status.setObjectName("subtitulo")
         rl.addWidget(self._status, 1)
         reverter, self._btn_reverter = botao_com_atalho("Reverter", "Esc")
-        salvar, self._btn_salvar = botao_com_atalho(self.ROTULO_SALVAR, "F10", "primary")
+        salvar, self._btn_salvar = botao_com_atalho(
+            self.ROTULO_SALVAR, "F10", "primary"
+        )
         rl.addWidget(reverter)
         rl.addWidget(salvar)
         raiz.addWidget(rodape)
@@ -195,7 +196,9 @@ class PaginaFicha(QWidget):
             return
         self._btn_salvar.setEnabled(False)  # trava contra duplo envio (F10 + clique)
         self._status.setText("Salvando…")
-        tarefas.rodar(self._executar_salvar, on_ok=self._salvo, on_erro=self._erro_salvar)
+        tarefas.rodar(
+            self._executar_salvar, on_ok=self._salvo, on_erro=self._erro_salvar
+        )
 
     def _salvo(self, dado: dict) -> None:
         self._preencher(dado or {})
@@ -406,7 +409,9 @@ class PaginaReajuste(QWidget):
             [2, 6, 2, 2, 2],
         )
         self._tabela.formata = self._formatar_previa
-        self._tabela.estado_vazio("Nenhuma prévia gerada. Ajuste os critérios e clique em Simular (F8).")
+        self._tabela.estado_vazio(
+            "Nenhuma prévia gerada. Ajuste os critérios e clique em Simular (F8)."
+        )
         # Sem stretch=1: a prévia não comprime o card de parâmetros em 768 px.
         self._tabela.setMinimumHeight(180)
         self._tabela.setMaximumHeight(280)
@@ -466,7 +471,9 @@ class PaginaReajuste(QWidget):
         botoes.setContentsMargins(0, 0, 0, 0)
         botoes.addStretch(1)
         simular, self._btn_simular = botao_com_atalho("Simular", "F8")
-        aplicar, self._btn_aplicar = botao_com_atalho("Aplicar reajuste", "F9", "primary")
+        aplicar, self._btn_aplicar = botao_com_atalho(
+            "Aplicar reajuste", "F9", "primary"
+        )
         self._btn_simular.clicked.connect(self._simular)
         self._btn_aplicar.clicked.connect(self._aplicar)
         botoes.addWidget(simular)
@@ -531,7 +538,9 @@ class PaginaReajuste(QWidget):
         return {
             "criterio": self._criterio.valor(),
             "categoria_id": (
-                self._categoria.valor() if self._criterio.valor() == "categoria" else None
+                self._categoria.valor()
+                if self._criterio.valor() == "categoria"
+                else None
             ),
             "tipo_reajuste": self._tipo.valor(),
             "valor": str(valor) if valor is not None else "0",
@@ -540,7 +549,9 @@ class PaginaReajuste(QWidget):
     def _validar(self) -> bool:
         valor = self._valor.valor()
         if valor is None or valor <= 0:
-            QMessageBox.warning(self, "Reajuste", "Informe um valor de reajuste maior que zero.")
+            QMessageBox.warning(
+                self, "Reajuste", "Informe um valor de reajuste maior que zero."
+            )
             self._valor.edicao.setFocus()
             return False
         if self._criterio.valor() == "categoria" and self._categoria.valor() is None:
@@ -605,12 +616,16 @@ class PaginaReajuste(QWidget):
         self._resumo.setText(f"Reajuste aplicado em {afetados} produto(s).")
         self._previa = None
         self._tabela.limpar()
-        self._tabela.estado_vazio("Reajuste aplicado. Gere uma nova prévia para reajustar novamente.")
+        self._tabela.estado_vazio(
+            "Reajuste aplicado. Gere uma nova prévia para reajustar novamente."
+        )
         self._btn_simular.setEnabled(not self._modo_leitura)
         self._btn_aplicar.setEnabled(False)
         self._carregar_historico()
         QMessageBox.information(
-            self, "Reajuste aplicado", f"{afetados} produto(s) reajustado(s) com sucesso."
+            self,
+            "Reajuste aplicado",
+            f"{afetados} produto(s) reajustado(s) com sucesso.",
         )
 
     def _erro(self, msg: str) -> None:
@@ -627,7 +642,9 @@ class PaginaReajuste(QWidget):
         tarefas.rodar(
             lambda: self._api.reajuste_historico(limit=5),
             on_ok=self._historico_recebido,
-            on_erro=lambda _msg: self._historico.setText("Não foi possível carregar o histórico."),
+            on_erro=lambda _msg: self._historico.setText(
+                "Não foi possível carregar o histórico."
+            ),
         )
 
     def _historico_recebido(self, saida: dict) -> None:
@@ -687,7 +704,13 @@ class PaginaUsuarios(PaginaCrud):
     COLUNAS = ["Nº", "Nome", "Login", "Nível", "E-mail", "Ativo"]
     PESOS = [1, 4, 3, 2, 4, 1]
     CHAVE_FILTRO = "nivel_acesso"
-    FILTROS = [("", "Todos"), ("admin", "Administrador"), ("gerente", "Gerente"), ("operador", "Operador"), ("caixa", "Caixa")]
+    FILTROS = [
+        ("", "Todos"),
+        ("admin", "Administrador"),
+        ("gerente", "Gerente"),
+        ("operador", "Operador"),
+        ("caixa", "Caixa"),
+    ]
     FILTRO_LOCAL = True  # /v1/usuarios não filtra por nível no servidor
 
     def _secoes(self):
@@ -710,7 +733,9 @@ class PaginaUsuarios(PaginaCrud):
         self._nivel.definir(dado.get("nivel_acesso"))
         self._ativo.definir(dado.get("ativo"))
         self._senha.definir("")
-        self._senha.widget.setPlaceholderText("Deixe em branco para manter a senha atual")
+        self._senha.widget.setPlaceholderText(
+            "Deixe em branco para manter a senha atual"
+        )
 
     def _padroes_do_form(self) -> None:
         self._nivel.definir("operador")
@@ -789,8 +814,11 @@ class PaginaIbsCbs(QWidget):
         grade.setVerticalSpacing(8)
         self._cnae = CampoTexto("CNAE", maximo=10).obrigatorio()
         self._fonte = CampoCombo(
-            "Fonte", [("contador", "Informada pelo contador"),
-                      ("receita", "Conferida na calculadora da Receita")]
+            "Fonte",
+            [
+                ("contador", "Informada pelo contador"),
+                ("receita", "Conferida na calculadora da Receita"),
+            ],
         )
         self._cbs = CampoTexto("CBS % (União)", maximo=8)
         self._ibs_uf = CampoTexto("IBS % (UF)", maximo=8)
@@ -800,10 +828,14 @@ class PaginaIbsCbs(QWidget):
         self._fim = CampoTexto("Vigência fim (opcional)", maximo=10)
         self._obs = CampoTexto("Observações", maximo=500)
         for campo, posicao in (
-            (self._cnae, (0, 0)), (self._fonte, (0, 1)),
-            (self._cbs, (1, 0)), (self._ibs_uf, (1, 1)),
-            (self._ibs_mun, (2, 0)), (self._inicio, (2, 1)),
-            (self._fim, (3, 0)), (self._obs, (3, 1)),
+            (self._cnae, (0, 0)),
+            (self._fonte, (0, 1)),
+            (self._cbs, (1, 0)),
+            (self._ibs_uf, (1, 1)),
+            (self._ibs_mun, (2, 0)),
+            (self._inicio, (2, 1)),
+            (self._fim, (3, 0)),
+            (self._obs, (3, 1)),
         ):
             grade.addWidget(campo.widget, *posicao)
         col.addLayout(grade)
@@ -815,8 +847,16 @@ class PaginaIbsCbs(QWidget):
         QShortcut(QKeySequence("F10"), self, self._salvar)
 
         self._tabela = TabelaDensa(
-            ["id", "cnae", "cbs_pct", "ibs_uf_pct", "ibs_municipio_pct",
-             "vigencia_inicio", "vigencia_fim", "fonte"],
+            [
+                "id",
+                "cnae",
+                "cbs_pct",
+                "ibs_uf_pct",
+                "ibs_municipio_pct",
+                "vigencia_inicio",
+                "vigencia_fim",
+                "fonte",
+            ],
             ["Nº", "CNAE", "CBS %", "IBS UF %", "IBS Mun %", "Início", "Fim", "Fonte"],
             [1, 3, 2, 2, 2, 3, 3, 3],
         )
@@ -866,9 +906,7 @@ class PaginaIbsCbs(QWidget):
             return
 
         def ok(_saida: dict) -> None:
-            QMessageBox.information(
-                self, "IBS/CBS", "Alíquota registrada com sucesso."
-            )
+            QMessageBox.information(self, "IBS/CBS", "Alíquota registrada com sucesso.")
             self.recarregar()
 
         tarefas.rodar(
@@ -881,7 +919,9 @@ class PaginaIbsCbs(QWidget):
 class PaginaConfiguracoes(QWidget):
     """Menu "Configurações": hospeda as sub-abas conforme o perfil do usuário."""
 
-    def __init__(self, api: Api, modo_leitura: bool = False, nivel: str | None = None) -> None:
+    def __init__(
+        self, api: Api, modo_leitura: bool = False, nivel: str | None = None
+    ) -> None:
         super().__init__()
         self._api = api
         self._modo_leitura = modo_leitura

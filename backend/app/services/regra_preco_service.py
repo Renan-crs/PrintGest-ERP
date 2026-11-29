@@ -109,9 +109,7 @@ def resolver(
                     RegraPreco.vigencia_fim > agora,
                 ),
             )
-            .order_by(
-                RegraPreco.prioridade.desc(), RegraPreco.vigencia_inicio.desc()
-            )
+            .order_by(RegraPreco.prioridade.desc(), RegraPreco.vigencia_inicio.desc())
             .first()
         )
         if regra is None:

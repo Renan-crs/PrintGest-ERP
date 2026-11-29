@@ -25,18 +25,30 @@ class FiltroRequestId(logging.Filter):
         record.request_id = request_id.get()
         return True
 
+
 _CHAVES_SENSIVEIS = (
-    "token", "api_key", "apikey", "senha", "password", "authorization",
-    "secret", "client_secret", "chave_privada", "private_key",
-    "credencial", "certificado", "database_url", "redgest_url",
-    "fiscal_gateway_token", "chave_ativacao", "codigo_licenca",
+    "token",
+    "api_key",
+    "apikey",
+    "senha",
+    "password",
+    "authorization",
+    "secret",
+    "client_secret",
+    "chave_privada",
+    "private_key",
+    "credencial",
+    "certificado",
+    "database_url",
+    "redgest_url",
+    "fiscal_gateway_token",
+    "chave_ativacao",
+    "codigo_licenca",
 )
 
 _PADROES_SEGREDOS = (
     re.compile(r"(Bearer\s+)\S+", re.IGNORECASE),
-    re.compile(
-        r"(postgresql(?:\+psycopg)?://)[^:@/\s]+:[^@/\s]+@", re.IGNORECASE
-    ),
+    re.compile(r"(postgresql(?:\+psycopg)?://)[^:@/\s]+:[^@/\s]+@", re.IGNORECASE),
     re.compile(
         r"\b(token|api[_-]?key|apikey|senha|password|secret|authorization"
         r"|chave[_-]?privada|private[_-]?key|credencial|certificado"

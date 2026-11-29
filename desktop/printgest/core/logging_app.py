@@ -66,7 +66,9 @@ class FiltroSeguranca(logging.Filter):
                 mascarar(v) if isinstance(v, str) else v for v in record.args
             )
         if record.exc_info and not record.exc_text:
-            record.exc_text = mascarar("".join(traceback.format_exception(*record.exc_info)))
+            record.exc_text = mascarar(
+                "".join(traceback.format_exception(*record.exc_info))
+            )
             record.exc_info = None
         if record.exc_text:
             record.exc_text = mascarar(record.exc_text)

@@ -35,11 +35,13 @@ def _movimentos(filial_id: int, produto_id: int, origem: str):
                 "posterior": m.saldo_posterior,
                 "quantidade": m.quantidade,
             }
-            for m in db.query(MovimentoEstoque).filter(
+            for m in db.query(MovimentoEstoque)
+            .filter(
                 MovimentoEstoque.filial_id == filial_id,
                 MovimentoEstoque.produto_id == produto_id,
                 MovimentoEstoque.origem == origem,
-            ).all()
+            )
+            .all()
         ]
     finally:
         db.close()
@@ -94,9 +96,9 @@ def test_kardex_transferencia_saida_e_entrada(client, admin_token):
     saidas = _movimentos(1, produto["id"], OrigemMov.TRANSFERENCIA_SAIDA)
     assert saidas, "saída da transferência não gravou kardex"
     ultima = saidas[-1]
-    assert Decimal(str(ultima["anterior"])) == Decimal("10")
-    assert Decimal(str(ultima["posterior"])) == Decimal("7")
-    assert Decimal(str(ultima["quantidade"])) == Decimal("3")
+    assert Decimal(str(ultima["anterior"])) == Decimal(10)
+    assert Decimal(str(ultima["posterior"])) == Decimal(7)
+    assert Decimal(str(ultima["quantidade"])) == Decimal(3)
 
     # Confirmação direta no serviço (a filial do admin não é a de destino).
     from app.services import transferencia_service
@@ -112,5 +114,5 @@ def test_kardex_transferencia_saida_e_entrada(client, admin_token):
     entradas = _movimentos(destino_id, produto["id"], OrigemMov.TRANSFERENCIA_ENTRADA)
     assert entradas, "confirmação não gravou kardex de entrada"
     ultima_entrada = entradas[-1]
-    assert Decimal(str(ultima_entrada["anterior"])) == Decimal("0")
-    assert Decimal(str(ultima_entrada["posterior"])) == Decimal("3")
+    assert Decimal(str(ultima_entrada["anterior"])) == Decimal(0)
+    assert Decimal(str(ultima_entrada["posterior"])) == Decimal(3)

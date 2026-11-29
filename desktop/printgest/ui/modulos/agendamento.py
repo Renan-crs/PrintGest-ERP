@@ -14,12 +14,11 @@ leitura (a API responde 423).
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 
 from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -31,8 +30,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from printgest.core import tarefas
 from printgest.core.api import Api
-import printgest.core.tarefas as tarefas
 from printgest.ui.busca import CampoBusca
 from printgest.ui.formulario import (
     CampoArea,
@@ -51,11 +50,10 @@ from printgest.ui.widgets import (
     ElideLabel,
     FlowLayout,
     aplicar_estilo,
-    badge,
     botao_com_atalho,
-    estado_sucesso,
     estado_erro,
     estado_muted,
+    estado_sucesso,
 )
 
 _TIPOS = [("producao", "Produção"), ("entrega", "Entrega")]
@@ -74,8 +72,18 @@ _PESOS = [2, 1, 2, 6, 3, 2]
 
 _DIAS_SEMANA = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"]
 _MESES = [
-    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
-    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+    "janeiro",
+    "fevereiro",
+    "março",
+    "abril",
+    "maio",
+    "junho",
+    "julho",
+    "agosto",
+    "setembro",
+    "outubro",
+    "novembro",
+    "dezembro",
 ]
 
 
@@ -144,7 +152,9 @@ class CelulaDia(QWidget):
         os_num = dado.get("ordem_servico_numero")
         detalhe = f"O.S. Nº {os_num}" if os_num else "Sem O.S."
         botao.setToolTip(f"{hora} · {dado.get('titulo', '')}\n{detalhe}")
-        botao.clicked.connect(lambda _=False, i=dado.get("id"): self.compromisso_clicado.emit(i))
+        botao.clicked.connect(
+            lambda _=False, i=dado.get("id"): self.compromisso_clicado.emit(i)
+        )
         return botao
 
     def atualizar_estado(self, selecionada: bool) -> None:
@@ -152,7 +162,7 @@ class CelulaDia(QWidget):
         self.setProperty("hoje", self._dia == QDate.currentDate())
         aplicar_estilo(self)
 
-    def mousePressEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def mousePressEvent(self, evento) -> None:
         if evento.button() == Qt.MouseButton.LeftButton:
             self.clicada.emit(self._dia)
         super().mousePressEvent(evento)
@@ -493,7 +503,8 @@ class PaginaAgendamento(QWidget):
         # Compromissos do dia vêm do último carregamento do mês.
         inicio = dia.toString("yyyy-MM-dd")
         compromissos = [
-            c for c in self._ultimos
+            c
+            for c in self._ultimos
             if (c.get("data_hora_inicio") or "").startswith(inicio)
         ]
         compromissos.sort(key=lambda c: c.get("data_hora_inicio") or "")
@@ -514,7 +525,9 @@ class PaginaAgendamento(QWidget):
         botao.setProperty("chipEvento", "true")
         botao.setProperty("chipTipo", _TIPO_CLASSE.get(dado.get("tipo"), ""))
         aplicar_estilo(botao)
-        botao.clicked.connect(lambda _=False, i=dado.get("id"): self._abrir_compromisso(i))
+        botao.clicked.connect(
+            lambda _=False, i=dado.get("id"): self._abrir_compromisso(i)
+        )
         return botao
 
     # -------------------------------------------------------------------- lista
@@ -556,7 +569,9 @@ class PaginaAgendamento(QWidget):
     def _janela_mes(self) -> tuple[str, str]:
         inicio = QDate(self._mes.year(), self._mes.month(), 1)
         fim = inicio.addMonths(1).addDays(-1)
-        return inicio.toString("yyyy-MM-dd") + "T00:00:00", fim.toString("yyyy-MM-dd") + "T23:59:59"
+        return inicio.toString("yyyy-MM-dd") + "T00:00:00", fim.toString(
+            "yyyy-MM-dd"
+        ) + "T23:59:59"
 
     def _carregar_periodo(self) -> None:
         inicio, fim = self._janela_mes()
@@ -690,6 +705,7 @@ class PaginaAgendamento(QWidget):
         self._painel_form.setWidget(conteudo)
         self._painel_col.addWidget(rodape)
         self._aplicar_modo_leitura()
+
     # ------------------------------------------------------------------ ações
 
     def _novo(self) -> None:
@@ -835,8 +851,13 @@ class PaginaAgendamento(QWidget):
 
     def _aplicar_modo_leitura(self) -> None:
         for campo in (
-            self._titulo, self._tipo, self._inicio, self._fim,
-            self._campo_os, self._status, self._descricao,
+            self._titulo,
+            self._tipo,
+            self._inicio,
+            self._fim,
+            self._campo_os,
+            self._status,
+            self._descricao,
         ):
             campo.habilitar(not self._modo_leitura)
         self._btn_novo.setEnabled(not self._modo_leitura)

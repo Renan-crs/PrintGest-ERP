@@ -9,8 +9,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
-import printgest.core.tarefas as tarefas
-from printgest.core import catalogos
+from printgest.core import catalogos, tarefas
 from printgest.core.api import Api
 from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.ui.formulario import (
@@ -25,8 +24,8 @@ from printgest.ui.formulario import (
     numero,
 )
 from printgest.ui.modulos.dialogo_variacoes import DialogoVariacoes
-from printgest.ui.paginador import LOTE
 from printgest.ui.modulos.pagina_crud import PaginaCrud
+from printgest.ui.paginador import LOTE
 
 ENTIDADE = "produtos"
 
@@ -46,15 +45,19 @@ class PaginaProdutos(PaginaCrud):
     # Ref precisa de largura para "#00004" (antes virava "#00…").
     PESOS = [2, 2, 5, 2, 3, 3]
     FILTROS = [
-        ("", "Todos"), ("produto", "Produtos"),
-        ("servico", "Serviços"), ("variante", "Variações"),
+        ("", "Todos"),
+        ("produto", "Produtos"),
+        ("servico", "Serviços"),
+        ("variante", "Variações"),
     ]
     CHAVE_FILTRO = "tipo"
     # Filtros enviados ao servidor — essencial para catálogos >50 itens.
     FILTRO_LOCAL = False
     LUGAR_BUSCA = "Buscar por código, código de barras/EAN-13 ou descrição..."
     CAMPO_NOME = "nome"
-    VAZIO = "Nenhum produto ou serviço encontrado. Clique em Novo Produto / Serviço (F6)."
+    VAZIO = (
+        "Nenhum produto ou serviço encontrado. Clique em Novo Produto / Serviço (F6)."
+    )
     TIPO_FIXO = ""
 
     def __init__(
@@ -99,7 +102,9 @@ class PaginaProdutos(PaginaCrud):
     def _dominios_variacoes(produtos: list[dict]) -> dict[str, list[str]]:
         """Valores já usados no catálogo para sugerir domínios consistentes."""
         encontrado: dict[str, set[str]] = {
-            "tamanho": set(), "marca": set(), "cor": set()
+            "tamanho": set(),
+            "marca": set(),
+            "cor": set(),
         }
         for produto in produtos:
             for chave in encontrado:
@@ -130,9 +135,7 @@ class PaginaProdutos(PaginaCrud):
         )
 
     def _dialogo_variacoes(self, dado: dict, dominios: dict[str, list[str]]) -> None:
-        dialogo = DialogoVariacoes(
-            produto_pai=dado, dominios=dominios, parent=self
-        )
+        dialogo = DialogoVariacoes(produto_pai=dado, dominios=dominios, parent=self)
         if dialogo.exec() != dialogo.DialogCode.Accepted:
             return
         variacoes = dialogo.valor()
@@ -169,17 +172,18 @@ class PaginaProdutos(PaginaCrud):
             titulo = titulo_erro(status, msg, "Variações")
             if titulo == "Variações":
                 titulo = (
-                    "Sem permissão" if status == 403
-                    else "Conflito de SKU" if status == 409
+                    "Sem permissão"
+                    if status == 403
+                    else "Conflito de SKU"
+                    if status == 409
                     else titulo
                 )
             orientacao = (
                 "\n\nRevise os códigos de barras/SKU e tente novamente."
-                if status == 409 else ""
+                if status == 409
+                else ""
             )
-            QMessageBox.warning(
-                self, titulo, f"{mensagem_segura(msg)}{orientacao}"
-            )
+            QMessageBox.warning(self, titulo, f"{mensagem_segura(msg)}{orientacao}")
 
         tarefas.rodar(
             lambda: self._api.gerar_variacoes(
@@ -229,9 +233,7 @@ class PaginaProdutos(PaginaCrud):
                 titulo = "Sem permissão"
             QMessageBox.warning(self, titulo, mensagem_segura(msg))
 
-        tarefas.rodar(
-            lambda: self._api.propagar_preco(dado["id"]), ok, erro
-        )
+        tarefas.rodar(lambda: self._api.propagar_preco(dado["id"]), ok, erro)
 
     # ----------------------------------------------------------- formulário
 
@@ -293,8 +295,12 @@ class PaginaProdutos(PaginaCrud):
             (
                 "Variação (filha)",
                 [
-                    self._pai_id, self._sku, self._uuid,
-                    self._atrib_tamanho, self._atrib_marca, self._atrib_cor,
+                    self._pai_id,
+                    self._sku,
+                    self._uuid,
+                    self._atrib_tamanho,
+                    self._atrib_marca,
+                    self._atrib_cor,
                 ],
             ),
             ("Imagens", [self._foto1, self._foto2]),
@@ -308,7 +314,12 @@ class PaginaProdutos(PaginaCrud):
 
     def _tipo_mudou(self) -> None:
         produto = self._tipo_atual() == "produto"
-        for campo in (self._controla, self._estoque_min, self._dimensoes, self._bloqueado):
+        for campo in (
+            self._controla,
+            self._estoque_min,
+            self._dimensoes,
+            self._bloqueado,
+        ):
             campo.visivel(produto)
         if not produto:
             self._controla.definir(False)
@@ -445,11 +456,13 @@ class PaginaProdutos(PaginaCrud):
         }
         # Atributos só são enviados para uma filha (pai é imutável no backend).
         if self._pai_id.valor():
-            dados.update({
-                "atrib_tamanho": limpo(self._atrib_tamanho.valor()),
-                "atrib_marca": limpo(self._atrib_marca.valor()),
-                "atrib_cor": limpo(self._atrib_cor.valor()),
-            })
+            dados.update(
+                {
+                    "atrib_tamanho": limpo(self._atrib_tamanho.valor()),
+                    "atrib_marca": limpo(self._atrib_marca.valor()),
+                    "atrib_cor": limpo(self._atrib_cor.valor()),
+                }
+            )
         return dados
 
     # --------------------------------------------------------------- filtros

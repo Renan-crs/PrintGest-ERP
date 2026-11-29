@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 
 import httpx
-
 from printgest.core.api import Api
 from printgest.ui.tela_principal import TelaPrincipal
 
@@ -36,7 +35,9 @@ def test_pos_login_sem_licenca_abre_dashboard_direto(app, monkeypatch):
     roteador = _Roteador(api)
     monkeypatch.setattr(roteador, "_licenca_desabilitada", True)
 
-    roteador._pos_login({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}})
+    roteador._pos_login(
+        {"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}}
+    )
 
     assert isinstance(roteador._janela, TelaPrincipal)
     assert api.autenticado is True
@@ -52,7 +53,9 @@ def test_pos_login_com_licenca_ativa_consulta_licenca(app, pumpar, monkeypatch):
     monkeypatch.setattr(roteador, "_licenca_desabilitada", False)
     monkeypatch.setattr(roteador, "_sem_daemon", lambda msg: None)
 
-    roteador._pos_login({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}})
+    roteador._pos_login(
+        {"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}}
+    )
 
     pumpar(lambda: any(p == "/v1/licenca" for p in _REQUISICOES))
 
@@ -66,7 +69,8 @@ def _handler_licenca(status: str):
     def handler(request: httpx.Request) -> httpx.Response:
         _REQUISICOES.append(request.url.path)
         return httpx.Response(
-            200, json={"data": {"status": status, "modo_leitura": False, "contrato": "c"}}
+            200,
+            json={"data": {"status": status, "modo_leitura": False, "contrato": "c"}},
         )
 
     return handler
@@ -180,7 +184,12 @@ def test_modo_leitura_inserir_nova_licenca_abre_ativacao_com_token(app):
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
     roteador = _Roteador(api)
     roteador._token = "tok"
-    sit = {"status": "revogada", "estado": "revogada", "modo_leitura": True, "contrato": "b"}
+    sit = {
+        "status": "revogada",
+        "estado": "revogada",
+        "modo_leitura": True,
+        "contrato": "b",
+    }
 
     roteador._abrir_modo_leitura(sit)
     assert isinstance(roteador._janela, ModoLeituraWindow)
@@ -262,9 +271,8 @@ def test_janela_da_estacao_sobrevive_a_funcao_que_a_criou(app):
     deixavam o objeto ser coletado — a janela C++ era destruída, o Qt via
     "última janela fechada" e o `exec()` saía com a tela piscando em branco.
     """
-    from shiboken6 import Shiboken
-
     from printgest import main as mod
+    from shiboken6 import Shiboken
 
     mod._ESTACAO.clear()
     mod._iniciar_modo_estacao(app)
@@ -304,6 +312,4 @@ def test_falha_restauracao_423_nao_e_erro_de_transporte(app, monkeypatch):
 
     api.ultimo_status = 423
     roteador._falha_restauracao("Usuário temporariamente bloqueado.")
-    assert vistos[-1] == (
-        "invalida", "Usuário temporariamente bloqueado.", 423
-    )
+    assert vistos[-1] == ("invalida", "Usuário temporariamente bloqueado.", 423)

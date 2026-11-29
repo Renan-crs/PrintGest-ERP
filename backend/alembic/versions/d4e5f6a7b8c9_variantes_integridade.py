@@ -41,12 +41,8 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("produto_pai_id IS NOT NULL"),
     )
-    op.create_unique_constraint(
-        "uq_produto_id_filial", "produto", ["id", "filial_id"]
-    )
-    op.drop_constraint(
-        "produto_produto_pai_id_fkey", "produto", type_="foreignkey"
-    )
+    op.create_unique_constraint("uq_produto_id_filial", "produto", ["id", "filial_id"])
+    op.drop_constraint("produto_produto_pai_id_fkey", "produto", type_="foreignkey")
     op.create_foreign_key(
         "fk_produto_pai_mesma_filial",
         "produto",
@@ -58,9 +54,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "fk_produto_pai_mesma_filial", "produto", type_="foreignkey"
-    )
+    op.drop_constraint("fk_produto_pai_mesma_filial", "produto", type_="foreignkey")
     op.create_foreign_key(
         "produto_produto_pai_id_fkey",
         "produto",

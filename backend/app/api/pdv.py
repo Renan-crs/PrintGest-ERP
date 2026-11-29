@@ -80,8 +80,14 @@ def produtos(
     offset: int = Query(default=0, ge=0),
 ) -> ListaResponse:
     return _lista(
-        db, filial, Produto, ProdutoOut,
-        ["codigo", "sku", "uuid", "codigo_barras", "nome"], q, limit, offset,
+        db,
+        filial,
+        Produto,
+        ProdutoOut,
+        ["codigo", "sku", "uuid", "codigo_barras", "nome"],
+        q,
+        limit,
+        offset,
     )
 
 
@@ -94,8 +100,14 @@ def clientes(
     offset: int = Query(default=0, ge=0),
 ) -> ListaResponse:
     return _lista(
-        db, filial, Cliente, ClienteOut,
-        ["nome_razao", "cpf_cnpj", "email", "telefone", "celular"], q, limit, offset,
+        db,
+        filial,
+        Cliente,
+        ClienteOut,
+        ["nome_razao", "cpf_cnpj", "email", "telefone", "celular"],
+        q,
+        limit,
+        offset,
     )
 
 
@@ -108,7 +120,14 @@ def funcionarios(
     offset: int = Query(default=0, ge=0),
 ) -> ListaResponse:
     return _lista(
-        db, filial, Funcionario, FuncionarioOut, ["nome"], q, limit, offset,
+        db,
+        filial,
+        Funcionario,
+        FuncionarioOut,
+        ["nome"],
+        q,
+        limit,
+        offset,
     )
 
 
@@ -135,8 +154,13 @@ def operadores(
     limite = min(max(limit, 1), _LIMITE_CATALOGO)
     desloc = max(offset, 0)
     itens, total = listar(
-        db, Usuario, filial_id=filial, q=q,
-        campos_busca=["nome", "login"], limit=limite, offset=desloc,
+        db,
+        Usuario,
+        filial_id=filial,
+        q=q,
+        campos_busca=["nome", "login"],
+        limit=limite,
+        offset=desloc,
     )
     return ListaResponse(
         data=[OperadorOut(id=u.id, nome=u.nome, login=u.login) for u in itens],

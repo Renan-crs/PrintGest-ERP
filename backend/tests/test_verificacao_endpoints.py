@@ -8,9 +8,8 @@ Cobre o ciclo completo depois das mudanças de variações/SKU/estoque:
 import uuid
 
 from app.db import SessionLocal
-from app.models.cadastros import MovimentoEstoque
 from app.models.core import Filial
-from app.models.financeiro import Caixa, MovimentoCaixa
+from app.models.financeiro import MovimentoCaixa
 from app.models.movimento import VendaBalcao
 from app.models.plataforma import EventoSync
 from app.models.transferencia import TransferenciaEstoque
@@ -82,8 +81,10 @@ def test_ciclo_completo_atualizacao(client, admin_token, caixa_admin):
         "/v1/estoque/movimentar",
         headers=h,
         json={
-            "produto_id": variante["id"], "tipo": "entrada",
-            "quantidade": 5, "motivo": "acerto",
+            "produto_id": variante["id"],
+            "tipo": "entrada",
+            "quantidade": 5,
+            "motivo": "acerto",
         },
     )
     assert r.status_code == 200, r.text
@@ -95,7 +96,8 @@ def test_ciclo_completo_atualizacao(client, admin_token, caixa_admin):
             "valor_recebido": 12.0,
             "itens": [
                 {
-                    "produto_id": variante["id"], "quantidade": 1,
+                    "produto_id": variante["id"],
+                    "quantidade": 1,
                     "valor_unitario": 12.0,
                 }
             ],
@@ -166,7 +168,5 @@ def test_ciclo_completo_atualizacao(client, admin_token, caixa_admin):
         db.close()
 
     # 7) Listagens sempre leem do banco (sem cache) e refletem mudanças
-    lista = client.get(
-        "/v1/estoque/transferencias", headers=h
-    ).json()["data"]
+    lista = client.get("/v1/estoque/transferencias", headers=h).json()["data"]
     assert any(t["id"] == doc["id"] for t in lista)

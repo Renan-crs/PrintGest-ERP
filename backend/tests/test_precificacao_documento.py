@@ -216,9 +216,7 @@ def test_os_item_fornecedor_ignora_a_regra(client, admin_token):
             "tipo": "os",
             "cliente_id": cliente["id"],
             "itens": [
-                _item_com_regra(
-                    tipo="fornecedor", valor_unitario="7.00", quantidade=2
-                )
+                _item_com_regra(tipo="fornecedor", valor_unitario="7.00", quantidade=2)
             ],
         },
     )

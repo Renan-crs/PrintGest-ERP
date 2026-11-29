@@ -7,25 +7,25 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QElapsedTimer
-from PySide6.QtWidgets import QApplication
 from printgest.core import catalogos
 from printgest.ui.theme import aplicar_theme
+from PySide6.QtCore import QElapsedTimer
+from PySide6.QtWidgets import QApplication
 
 
 def pytest_sessionstart(session):
     """Patch `rodar` para executar sincronamente ANTES da execução dos testes."""
-    print(f"[CONFTEST] pytest_sessionstart called", flush=True)
+    print("[CONFTEST] pytest_sessionstart called", flush=True)
     import printgest.core.tarefas as tarefas_mod
-    import printgest.ui.modulos.agendamento as agendamento_mod
-    import printgest.ui.modulos.configuracao as config_mod
-    import printgest.ui.modulos.os as os_mod
-    import printgest.ui.modulos.financeiro as fin_mod
-    import printgest.ui.modulos.fiscal as fiscal_mod
-    import printgest.ui.modulos.estoque as est_mod
     import printgest.ui.ativacao as ativacao_mod
     import printgest.ui.conexao as conexao_mod
     import printgest.ui.login as login_mod
+    import printgest.ui.modulos.agendamento as agendamento_mod
+    import printgest.ui.modulos.configuracao as config_mod
+    import printgest.ui.modulos.estoque as est_mod
+    import printgest.ui.modulos.financeiro as fin_mod
+    import printgest.ui.modulos.fiscal as fiscal_mod
+    import printgest.ui.modulos.os as os_mod
 
     def _rodar_sync(fn, on_ok, on_erro, dono=None):
         try:
@@ -34,8 +34,16 @@ def pytest_sessionstart(session):
             on_erro(str(exc))
 
     for mod in (
-        tarefas_mod, agendamento_mod, config_mod, os_mod, fin_mod,
-        fiscal_mod, est_mod, ativacao_mod, conexao_mod, login_mod,
+        tarefas_mod,
+        agendamento_mod,
+        config_mod,
+        os_mod,
+        fin_mod,
+        fiscal_mod,
+        est_mod,
+        ativacao_mod,
+        conexao_mod,
+        login_mod,
     ):
         if hasattr(mod, "rodar"):
             mod.rodar = _rodar_sync

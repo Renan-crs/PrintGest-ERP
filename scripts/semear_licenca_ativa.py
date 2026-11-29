@@ -32,10 +32,10 @@ BACKEND = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND))
 
 from app.core import cofre
-from app.core.config import settings  # noqa: E402
-from app.db import SessionLocal  # noqa: E402
-from app.models.licenca import Licenca  # noqa: E402
-from app.services import licensa_service  # noqa: E402
+from app.core.config import settings
+from app.db import SessionLocal
+from app.models.licenca import Licenca
+from app.services import licensa_service
 
 # Mesma chave do seed do `scripts/redgest_stub.py`.
 CHAVE = "A3F1-9C2B-77DE-1045"
@@ -46,7 +46,7 @@ LIMITE_ATIVACOES = 5
 def _semear() -> Licenca:
     sessao = SessionLocal()
     try:
-        agora = dt.datetime.now(dt.timezone.utc)
+        agora = dt.datetime.now(dt.UTC)
         expira = agora + dt.timedelta(days=365)
         lic = sessao.query(Licenca).order_by(Licenca.id).first()
         if lic is None:

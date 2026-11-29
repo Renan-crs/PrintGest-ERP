@@ -32,9 +32,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from printgest.core import tarefas
 from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.core.rbac import tem_acesso
-import printgest.core.tarefas as tarefas
 from printgest.ui import animacao
 from printgest.ui.formulario import (
     CampoArea,
@@ -102,7 +102,7 @@ class PaginaCaixa(QWidget):
         self._aplicar_estado()
         self.recarregar()
 
-    def showEvent(self, evento) -> None:  # noqa: N802
+    def showEvent(self, evento) -> None:
         """Atualiza extrato/estado ao voltar para Caixa de outro módulo."""
         super().showEvent(evento)
         self.recarregar()
@@ -447,8 +447,10 @@ class PaginaCaixa(QWidget):
             sem_divergencia = Decimal(str(caixa.get("diferenca") or 0)) == 0
         except Exception:
             sem_divergencia = False
-        texto = "sem divergência" if sem_divergencia else formatar_moeda(
-            caixa.get("diferenca")
+        texto = (
+            "sem divergência"
+            if sem_divergencia
+            else formatar_moeda(caixa.get("diferenca"))
         )
         QMessageBox.information(
             self, "Caixa fechado", f"Caixa fechado — conferência: {texto}."
@@ -556,7 +558,9 @@ class PaginaContas(PaginaCrud):
 
     def _preencher_campos(self, dado: dict) -> None:
         self._f_desc.definir(dado.get("descricao"))
-        self._f_parte.definir(dado.get("cliente_nome") or dado.get("fornecedor_nome") or "—")
+        self._f_parte.definir(
+            dado.get("cliente_nome") or dado.get("fornecedor_nome") or "—"
+        )
         plano = dado.get("plano_conta_id")
         self._f_plano.definir(f"#{plano}" if plano else "—")
         self._f_venc.definir(formatar_data_iso(dado.get("vencimento")))
@@ -652,7 +656,15 @@ class PaginaContasReceber(PaginaContas):
     TIPO_API = "contas-receber"
     TITULO_BAIXA = "Receber"
     NOME_PARTE = "Cliente"
-    CHAVES = ["id", "descricao", "cliente_nome", "vencimento", "valor", "valor_pago", "status"]
+    CHAVES = [
+        "id",
+        "descricao",
+        "cliente_nome",
+        "vencimento",
+        "valor",
+        "valor_pago",
+        "status",
+    ]
     COLUNAS = ["Nº", "Descrição", "Cliente", "Vencimento", "Valor", "Pago", "Status"]
     PESOS = [1, 5, 4, 2, 2, 2, 2]
 
@@ -666,7 +678,15 @@ class PaginaContasPagar(PaginaContas):
     TIPO_API = "contas-pagar"
     TITULO_BAIXA = "Pagar"
     NOME_PARTE = "Fornecedor"
-    CHAVES = ["id", "descricao", "fornecedor_nome", "vencimento", "valor", "valor_pago", "status"]
+    CHAVES = [
+        "id",
+        "descricao",
+        "fornecedor_nome",
+        "vencimento",
+        "valor",
+        "valor_pago",
+        "status",
+    ]
     COLUNAS = ["Nº", "Descrição", "Fornecedor", "Vencimento", "Valor", "Pago", "Status"]
     PESOS = [1, 5, 4, 2, 2, 2, 2]
 
@@ -727,7 +747,9 @@ class PaginaPlanoContas(PaginaCrud):
 class PaginaFinanceiro(QWidget):
     """Menu "Financeiro": hospeda as sub-abas conforme o perfil do usuário."""
 
-    def __init__(self, api, modo_leitura: bool = False, nivel: str | None = None) -> None:
+    def __init__(
+        self, api, modo_leitura: bool = False, nivel: str | None = None
+    ) -> None:
         super().__init__()
         self._api = api
         self._modo_leitura = modo_leitura

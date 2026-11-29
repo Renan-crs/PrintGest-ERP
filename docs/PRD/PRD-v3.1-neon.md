@@ -89,11 +89,7 @@ PRINTGEST_ADMIN_INICIAL_SENHA=SuaSenhaSegura2026!
 from sqlalchemy import create_engine
 
 engine = create_engine(
-    DATABASE_URL,
-    connect_args={
-        "sslmode": "require",
-        "channel_binding": "require"
-    }
+    DATABASE_URL, connect_args={"sslmode": "require", "channel_binding": "require"}
 )
 ```
 
@@ -144,7 +140,7 @@ def saude(timeout: float = 1.0) -> bool:
     """Verifica saúde do backend com fallback de porta."""
     import httpx
     import socket
-    
+
     try:
         httpx.get(SAUDE_URL, timeout=timeout)
         return True
@@ -156,12 +152,13 @@ def saude(timeout: float = 1.0) -> bool:
     except httpx.HTTPError:
         return _porta_aberta(timeout)
 
+
 def _porta_aberta(timeout: float = 1.0) -> bool:
     """Verifica se a porta 8000 está aberta via socket."""
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(timeout)
-        result = sock.connect_ex(('127.0.0.1', 8000))
+        result = sock.connect_ex(("127.0.0.1", 8000))
         sock.close()
         return result == 0
     except (OSError, socket.error):

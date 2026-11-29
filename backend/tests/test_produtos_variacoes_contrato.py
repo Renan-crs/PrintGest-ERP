@@ -44,7 +44,9 @@ def _gerar(client, token, pai_id, variacoes, prefixo=None):
 def test_variacao_exige_produto_pai(client, admin_token):
     servico = _criar(client, admin_token, tipo="servico")
     r = _gerar(
-        client, admin_token, servico["id"],
+        client,
+        admin_token,
+        servico["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     )
     assert r.status_code == 400, r.text
@@ -54,7 +56,9 @@ def test_variacao_exige_produto_pai(client, admin_token):
 def test_variacao_sem_atributo_e_rejeitada(client, admin_token):
     pai = _criar(client, admin_token)
     r = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "", "marca": "", "cor": ""}],
     )
     assert r.status_code == 422, r.text
@@ -64,7 +68,9 @@ def test_prefixo_sku_de_30_caracteres_e_aceito(client, admin_token):
     pai = _criar(client, admin_token)
     prefixo = "P" * 30
     r = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
         prefixo=prefixo,
     )
@@ -75,7 +81,9 @@ def test_prefixo_sku_de_30_caracteres_e_aceito(client, admin_token):
 def test_filha_tem_estoque_proprio_e_pai_nao(client, admin_token):
     pai = _criar(client, admin_token)
     r = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     )
     assert r.status_code in (200, 201), r.text
@@ -114,14 +122,14 @@ def test_filha_tem_estoque_proprio_e_pai_nao(client, admin_token):
 def test_soft_delete_do_pai_desativa_filhas(client, admin_token):
     pai = _criar(client, admin_token)
     r = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     )
     filha_id = r.json()["data"][0]["id"]
 
-    resp = client.delete(
-        f"/v1/produtos/{pai['id']}", headers=auth(client, admin_token)
-    )
+    resp = client.delete(f"/v1/produtos/{pai['id']}", headers=auth(client, admin_token))
     assert resp.status_code == 204, resp.text
     db = SessionLocal()
     try:
@@ -137,9 +145,12 @@ def test_gerar_novamente_reativa_filha_excluida(client, admin_token):
     primeira = _gerar(client, admin_token, pai["id"], variacao)
     filha_id = primeira.json()["data"][0]["id"]
 
-    assert client.delete(
-        f"/v1/produtos/{filha_id}", headers=auth(client, admin_token)
-    ).status_code == 204
+    assert (
+        client.delete(
+            f"/v1/produtos/{filha_id}", headers=auth(client, admin_token)
+        ).status_code
+        == 204
+    )
     # Idempotência reativa em vez de criar duplicata (SKU é único por filial).
     segunda = _gerar(client, admin_token, pai["id"], variacao)
     assert segunda.status_code in (200, 201), segunda.text
@@ -159,7 +170,8 @@ def test_operador_nao_altera_preco(client, admin_token):
     produto = _criar(client, admin_token)
 
     r = client.put(
-        f"/v1/produtos/{produto['id']}", headers=operador,
+        f"/v1/produtos/{produto['id']}",
+        headers=operador,
         json={"preco_venda": 999},
     )
     assert r.status_code == 403, r.text
@@ -167,24 +179,32 @@ def test_operador_nao_altera_preco(client, admin_token):
 
     # Campos não sensíveis continuam permitidos ao operador.
     r = client.put(
-        f"/v1/produtos/{produto['id']}", headers=operador,
+        f"/v1/produtos/{produto['id']}",
+        headers=operador,
         json={"nome": "Nome alterado"},
     )
     assert r.status_code == 200, r.text
 
     login_g, senha_g = _criar_usuario(client, admin_token, NivelAcesso.GERENTE)
     gerente = auth(client, _login_usuario(client, login_g, senha_g))
-    assert client.put(
-        f"/v1/produtos/{produto['id']}", headers=gerente,
-        json={"preco_venda": 999},
-    ).status_code == 200
+    assert (
+        client.put(
+            f"/v1/produtos/{produto['id']}",
+            headers=gerente,
+            json={"preco_venda": 999},
+        ).status_code
+        == 200
+    )
 
 
 def test_estoque_nao_movimenta_produto_inativo(client, admin_token):
     produto = _criar(client, admin_token)
-    assert client.delete(
-        f"/v1/produtos/{produto['id']}", headers=auth(client, admin_token)
-    ).status_code == 204
+    assert (
+        client.delete(
+            f"/v1/produtos/{produto['id']}", headers=auth(client, admin_token)
+        ).status_code
+        == 204
+    )
     r = client.post(
         "/v1/estoque/movimentar",
         headers=auth(client, admin_token),
@@ -197,20 +217,28 @@ def test_campos_de_identidade_sao_imutaveis(client, admin_token):
     """SKU, uuid, pai e tipo não podem ser trocados via PUT."""
     pai = _criar(client, admin_token)
     r = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     )
     filha = r.json()["data"][0]
     h = auth(client, admin_token)
 
     # Mesmos valores: aceito (a UI reenvia o registro completo).
-    assert client.put(
-        f"/v1/produtos/{filha['id']}", headers=h,
-        json={
-            "sku": filha["sku"], "uuid": filha["uuid"],
-            "produto_pai_id": pai["id"], "tipo": "produto",
-        },
-    ).status_code == 200
+    assert (
+        client.put(
+            f"/v1/produtos/{filha['id']}",
+            headers=h,
+            json={
+                "sku": filha["sku"],
+                "uuid": filha["uuid"],
+                "produto_pai_id": pai["id"],
+                "tipo": "produto",
+            },
+        ).status_code
+        == 200
+    )
 
     for campo, valor in (
         ("sku", "OUTRO-SKU"),
@@ -218,9 +246,7 @@ def test_campos_de_identidade_sao_imutaveis(client, admin_token):
         ("produto_pai_id", None),
         ("tipo", "servico"),
     ):
-        resp = client.put(
-            f"/v1/produtos/{filha['id']}", headers=h, json={campo: valor}
-        )
+        resp = client.put(f"/v1/produtos/{filha['id']}", headers=h, json={campo: valor})
         assert resp.status_code == 400, (campo, resp.text)
         assert campo in resp.json()["detail"]
 
@@ -229,15 +255,23 @@ def test_put_nao_altera_saldo_de_estoque(client, admin_token):
     """Saldo não é campo de cadastro — PUT não pode 'gravar' estoque."""
     produto = _criar(client, admin_token)
     h = auth(client, admin_token)
-    assert client.post(
-        "/v1/estoque/movimentar", headers=h,
-        json={"produto_id": produto["id"], "tipo": "entrada", "quantidade": 7},
-    ).status_code == 200
+    assert (
+        client.post(
+            "/v1/estoque/movimentar",
+            headers=h,
+            json={"produto_id": produto["id"], "tipo": "entrada", "quantidade": 7},
+        ).status_code
+        == 200
+    )
 
-    assert client.put(
-        f"/v1/produtos/{produto['id']}", headers=h,
-        json={"nome": "Nome novo", "estoque_minimo": 3},
-    ).status_code == 200
+    assert (
+        client.put(
+            f"/v1/produtos/{produto['id']}",
+            headers=h,
+            json={"nome": "Nome novo", "estoque_minimo": 3},
+        ).status_code
+        == 200
+    )
 
     db = SessionLocal()
     try:
@@ -315,14 +349,17 @@ def test_banco_rejeita_uuid_e_codigo_de_barras_duplicados(client, admin_token):
 def test_filtro_server_side_de_variantes(client, admin_token):
     pai = _criar(client, admin_token)
     r = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     )
     filha = r.json()["data"][0]
 
     todos = client.get("/v1/produtos", headers=auth(client, admin_token)).json()
     variantes = client.get(
-        "/v1/produtos", headers=auth(client, admin_token),
+        "/v1/produtos",
+        headers=auth(client, admin_token),
         params={"somente_variantes": "true"},
     ).json()
     ids_todos = {p["id"] for p in todos["data"]}
@@ -344,10 +381,14 @@ def test_gerar_com_preco_exige_gerente(client, admin_token):
         headers=operador,
         json={
             "produto_pai_id": pai["id"],
-            "variacoes": [{
-                "tamanho": "M", "marca": "X", "cor": "Azul",
-                "preco_venda": 999,
-            }],
+            "variacoes": [
+                {
+                    "tamanho": "M",
+                    "marca": "X",
+                    "cor": "Azul",
+                    "preco_venda": 999,
+                }
+            ],
         },
     )
     assert r.status_code == 403, r.text
@@ -370,31 +411,34 @@ def test_reativacao_emite_evento_de_sync(client, admin_token):
 
     pai = _criar(client, admin_token)
     primeira = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     )
     filha_id = primeira.json()["data"][0]["id"]
-    assert client.delete(
-        f"/v1/produtos/{filha_id}", headers=auth(client, admin_token)
-    ).status_code == 204
+    assert (
+        client.delete(
+            f"/v1/produtos/{filha_id}", headers=auth(client, admin_token)
+        ).status_code
+        == 204
+    )
 
     db = SessionLocal()
     try:
-        antes = db.query(EventoSync).filter(
-            EventoSync.entidade_id == filha_id
-        ).count()
+        antes = db.query(EventoSync).filter(EventoSync.entidade_id == filha_id).count()
     finally:
         db.close()
 
     _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     )
     db = SessionLocal()
     try:
-        depois = db.query(EventoSync).filter(
-            EventoSync.entidade_id == filha_id
-        ).count()
+        depois = db.query(EventoSync).filter(EventoSync.entidade_id == filha_id).count()
         reativada = db.get(Produto, filha_id)
     finally:
         db.close()
@@ -405,7 +449,9 @@ def test_reativacao_emite_evento_de_sync(client, admin_token):
 def test_duplicidade_de_atributos_mesmo_pai_e_409(client, admin_token):
     pai = _criar(client, admin_token)
     r = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     )
     assert r.status_code in (200, 201), r.text
@@ -422,7 +468,9 @@ def test_duplicidade_de_atributos_mesmo_pai_e_409(client, admin_token):
             "tipo": "produto",
             "controla_estoque": True,
             "produto_pai_id": pai["id"],
-            "atrib_tamanho": "M", "atrib_marca": "X", "atrib_cor": "Azul",
+            "atrib_tamanho": "M",
+            "atrib_marca": "X",
+            "atrib_cor": "Azul",
         },
     )
     assert resp.status_code == 409, resp.text
@@ -439,8 +487,11 @@ def test_pai_de_outra_filial_e_rejeitado(client, admin_token):
         db.add(outra)
         db.commit()
         pai = Produto(
-            filial_id=outra.id, codigo=f"EXT{_u().upper()}",
-            nome="Pai externo", tipo="produto", controla_estoque=True,
+            filial_id=outra.id,
+            codigo=f"EXT{_u().upper()}",
+            nome="Pai externo",
+            tipo="produto",
+            controla_estoque=True,
         )
         db.add(pai)
         db.commit()
@@ -466,21 +517,30 @@ def test_pai_de_outra_filial_e_rejeitado(client, admin_token):
 def test_propagar_preco_para_variantes(client, admin_token):
     pai = _criar(client, admin_token, preco_venda=100)
     filha = _gerar(
-        client, admin_token, pai["id"],
+        client,
+        admin_token,
+        pai["id"],
         [{"tamanho": "M", "marca": "X", "cor": "Azul"}],
     ).json()["data"][0]
     assert Decimal(str(filha["preco_venda"])) == Decimal("100.00")
 
-    assert client.put(
-        f"/v1/produtos/{pai['id']}", headers=auth(client, admin_token),
-        json={"preco_venda": 150},
-    ).status_code == 200
+    assert (
+        client.put(
+            f"/v1/produtos/{pai['id']}",
+            headers=auth(client, admin_token),
+            json={"preco_venda": 150},
+        ).status_code
+        == 200
+    )
 
     login, senha = _criar_usuario(client, admin_token, NivelAcesso.OPERADOR)
     operador = auth(client, _login_usuario(client, login, senha))
-    assert client.post(
-        f"/v1/produtos/{pai['id']}/propagar-preco", headers=operador
-    ).status_code == 403
+    assert (
+        client.post(
+            f"/v1/produtos/{pai['id']}/propagar-preco", headers=operador
+        ).status_code
+        == 403
+    )
 
     r = client.post(
         f"/v1/produtos/{pai['id']}/propagar-preco",

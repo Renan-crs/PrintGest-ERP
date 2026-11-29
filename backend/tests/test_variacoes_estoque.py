@@ -2,10 +2,8 @@
 
 import uuid
 
-import pytest
 from app.db import SessionLocal
-from app.models.cadastros import MovimentoEstoque, ProdutoEstoque
-from app.models.transferencia import TransferenciaEstoque
+from app.models.cadastros import ProdutoEstoque
 from tests.conftest import auth
 
 
@@ -33,7 +31,12 @@ def _entrada(client, token, produto_id, qtd):
     r = client.post(
         "/v1/estoque/movimentar",
         headers=auth(client, token),
-        json={"produto_id": produto_id, "tipo": "entrada", "quantidade": qtd, "motivo": "acerto"},
+        json={
+            "produto_id": produto_id,
+            "tipo": "entrada",
+            "quantidade": qtd,
+            "motivo": "acerto",
+        },
     )
     assert r.status_code == 200, r.text
 
@@ -64,9 +67,7 @@ def test_gerar_variacoes_com_sku_e_uuid(client, admin_token):
         assert filha["preco_venda"] is not None
 
     # Busca direta por SKU (sem navegar variações no PDV)
-    busca = client.get(
-        "/v1/produtos/buscar-sku/CAR-M-MARCAX-AZUL", headers=h
-    )
+    busca = client.get("/v1/produtos/buscar-sku/CAR-M-MARCAX-AZUL", headers=h)
     assert busca.status_code == 200, busca.text
     assert busca.json()["data"]["sku"] == "CAR-M-MARCAX-AZUL"
 
@@ -99,7 +100,9 @@ def test_ajuste_exige_motivo(client, admin_token):
         "/v1/estoque/movimentar",
         headers=h,
         json={
-            "produto_id": produto["id"], "tipo": "ajuste", "quantidade": 5,
+            "produto_id": produto["id"],
+            "tipo": "ajuste",
+            "quantidade": 5,
             "motivo": "contagem",  # domínio fechado sugerido na UI
         },
     )
@@ -125,7 +128,8 @@ def test_baixa_otimista_update_where_saldo(client, admin_token, caixa_admin):
                 "forma_pagamento": "pix",
                 "itens": [
                     {
-                        "produto_id": produto["id"], "quantidade": 1,
+                        "produto_id": produto["id"],
+                        "quantidade": 1,
                         "valor_unitario": 10.0,
                     }
                 ],
@@ -155,12 +159,12 @@ def test_transferencia_dois_passos(client, admin_token):
     h = auth(client, admin_token)
     db = SessionLocal()
     try:
-        empresas = db.execute(__import__("sqlalchemy").text(
-            "SELECT id FROM empresa ORDER BY id"
-        )).fetchall()
-        filial_origem = db.execute(__import__("sqlalchemy").text(
-            "SELECT id FROM filial ORDER BY id LIMIT 1"
-        )).scalar()
+        db.execute(
+            __import__("sqlalchemy").text("SELECT id FROM empresa ORDER BY id")
+        ).fetchall()
+        filial_origem = db.execute(
+            __import__("sqlalchemy").text("SELECT id FROM filial ORDER BY id LIMIT 1")
+        ).scalar()
         # Cria uma segunda filial para o destino
         from app.models.core import Empresa, Filial
 
@@ -215,9 +219,7 @@ def test_transferencia_dois_passos(client, admin_token):
 
     # Confirmação na filial de destino (admin da filial 1 é de outra filial →
     # usamos a rota diretamente com o token; o escopo é validado no serviço).
-    r2 = client.post(
-        f"/v1/estoque/transferencias/{doc['id']}/receber", headers=h
-    )
+    r2 = client.post(f"/v1/estoque/transferencias/{doc['id']}/receber", headers=h)
     # A filial do usuário (1) não é a de destino → 403 esperado.
     assert r2.status_code == 403
 

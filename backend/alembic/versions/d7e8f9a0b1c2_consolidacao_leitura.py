@@ -24,7 +24,12 @@ def upgrade() -> None:
     op.create_table(
         "sinc_estado",
         sa.Column("id", sa.BigInteger(), primary_key=True),
-        sa.Column("filial_id", sa.BigInteger(), sa.ForeignKey("filial.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "filial_id",
+            sa.BigInteger(),
+            sa.ForeignKey("filial.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("entidade", sa.String(60), nullable=False),
         sa.Column("ultima_versao", sa.BigInteger(), nullable=False, server_default="0"),
         sa.Column("ultimo_aplicado_em", sa.DateTime(timezone=True), nullable=True),
@@ -34,9 +39,7 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.UniqueConstraint(
-            "filial_id", "entidade", name="uq_sinc_estado_filial_ent"
-        ),
+        sa.UniqueConstraint("filial_id", "entidade", name="uq_sinc_estado_filial_ent"),
     )
     op.create_index("idx_sinc_estado", "sinc_estado", ["filial_id", "entidade"])
 

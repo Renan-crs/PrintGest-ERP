@@ -4,9 +4,9 @@ Conexão psycopg é mockada: nenhum acesso real ao Neon.
 """
 
 import json
-import uuid
 
 import pytest
+
 from app.core import cofre_sync
 from app.core.config import settings
 from app.db import SessionLocal
@@ -70,8 +70,12 @@ class _Conexao:
 def test_sem_configuracao_nao_envia(client, admin_token):
     db = SessionLocal()
     ev = filial_service.registrar_evento(
-        db, filial_id=FILIAL, entidade="venda", entidade_id=1,
-        operacao="CRS", payload={"total": "1.00"},
+        db,
+        filial_id=FILIAL,
+        entidade="venda",
+        entidade_id=1,
+        operacao="CRS",
+        payload={"total": "1.00"},
     )
     db.commit()
     res = sync_service.sincronizar(db, filial_id=FILIAL)
@@ -84,8 +88,12 @@ def test_envia_lote_com_rls_e_marca_enviados(client, admin_token):
     db = SessionLocal()
     for i in range(3):
         filial_service.registrar_evento(
-            db, filial_id=FILIAL, entidade="venda", entidade_id=i,
-            operacao="CRS", payload={"n": i},
+            db,
+            filial_id=FILIAL,
+            entidade="venda",
+            entidade_id=i,
+            operacao="CRS",
+            payload={"n": i},
         )
     db.commit()
 
@@ -108,16 +116,15 @@ def test_envia_lote_com_rls_e_marca_enviados(client, admin_token):
     assert params[1] == FILIAL  # filial_id (após o uuid)
     assert json.loads(params[5]) == {"n": 0}
 
-    pendentes, total = filial_service.eventos(
-        db, filial_id=FILIAL, pendentes=True
-    )
+    _pendentes, total = filial_service.eventos(db, filial_id=FILIAL, pendentes=True)
     assert total == 0
 
     # Reexecutar não reenvia nada (idempotente no outbox local).
     conn2 = _Conexao()
-    assert sync_service.sincronizar(
-        db, filial_id=FILIAL, conexao=conn2
-    )["motivo"] == "sem_pendencias"
+    assert (
+        sync_service.sincronizar(db, filial_id=FILIAL, conexao=conn2)["motivo"]
+        == "sem_pendencias"
+    )
     assert conn2.comandos == []
 
 
@@ -125,8 +132,12 @@ def test_falha_de_rede_nao_marca_como_enviado(client, admin_token):
     cofre_sync.definir_url(FILIAL, URL)
     db = SessionLocal()
     filial_service.registrar_evento(
-        db, filial_id=FILIAL, entidade="os", entidade_id=9,
-        operacao="UPD", payload={},
+        db,
+        filial_id=FILIAL,
+        entidade="os",
+        entidade_id=9,
+        operacao="UPD",
+        payload={},
     )
     db.commit()
 
@@ -134,9 +145,7 @@ def test_falha_de_rede_nao_marca_como_enviado(client, admin_token):
         def cursor(self):
             raise RuntimeError("conexão caiu")
 
-    resultado = sync_service.sincronizar(
-        db, filial_id=FILIAL, conexao=_Falha()
-    )
+    resultado = sync_service.sincronizar(db, filial_id=FILIAL, conexao=_Falha())
     assert resultado["ok"] is False
     assert "nao" in resultado["motivo"] or "Falha" in resultado["motivo"]
     _, total = filial_service.eventos(db, filial_id=FILIAL, pendentes=True)
@@ -145,9 +154,7 @@ def test_falha_de_rede_nao_marca_como_enviado(client, admin_token):
 
 def test_configuracao_url_mascarada_e_admin_only(client, admin_token):
     h = auth(client, admin_token)
-    r = client.put(
-        "/v1/plataforma/sync/config", headers=h, json={"url": URL}
-    )
+    r = client.put("/v1/plataforma/sync/config", headers=h, json={"url": URL})
     assert r.status_code == 200, r.text
     dados = r.json()["data"]
     assert dados["configurado"] is True
@@ -155,9 +162,12 @@ def test_configuracao_url_mascarada_e_admin_only(client, admin_token):
     assert "pass" not in str(dados)
 
     # URL inválida
-    assert client.put(
-        "/v1/plataforma/sync/config", headers=h, json={"url": "ftp://x"}
-    ).status_code == 400
+    assert (
+        client.put(
+            "/v1/plataforma/sync/config", headers=h, json={"url": "ftp://x"}
+        ).status_code
+        == 400
+    )
 
     status = client.get("/v1/plataforma/sync/status", headers=h).json()["data"]
     assert status["configurado"] is True
@@ -166,12 +176,10 @@ def test_configuracao_url_mascarada_e_admin_only(client, admin_token):
     from tests.test_fiscal import _token_de
 
     gerente = auth(client, _token_de(client, admin_token, "gerente"))
-    assert client.get(
-        "/v1/plataforma/sync/config", headers=gerente
-    ).status_code == 403
+    assert client.get("/v1/plataforma/sync/config", headers=gerente).status_code == 403
 
 
 def test_backoff_com_jitter():
     vals = [sync_service.backoff(i) for i in range(4)]
-    assert vals[0] >= 40 and vals[0] <= 80   # 60 ±20%
+    assert vals[0] >= 40 and vals[0] <= 80  # 60 ±20%
     assert vals[3] >= 2880 and vals[3] <= 4320  # 3600 ±20%

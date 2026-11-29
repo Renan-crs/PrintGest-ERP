@@ -7,9 +7,6 @@ espelho no Neon.
 
 from __future__ import annotations
 
-import json
-from datetime import date, datetime
-
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,9 +20,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-import printgest.core.tarefas as tarefas
+from printgest.core import tarefas
 from printgest.core.api import Api
-from printgest.ui.formulario import CampoCheck, CampoCombo, CampoTexto, em_volta
+from printgest.ui.formulario import CampoCheck, CampoTexto, em_volta
 from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import (
     ElideLabel,
@@ -265,14 +262,20 @@ class PaginaDiagnostico(_PaginaSimples):
                     valor = ", ".join(str(v) for v in valor) or "—"
                 elif isinstance(valor, bool):
                     valor = "Sim" if valor else "Não"
-                linhas.append(f"<b>{rotulo}:</b> {valor if valor not in (None, '') else '—'}")
+                linhas.append(
+                    f"<b>{rotulo}:</b> {valor if valor not in (None, '') else '—'}"
+                )
             eventos = self._dados.get("eventos") or []
             if eventos:
                 linhas.append("<b>Últimos eventos:</b>")
                 for ev in eventos[:10]:
                     linhas.append(
                         f"&nbsp;&nbsp;• {_quando(ev.get('em'))} — {ev.get('tipo')}"
-                        + (f" ({ev.get('codigo_erro')})" if ev.get("codigo_erro") else "")
+                        + (
+                            f" ({ev.get('codigo_erro')})"
+                            if ev.get("codigo_erro")
+                            else ""
+                        )
                     )
             self._lbl.setText("<br>".join(linhas))
 
@@ -385,9 +388,7 @@ class PaginaBackup(_PaginaSimples):
             "retencao_dias": self._retencao.valor(),
             "destino": self._destino.valor() or None,
         }
-        tarefas.rodar(
-            lambda: self._api.salvar_config_backup(payload), ok, self._erro
-        )
+        tarefas.rodar(lambda: self._api.salvar_config_backup(payload), ok, self._erro)
 
     def _executar(self) -> None:
         def ok(resp: dict) -> None:
@@ -532,7 +533,9 @@ class PaginaConsolidacao(_PaginaSimples):
         def erro(msg: str, status: int | None = None) -> None:
             self._configurado = False
             self._habilitar(False)
-            self._lbl_config.setText(f"Não foi possível consultar a configuração: {msg}")
+            self._lbl_config.setText(
+                f"Não foi possível consultar a configuração: {msg}"
+            )
             estado_atencao(self._lbl_config)
 
         tarefas.rodar(self._api.config_sync, ok, erro)
@@ -612,9 +615,7 @@ class PaginaConsolidacao(_PaginaSimples):
             estado_sucesso(self._lbl_conflitos)
             self._carregar_conflitos()
 
-        tarefas.rodar(
-            self._api.descer_resolucoes_conflitos, ok, self._erro_operacao
-        )
+        tarefas.rodar(self._api.descer_resolucoes_conflitos, ok, self._erro_operacao)
 
     def _carregar_relatorio(self) -> None:
         def ok(saida: dict) -> None:

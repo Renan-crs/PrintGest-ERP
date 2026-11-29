@@ -11,7 +11,8 @@ Payloads são validados pelos schemas Pydantic de Create/Update antes de persist
 RBAC: o menor nível informado é exigido em todas as rotas do router (via Depends).
 """
 
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
@@ -84,12 +85,15 @@ def criar_router_crud(
         from app.services import filial_service
 
         if isinstance(item, Cliente):
-            entidade, payload = "cliente", {
-                "id": item.id,
-                "nome_razao": item.nome_razao,
-                "cpf_cnpj": item.cpf_cnpj,
-                "tipo_pessoa": str(item.tipo_pessoa.value),
-            }
+            entidade, payload = (
+                "cliente",
+                {
+                    "id": item.id,
+                    "nome_razao": item.nome_razao,
+                    "cpf_cnpj": item.cpf_cnpj,
+                    "tipo_pessoa": str(item.tipo_pessoa.value),
+                },
+            )
         elif isinstance(item, (Produto, Fornecedor)):
             from app.models.core import Filial
 
@@ -100,12 +104,16 @@ def criar_router_crud(
             papel = str(getattr(filial, "papel", None) or "").upper()
             if papel == filial_service.PAPEL_FILIAL:
                 return
-            entidade = "mestre:produto" if isinstance(item, Produto) else "mestre:fornecedor"
+            entidade = (
+                "mestre:produto" if isinstance(item, Produto) else "mestre:fornecedor"
+            )
             payload = {
                 "chave": item.codigo if isinstance(item, Produto) else item.cpf_cnpj,
                 "id": item.id,
                 "nome": item.nome if isinstance(item, Produto) else item.nome_razao,
-                "preco_venda": str(item.preco_venda) if isinstance(item, Produto) else None,
+                "preco_venda": str(item.preco_venda)
+                if isinstance(item, Produto)
+                else None,
             }
         else:
             return
@@ -193,7 +201,8 @@ def criar_router_crud(
             if alterados:
                 atual = buscar_por_id(db, model, item_id, filial_id=filial)
                 divergentes = [
-                    campo for campo in alterados
+                    campo
+                    for campo in alterados
                     if getattr(atual, campo, None) != dados[campo]
                 ]
                 if divergentes:
@@ -236,7 +245,8 @@ def criar_router_crud(
             item_id,
             filial_id=filial,
             ao_salvar=lambda sess, obj: (
-                _registrar_sync(sess, obj, "DEL"), _ao_desativar(sess, obj)
+                _registrar_sync(sess, obj, "DEL"),
+                _ao_desativar(sess, obj),
             ),
         )
 

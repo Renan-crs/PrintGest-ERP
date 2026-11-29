@@ -74,9 +74,7 @@ def criar_ibs_cbs_aliquota(
     "/ibs-cbs-aliquotas/{aliquota_id}/encerrar",
     response_model=ItemResponse[IbsCbsAliquotaOut],
 )
-def encerrar_ibs_cbs_aliquota(
-    aliquota_id: int, db: DbDep, filial: FilialDep
-):
+def encerrar_ibs_cbs_aliquota(aliquota_id: int, db: DbDep, filial: FilialDep):
     return ItemResponse(
         data=config_service.encerrar_aliquota_ibs_cbs(
             db, filial_id=filial, aliquota_id=aliquota_id

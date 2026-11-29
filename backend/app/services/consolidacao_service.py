@@ -58,9 +58,7 @@ def _cursor(db: Session, filial_id: int, entidade: str) -> int:
     return int(linha.ultima_versao) if linha else 0
 
 
-def _salvar_cursor(
-    db: Session, filial_id: int, entidade: str, versao: int
-) -> None:
+def _salvar_cursor(db: Session, filial_id: int, entidade: str, versao: int) -> None:
     linha = (
         db.query(SyncEstado)
         .filter(
@@ -70,9 +68,7 @@ def _salvar_cursor(
         .first()
     )
     if linha is None:
-        linha = SyncEstado(
-            filial_id=filial_id, entidade=entidade, ultima_versao=versao
-        )
+        linha = SyncEstado(filial_id=filial_id, entidade=entidade, ultima_versao=versao)
         db.add(linha)
     else:
         linha.ultima_versao = max(int(linha.ultima_versao), versao)
@@ -102,9 +98,7 @@ def publicar_mestre(
     return {"uuid": ev.uuid, "entidade": entidade, "seq": ev.seq}
 
 
-def descer_mestres(
-    db: Session, *, filial_id: int, conexao=None
-) -> dict:
+def descer_mestres(db: Session, *, filial_id: int, conexao=None) -> dict:
     """Aplica mestres com versão maior que o cursor local (RF-SY-05)."""
     dono = conexao is None
     conn = conexao or _conectar(filial_id)
@@ -123,7 +117,9 @@ def descer_mestres(
                 maior = cursor
                 modelo = Produto if entidade == "mestre:produto" else Fornecedor
                 for versao, payload in linhas:
-                    dados = payload if isinstance(payload, dict) else json.loads(payload)
+                    dados = (
+                        payload if isinstance(payload, dict) else json.loads(payload)
+                    )
                     chave = str(dados.get("chave") or "").strip()
                     if not chave:
                         continue
@@ -177,9 +173,7 @@ def descer_mestres(
 # ----------------------------------------------------------------- conflitos
 
 
-def conflitos(
-    db: Session, *, filial_id: int, conexao=None, limit: int = 50
-) -> dict:
+def conflitos(db: Session, *, filial_id: int, conexao=None, limit: int = 50) -> dict:
     """Duplicatas de cliente por documento entre filiais (RF-FL-04)."""
     dono = conexao is None
     conn = conexao or _conectar(filial_id)
@@ -277,9 +271,7 @@ def resolver_conflito(
             conn.close()
 
 
-def descer_resolucoes(
-    db: Session, *, filial_id: int, conexao=None
-) -> dict:
+def descer_resolucoes(db: Session, *, filial_id: int, conexao=None) -> dict:
     """Aplica resoluções de conflito vindas do Neon (RF-FL-04).
 
     A filial que **não** foi escolhida inativa (soft delete — nunca apaga) seu
@@ -306,7 +298,9 @@ def descer_resolucoes(
             if cursor >= 1:
                 ja_aplicados.append(str(documento))
                 continue
-            dados = payload if isinstance(payload, dict) else json.loads(payload or "{}")
+            dados = (
+                payload if isinstance(payload, dict) else json.loads(payload or "{}")
+            )
             nome = str(
                 dados.get("nome_razao") or dados.get("nome") or "Cliente consolidado"
             )[:200]

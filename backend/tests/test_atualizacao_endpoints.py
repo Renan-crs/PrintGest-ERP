@@ -23,9 +23,7 @@ def _u():
 def test_cadastro_gera_evento_e_listagem_ve_alteracao(client, admin_token):
     h = auth(client, admin_token)
 
-    cat = client.post(
-        "/v1/categorias", headers=h, json={"nome": f"Cat {_u()}"}
-    )
+    cat = client.post("/v1/categorias", headers=h, json={"nome": f"Cat {_u()}"})
     assert cat.status_code == 200, cat.text
 
     produto = client.post(
@@ -46,9 +44,7 @@ def test_cadastro_gera_evento_e_listagem_ve_alteracao(client, admin_token):
     db = SessionLocal()
     try:
         ev = (
-            db.query(EventoSync)
-            .filter(EventoSync.entidade == "mestre:produto")
-            .first()
+            db.query(EventoSync).filter(EventoSync.entidade == "mestre:produto").first()
         )
         assert ev is not None and ev.operacao == "CRS"
     finally:
@@ -110,9 +106,7 @@ def test_cliente_gera_evento_para_fila_de_conflitos(client, admin_token):
     assert resp.status_code == 200, resp.text
     db = SessionLocal()
     try:
-        ev = (
-            db.query(EventoSync).filter(EventoSync.entidade == "cliente").first()
-        )
+        ev = db.query(EventoSync).filter(EventoSync.entidade == "cliente").first()
         assert ev is not None and "cpf_cnpj" in ev.payload
     finally:
         db.close()
@@ -163,9 +157,7 @@ def test_venda_atualiza_caixa_e_evento(client, admin_token, caixa_admin):
             .first()
         )
         evento = (
-            db.query(EventoSync)
-            .filter(EventoSync.entidade == "venda_balcao")
-            .first()
+            db.query(EventoSync).filter(EventoSync.entidade == "venda_balcao").first()
         )
         assert caixa is not None and movimento is not None and evento is not None
     finally:

@@ -233,11 +233,15 @@ class Produto(Base):
             name="ck_produto_servico_sem_estoque",
         ),
         Index(
-            "uq_produto_uuid", "uuid", unique=True,
+            "uq_produto_uuid",
+            "uuid",
+            unique=True,
             postgresql_where=text("uuid IS NOT NULL"),
         ),
         Index(
-            "uq_produto_codigo_barras", "codigo_barras", unique=True,
+            "uq_produto_codigo_barras",
+            "codigo_barras",
+            unique=True,
             postgresql_where=text("codigo_barras IS NOT NULL"),
         ),
         UniqueConstraint("id", "filial_id", name="uq_produto_id_filial"),
@@ -249,7 +253,8 @@ class Produto(Base):
         ),
         Index(
             "uq_produto_variante_atributos",
-            "filial_id", "produto_pai_id",
+            "filial_id",
+            "produto_pai_id",
             text("COALESCE(atrib_tamanho, '')"),
             text("COALESCE(atrib_marca, '')"),
             text("COALESCE(atrib_cor, '')"),

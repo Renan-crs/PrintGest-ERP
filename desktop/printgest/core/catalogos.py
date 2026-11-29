@@ -12,9 +12,9 @@ cache, o callback de sucesso é chamado imediatamente (mesma thread da UI).
 from __future__ import annotations
 
 import time
-from typing import Callable
+from collections.abc import Callable
 
-import printgest.core.tarefas as tarefas
+from printgest.core import tarefas
 
 _TTL_SEGUNDOS = 300.0
 

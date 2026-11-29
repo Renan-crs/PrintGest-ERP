@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 import httpx
-
 from printgest.core.api import Api
 from printgest.ui.modulos.fornecedores import PaginaFornecedores
 
@@ -41,7 +40,10 @@ def _handler(request: httpx.Request) -> httpx.Response:
         _GETS.append(request)
         return httpx.Response(
             200,
-            json={"data": _FORNECEDORES, "meta": {"total": len(_FORNECEDORES), "limit": 50, "offset": 0}},
+            json={
+                "data": _FORNECEDORES,
+                "meta": {"total": len(_FORNECEDORES), "limit": 50, "offset": 0},
+            },
         )
     if request.method == "POST" and request.url.path == "/v1/fornecedores":
         _ESCRITAS.append(("POST", "", request.read().decode()))

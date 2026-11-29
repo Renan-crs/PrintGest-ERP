@@ -54,9 +54,7 @@ def _ficha(client, token, produto_id, insumo_id, **extra):
         "custo_processo_unitario": "1",
     }
     payload.update(extra)
-    resp = client.post(
-        "/v1/producao/fichas", headers=auth(client, token), json=payload
-    )
+    resp = client.post("/v1/producao/fichas", headers=auth(client, token), json=payload)
     assert resp.status_code == 201, resp.text
     return resp.json()["data"]
 
@@ -79,7 +77,7 @@ def _saldo(client, token, produto_id) -> Decimal:
     )
     assert resp.status_code == 200, resp.text
     dados = resp.json()["data"]
-    return Decimal(dados[0]["saldo_posterior"]) if dados else Decimal("0")
+    return Decimal(dados[0]["saldo_posterior"]) if dados else Decimal(0)
 
 
 # ------------------------------------------------------------------- cálculo puro
@@ -90,12 +88,18 @@ def test_calculo_de_custo_com_perda_e_processo():
 
     fichas = [
         SimpleNamespace(
-            id=1, insumo_id=10, quantidade_por_unidade=D("2"),
-            perda_percentual=D("10"), custo_processo_unitario=D("1"),
+            id=1,
+            insumo_id=10,
+            quantidade_por_unidade=D("2"),
+            perda_percentual=D("10"),
+            custo_processo_unitario=D("1"),
         ),
         SimpleNamespace(
-            id=2, insumo_id=11, quantidade_por_unidade=D("0.5"),
-            perda_percentual=D("0"), custo_processo_unitario=D("1"),
+            id=2,
+            insumo_id=11,
+            quantidade_por_unidade=D("0.5"),
+            perda_percentual=D("0"),
+            custo_processo_unitario=D("1"),
         ),
     ]
     custos = {10: D("2.00"), 11: D("4.00")}
@@ -270,9 +274,9 @@ def test_baixa_real_atomica_kardex_e_idempotencia(client, admin_token):
     assert saidas[0]["documento_id"] == item_id
 
     # Item marcado como executado (nunca era escrito antes desta entrega).
-    detalhe = client.get(
-        f"/v1/os/{os_id}", headers=auth(client, admin_token)
-    ).json()["data"]
+    detalhe = client.get(f"/v1/os/{os_id}", headers=auth(client, admin_token)).json()[
+        "data"
+    ]
     assert detalhe["itens"][0]["executado"] is True
 
     # Segunda chamada não duplica o kardex.

@@ -8,12 +8,10 @@ quando o servidor não responde e a confirmação de saída.
 from __future__ import annotations
 
 import httpx
-import pytest
-from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QMessageBox
-
 from printgest.core.api import base_url_padrao, modo_estacao
 from printgest.ui.conexao import ConexaoWindow, normalizar_endereco
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QMessageBox
 
 
 def _handler_caminhos(caminhos: list):
@@ -85,7 +83,9 @@ def test_modo_estacao_por_variaveis(monkeypatch):
 # ------------------------------------------------------------- tela de conexão
 
 
-def test_conectar_emite_endereco_normalizado_e_persiste(app, pumpar, monkeypatch, tmp_path):
+def test_conectar_emite_endereco_normalizado_e_persiste(
+    app, pumpar, monkeypatch, tmp_path
+):
     ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
     janela = _janela(monkeypatch, ajustes, _handler_caminhos(["/health"]))
     janela._campo.setText(" 192.168.0.10:8000/ ")

@@ -97,7 +97,10 @@ class FichaConsumo(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )
 
 
@@ -106,7 +109,9 @@ class OsItemConsumo(Base):
 
     __tablename__ = "os_item_consumo"
     __table_args__ = (
-        UniqueConstraint("ordem_servico_item_id", "insumo_id", name="uq_os_item_consumo"),
+        UniqueConstraint(
+            "ordem_servico_item_id", "insumo_id", name="uq_os_item_consumo"
+        ),
         Index("idx_os_item_consumo_filial", "filial_id"),
         CheckConstraint("quantidade_prevista >= 0", name="ck_os_item_consumo_previsto"),
         CheckConstraint("quantidade_real >= 0", name="ck_os_item_consumo_real"),
@@ -148,5 +153,8 @@ class OsItemConsumo(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )

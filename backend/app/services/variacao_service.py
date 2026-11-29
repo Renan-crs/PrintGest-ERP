@@ -53,9 +53,7 @@ def gerar(
     vistos: set[str] = set()
     try:
         for variacao in dados.variacoes:
-            atributos = (
-                variacao.tamanho, variacao.marca, variacao.cor
-            )
+            atributos = (variacao.tamanho, variacao.marca, variacao.cor)
             # Cada linha precisa identificar uma combinação real (spec PRD 3.2).
             if not any((a or "").strip() for a in atributos):
                 raise HTTPException(
@@ -100,7 +98,8 @@ def gerar(
                             ProdutoEstoque.filial_id == filial_id,
                             ProdutoEstoque.produto_id == existe.id,
                         )
-                        .first() is None
+                        .first()
+                        is None
                     ):
                         db.add(
                             ProdutoEstoque(
@@ -133,7 +132,8 @@ def gerar(
                 if (
                     db.query(Produto.id)
                     .filter(Produto.filial_id == filial_id, Produto.codigo == codigo)
-                    .first() is None
+                    .first()
+                    is None
                 ):
                     break
             filha = Produto(
@@ -162,11 +162,7 @@ def gerar(
             )
             db.add(filha)
             db.flush()
-            db.add(
-                ProdutoEstoque(
-                    filial_id=filial_id, produto_id=filha.id, saldo=0
-                )
-            )
+            db.add(ProdutoEstoque(filial_id=filial_id, produto_id=filha.id, saldo=0))
             # Cada variante é um cadastro mestre (matriz → filiais).
             filial_service.registrar_evento(
                 db,
@@ -234,9 +230,7 @@ def propagar_preco(
     return len(filhas)
 
 
-def buscar_por_sku(
-    db: Session, *, filial_id: int, termo: str
-) -> Produto | None:
+def buscar_por_sku(db: Session, *, filial_id: int, termo: str) -> Produto | None:
     """Leitura direta por SKU/uuid/código de barras — sem navegar variações."""
     busca = (termo or "").strip()
     if not busca:

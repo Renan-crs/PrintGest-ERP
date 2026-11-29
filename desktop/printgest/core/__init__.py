@@ -1,4 +1,4 @@
-from printgest.core.api import Api, ApiError, BASE_URL
 from printgest.core import tarefas
+from printgest.core.api import BASE_URL, Api, ApiError
 
-__all__ = ["Api", "ApiError", "BASE_URL", "tarefas"]
+__all__ = ["BASE_URL", "Api", "ApiError", "tarefas"]

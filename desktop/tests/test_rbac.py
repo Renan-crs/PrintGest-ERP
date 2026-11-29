@@ -54,7 +54,7 @@ def test_menu_ids_tem_niveis_explicitos():
 
 
 def test_matriz_nao_hierarquica_caixa_ve_financeiro_e_fiscal():
-    menu = dict((grupo, [i["id"] for i in itens]) for grupo, itens in menu_visivel("caixa"))
+    menu = {grupo: [i["id"] for i in itens] for grupo, itens in menu_visivel("caixa")}
     assert menu == {"Operação": ["pdv"], "Gestão": ["financeiro", "fiscal"]}
 
 
@@ -134,6 +134,7 @@ def test_ids_internos_e_menu_nao_colidem():
         assert item["id"] and item["rotulo"]
         # Itens de RBAC não hierárquico declaram `niveis`; os demais, `nivel`.
         assert item.get("niveis") or item.get("nivel")
+
 
 def test_caixa_e_rbac_nao_hierarquico_no_desktop():
     """Operador NÃO pode abrir Caixa — o backend responde 403 para ele."""

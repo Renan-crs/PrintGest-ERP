@@ -13,31 +13,34 @@ import asyncio
 import logging
 import os
 import sys
-from pathlib import Path
 import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import api
 from app.bootstrap import rodar_bootstrap
 from app.core.config import settings
-from app.core.migrations import aplicar_migrations
-from app.services import financeiro_service, gating, licensa_service
-
-from app.core.log_seguranca import (  # noqa: E402
-    FiltroRequestId as _FiltroRequestId,
+from app.core.log_seguranca import (
     _LOG_FORMAT,
-    request_id as _request_id,
     sanitizar,
 )
+from app.core.log_seguranca import (
+    FiltroRequestId as _FiltroRequestId,
+)
+from app.core.log_seguranca import (
+    request_id as _request_id,
+)
+from app.core.migrations import aplicar_migrations
+from app.services import financeiro_service, gating, licensa_service
 
 logger = logging.getLogger("printgest")
 
@@ -63,9 +66,9 @@ def _configurar_logging() -> None:
     formatador = logging.Formatter(_LOG_FORMAT)
 
     if not any(isinstance(h, logging.FileHandler) for h in root.handlers):
-        caminho = Path(os.environ.get(
-            "PRINTGEST_LOG_ARQUIVO", "logs/printgest-api.log"
-        ))
+        caminho = Path(
+            os.environ.get("PRINTGEST_LOG_ARQUIVO", "logs/printgest-api.log")
+        )
         try:
             caminho.parent.mkdir(parents=True, exist_ok=True)
             arquivo = RotatingFileHandler(
@@ -81,8 +84,10 @@ def _configurar_logging() -> None:
         except OSError:
             pass  # log é best-effort: disco cheio/permissão não derruba a API
 
-    if not any(isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
-               for h in root.handlers):
+    if not any(
+        isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
+        for h in root.handlers
+    ):
         console = logging.StreamHandler(stream=sys.stderr or open(os.devnull, "w"))
         console.setFormatter(formatador)
         for filtro in filtros:
@@ -222,9 +227,7 @@ async def _loop_sync_agent() -> None:
             falhas += 1
             logger.exception("Falha no Sync Agent")
         await asyncio.sleep(
-            sync_service.backoff(falhas)
-            if falhas
-            else settings.sync_intervalo_segundos
+            sync_service.backoff(falhas) if falhas else settings.sync_intervalo_segundos
         )
 
 
@@ -304,8 +307,7 @@ async def _erro_validacao(
     filial, usuario = _contexto_auditoria()
     detalhes = jsonable_encoder(sanitizar(exc.errors()))
     logger.error(
-        "HTTP 422 %s %s | filial=%s usuario=%s tipo=RequestValidationError "
-        "detail=%s",
+        "HTTP 422 %s %s | filial=%s usuario=%s tipo=RequestValidationError detail=%s",
         request.method,
         request.url.path,
         filial,

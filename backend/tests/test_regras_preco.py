@@ -115,9 +115,7 @@ def test_venda_usa_regra_persistida_e_grava_snapshot(client, admin_token, caixa_
 
     # RF-VR-21: o snapshot sobrevive ao GET e congela o cálculo.
     venda_id = resp.json()["data"]["id"]
-    consultado = client.get(
-        f"/v1/vendas/{venda_id}", headers=auth(client, admin_token)
-    )
+    consultado = client.get(f"/v1/vendas/{venda_id}", headers=auth(client, admin_token))
     assert consultado.status_code == 200, consultado.text
     item_gravado = consultado.json()["data"]["itens"][0]
     assert item_gravado["regra_aplicada"]["regra_id"] == regra["id"]
@@ -252,7 +250,10 @@ def test_os_usa_regra_persistida_e_grava_snapshot(client, admin_token):
     cliente = client.post(
         "/v1/clientes",
         headers=auth(client, admin_token),
-        json={"nome_razao": f"Cliente OS V1 {uuid.uuid4().hex[:6]}", "tipo_pessoa": "pf"},
+        json={
+            "nome_razao": f"Cliente OS V1 {uuid.uuid4().hex[:6]}",
+            "tipo_pessoa": "pf",
+        },
     ).json()["data"]
     resp = client.post(
         "/v1/os",

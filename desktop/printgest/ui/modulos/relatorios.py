@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
 from printgest.core.rbac import pode_abrir
 from printgest.ui.widgets import ElideLabel, botao_com_atalho
 
-
 # =============================================================== host
 
 
@@ -33,7 +32,10 @@ class PaginaRelatorios(QWidget):
     """Menu "Relatórios": hospeda as sub-abas conforme o perfil do usuário."""
 
     def __init__(
-        self, api, modo_leitura: bool = False, nivel: str | None = None,
+        self,
+        api,
+        modo_leitura: bool = False,
+        nivel: str | None = None,
         item_id: str | None = None,
     ) -> None:
         super().__init__()
@@ -64,9 +66,7 @@ class PaginaRelatorios(QWidget):
 
         if self._abas:
             # Link granular (ex.: rel_clientes) abre direto na aba correta.
-            ids = [
-                "rel_vendas", "rel_clientes", "rel_servicos", "rel_aniversariantes"
-            ]
+            ids = ["rel_vendas", "rel_clientes", "rel_servicos", "rel_aniversariantes"]
             inicial = ids.index(item_id) if item_id in ids else 0
             self._trocar(min(inicial, len(self._abas) - 1))
         else:
@@ -132,8 +132,10 @@ class _PaginaRelatorioBase(QWidget):
             aviso.setObjectName("bannerLeitura")
             layout.addWidget(aviso)
 
-        vazio = QLabel("Esta tela será implementada na próxima fase.\n"
-                       "Dados necessários: consulta SQL / API dedicada.")
+        vazio = QLabel(
+            "Esta tela será implementada na próxima fase.\n"
+            "Dados necessários: consulta SQL / API dedicada."
+        )
         vazio.setObjectName("vazioTabela")
         vazio.setAlignment(Qt.AlignmentFlag.AlignCenter)
         vazio.setWordWrap(True)
@@ -175,9 +177,9 @@ class PaginaRelAniversariantes(_PaginaRelatorioBase):
 
 
 __all__ = [
-    "PaginaRelatorios",
-    "PaginaRelVendas",
+    "PaginaRelAniversariantes",
     "PaginaRelClientes",
     "PaginaRelServicos",
-    "PaginaRelAniversariantes",
+    "PaginaRelVendas",
+    "PaginaRelatorios",
 ]

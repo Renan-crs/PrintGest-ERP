@@ -31,7 +31,11 @@ def test_split_dinheiro_mais_pix(client, admin_token, caixa_admin):
         admin_token,
         produto["id"],
         pagamentos=[
-            {"forma_pagamento": "dinheiro", "valor": "40.00", "valor_recebido": "50.00"},
+            {
+                "forma_pagamento": "dinheiro",
+                "valor": "40.00",
+                "valor_recebido": "50.00",
+            },
             {"forma_pagamento": "pix", "valor": "60.00"},
         ],
     )
@@ -40,7 +44,8 @@ def test_split_dinheiro_mais_pix(client, admin_token, caixa_admin):
     assert dados["valor_total"] == "100.00"
     assert dados["forma_pagamento"] == "dinheiro"  # compatibilidade
     assert [(p["forma_pagamento"], p["valor"]) for p in dados["pagamentos"]] == [
-        ("dinheiro", "40.00"), ("pix", "60.00")
+        ("dinheiro", "40.00"),
+        ("pix", "60.00"),
     ]
 
     detalhe = client.get(
@@ -99,9 +104,7 @@ def test_split_mais_de_dez_formas_e_rejeitado(client, admin_token, caixa_admin):
         client,
         admin_token,
         produto["id"],
-        pagamentos=[
-            {"forma_pagamento": "pix", "valor": "10.00"} for _ in range(11)
-        ],
+        pagamentos=[{"forma_pagamento": "pix", "valor": "10.00"} for _ in range(11)],
     )
     assert resp.status_code == 400
 
@@ -135,6 +138,4 @@ def test_split_fiado_gera_saldo_devedor(client, admin_token, caixa_admin):
         "/v1/financeiro/contas-receber", headers=auth(client, admin_token)
     )
     assert contas.status_code == 200
-    assert any(
-        Decimal(c["valor"]) == Decimal("40.00") for c in contas.json()["data"]
-    )
+    assert any(Decimal(c["valor"]) == Decimal("40.00") for c in contas.json()["data"])

@@ -41,12 +41,30 @@ from printgest.ui.widgets import (
 )
 
 _CHAVES = [
-    "seq", "descricao", "dimensoes", "quantidade", "vf", "custo",
-    "valor_unitario", "desconto", "valor_total", "situacao", "acao",
+    "seq",
+    "descricao",
+    "dimensoes",
+    "quantidade",
+    "vf",
+    "custo",
+    "valor_unitario",
+    "desconto",
+    "valor_total",
+    "situacao",
+    "acao",
 ]
 _ROTULOS = [
-    "#", "Especificação", "Dimensões", "Qtd.", "VF (R$)", "Custo (CP)",
-    "Preço Unit.", "Desc.", "Total", "Situação", "Ação",
+    "#",
+    "Especificação",
+    "Dimensões",
+    "Qtd.",
+    "VF (R$)",
+    "Custo (CP)",
+    "Preço Unit.",
+    "Desc.",
+    "Total",
+    "Situação",
+    "Ação",
 ]
 _PESOS = [2, 15, 8, 5, 8, 8, 9, 7, 9, 12, 10]
 
@@ -54,8 +72,8 @@ _PESOS = [2, 15, 8, 5, 8, 8, 9, 7, 9, 12, 10]
 _COL_VF, _COL_UNIT, _COL_DESCONTO = 4, 6, 7
 
 _CENTAVOS = Decimal("0.01")
-_FATOR_CP = Decimal("2.30")   # 130% de acréscimo sobre o fornecedor
-_FATOR_VO = Decimal("1.06")   # 6% de markup sobre o CP
+_FATOR_CP = Decimal("2.30")  # 130% de acréscimo sobre o fornecedor
+_FATOR_VO = Decimal("1.06")  # 6% de markup sobre o CP
 _COR_PENDENTE = QColor("#FFF4E8")
 _COR_TEXTO_ATENCAO = QColor("#B25000")
 
@@ -65,7 +83,7 @@ _AVULSO = None  # data do combo de produtos: "descrever serviço avulso"
 def _dec(valor):
     """Decimal tolerante ao formato brasileiro ('1.234,56'); vazio/inválido → 0."""
     dec = para_decimal(valor)
-    return Decimal("0") if dec is None else dec
+    return Decimal(0) if dec is None else dec
 
 
 def _moeda_item(valor) -> str:
@@ -80,22 +98,18 @@ def calcular_preco(vf) -> tuple[Decimal, Decimal]:
     return custo, final
 
 
-def calcular_preco_item(
-    vf, quantidade=None, vf_tipo: str = "unitario"
-) -> dict:
+def calcular_preco_item(vf, quantidade=None, vf_tipo: str = "unitario") -> dict:
     """Preço do item terceirizado com VF unitário ou total da quantidade.
 
     Mantém `calcular_preco()` intacto para compatibilidade; aqui o retorno é
     detalhado para a grade saber unitário, total e a natureza do VF.
     """
     custo, final = calcular_preco(vf)
-    qtd = _dec(quantidade) or Decimal("1")
+    qtd = _dec(quantidade) or Decimal(1)
     if str(vf_tipo).lower() == "total":
         if qtd <= 0:
             raise ValueError("VF total exige quantidade maior que zero.")
-        unitario = (final / qtd).quantize(
-            Decimal("0.0001"), rounding=ROUND_HALF_UP
-        )
+        unitario = (final / qtd).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         total = final
     else:
         unitario = final
@@ -209,7 +223,9 @@ class GradeItens(QWidget):
         self._vf = QLineEdit()
         self._vf.setPlaceholderText("0,00")
         self._vf.setAlignment(Qt.AlignmentFlag.AlignRight)
-        self._vf.setToolTip("2) VF — valor do fornecedor (gera CP e preço automaticamente)")
+        self._vf.setToolTip(
+            "2) VF — valor do fornecedor (gera CP e preço automaticamente)"
+        )
         self._vf.setEnabled(False)
         self._chk_vf_total = QCheckBox("VF é o total da quantidade")
         self._chk_vf_total.setToolTip(
@@ -238,8 +254,12 @@ class GradeItens(QWidget):
         estado_primario(self._btn_adicionar)
         self._btn_adicionar.clicked.connect(self._adicionar)
         for w in (
-            self._descricao, self._qtd, self._dimensoes,
-            self._vf, self._unit, self._desconto,
+            self._descricao,
+            self._qtd,
+            self._dimensoes,
+            self._vf,
+            self._unit,
+            self._desconto,
         ):
             w.returnPressed.connect(self._adicionar)
         self._btn_adicionar.setMinimumWidth(0)
@@ -292,7 +312,9 @@ class GradeItens(QWidget):
         avulso = pid is None
         self._descricao.setEnabled(avulso)
         if not avulso and not self._unit.text().strip():
-            self._unit.setText(str(self._produtos.get(pid, {}).get("preco_venda") or ""))
+            self._unit.setText(
+                str(self._produtos.get(pid, {}).get("preco_venda") or "")
+            )
 
     def _origem_mudou(self, marcado: bool) -> None:
         self._vf.setEnabled(marcado)
@@ -338,7 +360,7 @@ class GradeItens(QWidget):
             )
             return
         fornecedor = self._check_fornecedor.isChecked()
-        qtd = _dec(self._qtd.text()) or Decimal("1")
+        qtd = _dec(self._qtd.text()) or Decimal(1)
         novo = {
             "produto_id": pid,
             "descricao_avulsa": None if pid is not None else descricao,
@@ -354,16 +376,20 @@ class GradeItens(QWidget):
             if vf > 0:
                 tipo_vf = "total" if self._chk_vf_total.isChecked() else "unitario"
                 calculo = calcular_preco_item(vf, qtd, tipo_vf)
-                novo.update({
-                    "vf": str(vf),
-                    "vf_tipo": calculo["vf_tipo"],
-                    "custo": str(calculo["cp"]),
-                    "valor_unitario": str(
-                        calculo["vo_unitario"].quantize(_CENTAVOS, rounding=ROUND_HALF_UP)
-                    ),
-                    "_vo_total": str(calculo["vo_total"]),
-                    "estado_cotacao": "cotado",
-                })
+                novo.update(
+                    {
+                        "vf": str(vf),
+                        "vf_tipo": calculo["vf_tipo"],
+                        "custo": str(calculo["cp"]),
+                        "valor_unitario": str(
+                            calculo["vo_unitario"].quantize(
+                                _CENTAVOS, rounding=ROUND_HALF_UP
+                            )
+                        ),
+                        "_vo_total": str(calculo["vo_total"]),
+                        "estado_cotacao": "cotado",
+                    }
+                )
             else:
                 novo.update({"valor_unitario": "0", "estado_cotacao": "aguardando"})
         else:
@@ -392,7 +418,13 @@ class GradeItens(QWidget):
 
     def _limpar_editor(self) -> None:
         self._editando = None
-        for campo in (self._descricao, self._dimensoes, self._vf, self._unit, self._desconto):
+        for campo in (
+            self._descricao,
+            self._dimensoes,
+            self._vf,
+            self._unit,
+            self._desconto,
+        ):
             campo.clear()
         self._qtd.setText("1")
         self._check_fornecedor.setChecked(False)
@@ -416,7 +448,7 @@ class GradeItens(QWidget):
     def _carregar_para_edicao(self, item: dict) -> None:
         pid = item.get("produto_id")
         indice = self._combo_produto.findData(pid)
-        self._combo_produto.setCurrentIndex(indice if indice >= 0 else 0)
+        self._combo_produto.setCurrentIndex(max(indice, 0))
         self._descricao.setText(str(item.get("descricao_avulsa") or ""))
         self._descricao.setEnabled(pid is None)
         self._qtd.setText(str(item.get("quantidade") or "1"))
@@ -483,16 +515,13 @@ class GradeItens(QWidget):
         for seq, item in enumerate(self._itens, start=1):
             produto = self._produtos.get(item.get("produto_id"))
             descricao = (
-                (produto or {}).get("nome")
-                or item.get("descricao_avulsa")
-                or "—"
+                (produto or {}).get("nome") or item.get("descricao_avulsa") or "—"
             )
             tipo = item.get("tipo") or "proprio"
             pendente = self._pendente(item)
             if tipo == "fornecedor":
                 tipo_texto = (
-                    "⚠ Fornecedor • Aguardando"
-                    if pendente else "✓ Fornecedor • Cotado"
+                    "⚠ Fornecedor • Aguardando" if pendente else "✓ Fornecedor • Cotado"
                 )
                 situacao = "⚠ Cotação pendente" if pendente else "✓ Cotado"
             else:
@@ -502,30 +531,34 @@ class GradeItens(QWidget):
                 # Total vem do VF total (3,56 × 24 ≠ 85,33).
                 base_total = _dec(item["_vo_total"])
             else:
-                base_total = (
-                    _dec(item.get("valor_unitario")) * _dec(item.get("quantidade"))
+                base_total = _dec(item.get("valor_unitario")) * _dec(
+                    item.get("quantidade")
                 )
             total = base_total - _dec(item.get("desconto"))
-            linhas.append({
-                "seq": f"{seq:02d}",
-                "descricao": descricao,
-                "dimensoes": item.get("dimensoes") or "",
-                "quantidade": str(item.get("quantidade") or ""),
-                "vf": _moeda_item(item.get("vf")),
-                "custo": _moeda_item(item.get("custo")),
-                "valor_unitario": (
-                    "Aguard. Cotação" if pendente and tipo == "fornecedor"
-                    else _moeda_item(item.get("valor_unitario"))
-                ),
-                "desconto": _moeda_item(item.get("desconto")),
-                "valor_total": (
-                    "Aguardando cotação" if pendente and tipo == "fornecedor"
-                    else formatar_moeda(str(total))
-                ),
-                "situacao": situacao,
-                "acao": "",  # preenchido por _atualizar() com botão na linha
-                "tipo": tipo_texto,  # compatibilidade com testes/relatórios
-            })
+            linhas.append(
+                {
+                    "seq": f"{seq:02d}",
+                    "descricao": descricao,
+                    "dimensoes": item.get("dimensoes") or "",
+                    "quantidade": str(item.get("quantidade") or ""),
+                    "vf": _moeda_item(item.get("vf")),
+                    "custo": _moeda_item(item.get("custo")),
+                    "valor_unitario": (
+                        "Aguard. Cotação"
+                        if pendente and tipo == "fornecedor"
+                        else _moeda_item(item.get("valor_unitario"))
+                    ),
+                    "desconto": _moeda_item(item.get("desconto")),
+                    "valor_total": (
+                        "Aguardando cotação"
+                        if pendente and tipo == "fornecedor"
+                        else formatar_moeda(str(total))
+                    ),
+                    "situacao": situacao,
+                    "acao": "",  # preenchido por _atualizar() com botão na linha
+                    "tipo": tipo_texto,  # compatibilidade com testes/relatórios
+                }
+            )
         return linhas
 
     def _atualizar(self) -> None:
@@ -569,10 +602,7 @@ class GradeItens(QWidget):
             for i in self._itens
         )
         quantidade = len(self._itens)
-        palavra = "item" if quantidade == 1 else "itens"
-        self._resumo.setText(
-            f"Itens ({quantidade}): {formatar_moeda(str(total))}"
-        )
+        self._resumo.setText(f"Itens ({quantidade}): {formatar_moeda(str(total))}")
         pendentes = len(self.itens_pendentes())
         if pendentes:
             verbo = "item aguarda" if pendentes == 1 else "itens aguardam"
@@ -609,7 +639,7 @@ class GradeItens(QWidget):
 
     def definir(self, lista) -> None:
         self._itens = []
-        for bruto in (lista or []):
+        for bruto in lista or []:
             item = dict(bruto)
             item.setdefault("vf", None)
             item.setdefault("custo", None)
@@ -619,8 +649,14 @@ class GradeItens(QWidget):
 
     def habilitar(self, ligado: bool) -> None:
         for widget in (
-            self._combo_produto, self._descricao, self._qtd, self._dimensoes,
-            self._vf, self._unit, self._desconto, self._check_fornecedor,
+            self._combo_produto,
+            self._descricao,
+            self._qtd,
+            self._dimensoes,
+            self._vf,
+            self._unit,
+            self._desconto,
+            self._check_fornecedor,
         ):
             widget.setEnabled(ligado)
         self._origem_mudou(self._check_fornecedor.isChecked() and ligado)

@@ -194,7 +194,9 @@ def _montar_itens(
     montados: list[OrdemServicoItem] = []
     for indice, item in enumerate(itens):
         montados.append(
-            _montar_item(item, indice + 1, resolvidas[indice], db=db, filial_id=filial_id)
+            _montar_item(
+                item, indice + 1, resolvidas[indice], db=db, filial_id=filial_id
+            )
         )
     return montados
 
@@ -341,9 +343,7 @@ def criar(db: Session, *, filial_id: int, usuario_id: int, dados: OsCreate) -> O
         tipo=dados.tipo,
         status=StatusOs.ABERTO,
         cliente_id=dados.cliente_id,
-        cliente_nome_avulso=(
-            (dados.cliente_nome_avulso or "").strip() or None
-        ),
+        cliente_nome_avulso=((dados.cliente_nome_avulso or "").strip() or None),
         vendedor_id=dados.vendedor_id,
         atendente_id=dados.atendente_id,
         data_previsao_entrega=dados.data_previsao_entrega,
@@ -522,9 +522,7 @@ def mudar_status(
         )
 
     if novo != StatusOs.CANCELADO:
-        _exigir_cliente_liberado(
-            db, filial_id=filial_id, cliente_id=os_obj.cliente_id
-        )
+        _exigir_cliente_liberado(db, filial_id=filial_id, cliente_id=os_obj.cliente_id)
 
     # M3 (§3.5): não inicia produção sem arte aprovada.
     if novo == StatusOs.PRODUCAO:
@@ -548,9 +546,7 @@ def mudar_status(
         from app.services import producao_service
 
         for item in os_obj.itens:
-            producao_service.prever_consumo(
-                db, filial_id=os_obj.filial_id, item=item
-            )
+            producao_service.prever_consumo(db, filial_id=os_obj.filial_id, item=item)
 
     os_obj.status = novo
     hoje = date.today()
@@ -601,9 +597,7 @@ def converter_em_os(
             ),
         )
 
-    _exigir_cliente_liberado(
-        db, filial_id=filial_id, cliente_id=orcamento.cliente_id
-    )
+    _exigir_cliente_liberado(db, filial_id=filial_id, cliente_id=orcamento.cliente_id)
 
     nova = OrdemServico(
         filial_id=filial_id,

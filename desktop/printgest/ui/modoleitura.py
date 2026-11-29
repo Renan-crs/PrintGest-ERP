@@ -27,32 +27,48 @@ from printgest.ui.widgets import (
     aplicar_estilo,
     badge,
     botao_com_atalho,
-    formatar_datahora,
-    estado_sucesso,
     estado_erro,
     estado_muted,
+    estado_sucesso,
+    formatar_datahora,
 )
 
 _PODERES = [
-    ("Visualizar histórico de Ordens de Serviço existentes",
-     "Consulte status de produção, prazos de entrega e itens em andamento."),
-    ("Consultar estoque, tabelas de preços e clientes",
-     "Busca rápida por insumos (papéis, lonas, tintas) e telefones cadastrados."),
-    ("Emitir relatórios gerenciais e 2ª via de comprovantes",
-     "Reimpressão de fichas técnicas e exportação de relatórios para PDF."),
-    ("Visualizar extrato de caixa e fluxo financeiro",
-     "Leitura de recebíveis passados, totalizadores de turno e conferência."),
+    (
+        "Visualizar histórico de Ordens de Serviço existentes",
+        "Consulte status de produção, prazos de entrega e itens em andamento.",
+    ),
+    (
+        "Consultar estoque, tabelas de preços e clientes",
+        "Busca rápida por insumos (papéis, lonas, tintas) e telefones cadastrados.",
+    ),
+    (
+        "Emitir relatórios gerenciais e 2ª via de comprovantes",
+        "Reimpressão de fichas técnicas e exportação de relatórios para PDF.",
+    ),
+    (
+        "Visualizar extrato de caixa e fluxo financeiro",
+        "Leitura de recebíveis passados, totalizadores de turno e conferência.",
+    ),
 ]
 
 _BLOQUEIOS = [
-    ("Abertura de novas Ordens de Serviço e Orçamentos",
-     "Não é possível gerar novo número de serviço até restabelecer a conexão."),
-    ("Finalização de Vendas no Balcão (PDV)",
-     "Lançamento de itens rápidos e recebimento em dinheiro/cartão bloqueados."),
-    ("Emissão de notas fiscais (NF-e / NFC-e)",
-     "Comunicação com SEFAZ suspensa por ausência de token autenticado."),
-    ("Alterações cadastrais e movimentação de estoque",
-     "Entrada de novos lotes de papel e edição de cadastros indisponíveis."),
+    (
+        "Abertura de novas Ordens de Serviço e Orçamentos",
+        "Não é possível gerar novo número de serviço até restabelecer a conexão.",
+    ),
+    (
+        "Finalização de Vendas no Balcão (PDV)",
+        "Lançamento de itens rápidos e recebimento em dinheiro/cartão bloqueados.",
+    ),
+    (
+        "Emissão de notas fiscais (NF-e / NFC-e)",
+        "Comunicação com SEFAZ suspensa por ausência de token autenticado.",
+    ),
+    (
+        "Alterações cadastrais e movimentação de estoque",
+        "Entrada de novos lotes de papel e edição de cadastros indisponíveis.",
+    ),
 ]
 
 
@@ -189,7 +205,9 @@ class ModoLeituraWindow(QMainWindow):
 
         cab = QHBoxLayout()
         titulo = QLabel(
-            "O que você PODE fazer agora" if pode else "O que está SUSPENSO temporariamente"
+            "O que você PODE fazer agora"
+            if pode
+            else "O que está SUSPENSO temporariamente"
         )
         titulo.setStyleSheet("font-weight: 700; font-size: 15px;")
         cab.addWidget(titulo)
@@ -200,12 +218,13 @@ class ModoLeituraWindow(QMainWindow):
         )
         texto = QLabel(
             "Liberado para consulta e conferência"
-            if pode else "Requer revalidação de licença"
+            if pode
+            else "Requer revalidação de licença"
         )
         texto.setObjectName("subtitulo")
         lista.addWidget(texto)
 
-        for titulo_item, descricao in (_PODERES if pode else _BLOQUEIOS):
+        for titulo_item, descricao in _PODERES if pode else _BLOQUEIOS:
             item = QWidget()
             item.setObjectName("cardLow")
             item_l = QVBoxLayout(item)
@@ -256,8 +275,10 @@ class ModoLeituraWindow(QMainWindow):
                 'com o fornecedor e use "Inserir nova licença" (F2) para ativá-la.'
             )
         partes = [
-            "Status da Internet na máquina servidora: a renovação automática não "
-            "obteve resposta do RedGest na última tentativa."
+            (
+                "Status da Internet na máquina servidora: a renovação automática não "
+                "obteve resposta do RedGest na última tentativa."
+            )
         ]
         if self._situacao.get("ultimo_erro"):
             partes.append(
@@ -281,9 +302,7 @@ class ModoLeituraWindow(QMainWindow):
             # Revogação é terminal: renovar não recupera — a saída é a licença
             # nova, que recebe o destaque primário.
             btn_renovar = botao_com_atalho("Tentar Renovar Agora", "F5")
-            btn_nova_licenca = botao_com_atalho(
-                "Inserir nova licença", "F2", "primary"
-            )
+            btn_nova_licenca = botao_com_atalho("Inserir nova licença", "F2", "primary")
         else:
             btn_renovar = botao_com_atalho("Tentar Renovar Agora", "F5", "primary")
             btn_nova_licenca = botao_com_atalho("Inserir nova licença", "F2")
@@ -291,7 +310,9 @@ class ModoLeituraWindow(QMainWindow):
         btn_nova_licenca[1].clicked.connect(self.reativar.emit)
         btn_consulta = botao_com_atalho("Continuar em Modo Consulta", "Enter")
         btn_consulta[1].clicked.connect(self.consulta.emit)
-        btn_suporte = botao_com_atalho("Contatar Suporte / Financeiro RedGest", "F1", "danger")
+        btn_suporte = botao_com_atalho(
+            "Contatar Suporte / Financeiro RedGest", "F1", "danger"
+        )
         btn_suporte[1].clicked.connect(self._suporte)
 
         self._botao_renovar = btn_renovar[1]
@@ -316,7 +337,9 @@ class ModoLeituraWindow(QMainWindow):
 
         def ok(_) -> None:
             estado_sucesso(self._mensagem)
-            self._mensagem.setText("Licença renovada! Retornando ao funcionamento normal…")
+            self._mensagem.setText(
+                "Licença renovada! Retornando ao funcionamento normal…"
+            )
             aplicar_estilo(self._mensagem)
             self.renovada.emit()
 

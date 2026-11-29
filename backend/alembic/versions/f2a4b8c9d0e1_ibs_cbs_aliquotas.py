@@ -63,7 +63,9 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
         sa.UniqueConstraint(
-            "empresa_id", "cnae", "vigencia_inicio",
+            "empresa_id",
+            "cnae",
+            "vigencia_inicio",
             name="uq_ibs_cbs_aliquota_vigencia",
         ),
         sa.CheckConstraint(

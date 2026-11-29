@@ -13,15 +13,14 @@ from __future__ import annotations
 
 import httpx
 import pytest
+from printgest.core.api import Api
+from printgest.ui.tela_principal import TelaPrincipal
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QPushButton,
     QScrollArea,
 )
-
-from printgest.core.api import Api
-from printgest.ui.tela_principal import TelaPrincipal
 
 _RESOLUCOES = [(1280, 720), (1366, 768), (1920, 1080), (960, 540), (853, 480)]
 
@@ -173,8 +172,7 @@ def test_pdv_sem_rolagem_horizontal_e_acao_visivel(app, pumpar, largura, altura)
     # 1) nenhuma grade rola na horizontal.
     for tabela in (pagina._tabela, pagina._itens_editor._tabela):
         assert (
-            tabela.horizontalScrollBarPolicy()
-            == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            tabela.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
         assert not tabela.horizontalScrollBar().isVisible()
 
@@ -184,8 +182,7 @@ def test_pdv_sem_rolagem_horizontal_e_acao_visivel(app, pumpar, largura, altura)
     assert scrolls, "painel direito deve ter QScrollArea para caber em 1024x768"
     for rolagem in scrolls:
         assert (
-            rolagem.horizontalScrollBarPolicy()
-            == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            rolagem.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
 
     # 3) o botão principal fica inteiro dentro da janela.
@@ -197,9 +194,9 @@ def test_pdv_sem_rolagem_horizontal_e_acao_visivel(app, pumpar, largura, altura)
     assert canto.y() + botao.height() <= principal.height()
 
     # 4) rótulos e controles não são cortados na vertical.
-    for controle in pagina._vista_venda.findChildren(QPushButton) + pagina._vista_venda.findChildren(
-        QComboBox
-    ):
+    for controle in pagina._vista_venda.findChildren(
+        QPushButton
+    ) + pagina._vista_venda.findChildren(QComboBox):
         if controle.isHidden():
             continue
         assert controle.height() + 1 >= controle.sizeHint().height(), (

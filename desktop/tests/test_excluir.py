@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import httpx
-
 from printgest.core.api import Api
 from printgest.ui.formulario import CampoTexto
 from printgest.ui.modulos.estoque import PaginaEstoqueBase

@@ -83,9 +83,7 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("false"),
         ),
-        sa.Column(
-            "ultimo_teste_em", sa.DateTime(timezone=True), nullable=True
-        ),
+        sa.Column("ultimo_teste_em", sa.DateTime(timezone=True), nullable=True),
         sa.Column("ultimo_teste_ok", sa.Boolean(), nullable=True),
         sa.Column(
             "criado_por", sa.BigInteger(), sa.ForeignKey("usuario.id"), nullable=True
@@ -102,9 +100,7 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.UniqueConstraint(
-            "filial_id", "tipo", name="uq_integracao_filial_tipo"
-        ),
+        sa.UniqueConstraint("filial_id", "tipo", name="uq_integracao_filial_tipo"),
     )
     op.create_index("idx_integracao_filial", "integracao", ["filial_id", "ativo"])
 

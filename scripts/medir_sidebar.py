@@ -18,10 +18,10 @@ sys.path.insert(0, str(RAIZ / "desktop"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import httpx
-from PySide6.QtWidgets import QApplication, QScrollArea
 
 # Evita chamadas de rede e modais: só queremos a geometria do menu.
-import printgest.core.tarefas as tarefas
+from printgest.core import tarefas
+from PySide6.QtWidgets import QApplication, QScrollArea
 
 
 def _rodar_sem_rede(fn, on_ok, on_erro):
@@ -43,16 +43,18 @@ _USUARIO_ADMIN = {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin
 def _app() -> Api:
     api = Api(
         base_url="http://daemon.test",
-        transport=httpx.MockTransport(lambda _r: httpx.Response(404, json={"detail": "off"})),
+        transport=httpx.MockTransport(
+            lambda _r: httpx.Response(404, json={"detail": "off"})
+        ),
     )
     api.autenticar({"token": "tok", "usuario": _USUARIO_ADMIN})
     return api
 
 
-def _medir(app: QApplication, largura: int, altura: int, fonte_maior: bool = False) -> None:
-    principal = TelaPrincipal(
-        _app(), usuario=_USUARIO_ADMIN, base_url="127.0.0.1:8000"
-    )
+def _medir(
+    app: QApplication, largura: int, altura: int, fonte_maior: bool = False
+) -> None:
+    principal = TelaPrincipal(_app(), usuario=_USUARIO_ADMIN, base_url="127.0.0.1:8000")
     if fonte_maior:
         for botao in principal._botoes_menu:
             botao.setStyleSheet("font-size: 22px; padding: 7px 10px;")

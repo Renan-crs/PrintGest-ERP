@@ -29,11 +29,11 @@ _VALORES_BASE = "nfe", "nfce"
 
 def upgrade() -> None:
     with op.get_context().autocommit_block():
-        op.execute(
-            "ALTER TYPE modelo_fiscal ADD VALUE IF NOT EXISTS 'nfse'"
-        )
+        op.execute("ALTER TYPE modelo_fiscal ADD VALUE IF NOT EXISTS 'nfse'")
 
-    op.add_column("documento_fiscal", sa.Column("gateway", sa.String(40), nullable=True))
+    op.add_column(
+        "documento_fiscal", sa.Column("gateway", sa.String(40), nullable=True)
+    )
     op.add_column(
         "documento_fiscal", sa.Column("gateway_id", sa.String(120), nullable=True)
     )

@@ -6,10 +6,9 @@ Centraliza lógica de cálculo de preços, descontos, reajustes e margens.
 
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
-from typing import Literal
 from dataclasses import dataclass, field
-
+from decimal import Decimal
+from typing import Literal
 
 # Tipos de reajuste
 TIPO_REAJUSTE = Literal["percentual", "fixo"]
@@ -18,6 +17,7 @@ TIPO_REAJUSTE = Literal["percentual", "fixo"]
 @dataclass(frozen=True)
 class PrecoItem:
     """Representa um item de preço para simulação/aplicação."""
+
     produto_id: int
     codigo: str
     nome: str
@@ -32,6 +32,7 @@ class PrecoItem:
 @dataclass
 class SimulacaoReajuste:
     """Resultado de uma simulação de reajuste."""
+
     tipo: str  # "percentual" ou "fixo"
     valor: float  # percentual (ex: 10.0) ou valor fixo
     criterio: str  # "todos" ou "categoria:<id>"
@@ -45,7 +46,7 @@ class SimulacaoReajuste:
 
 def calcular_preco_com_margem(custo: float, margem_percentual: float) -> float:
     """Calcula preço de venda baseado no custo e margem percentual desejada.
-    
+
     Ex.: custo=100, margem=30% → preço = 100 / (1 - 0.30) = 142.86
     """
     if margem_percentual >= 100:
@@ -71,7 +72,9 @@ def aplicar_acrescimo(preco: float, acrescimo_percentual: float) -> float:
     """Aplica acréscimo percentual sobre preço."""
     if acrescimo_percentual <= 0:
         return preco
-    return round(Decimal(str(preco)) * (1 + Decimal(str(acrescimo_percentual)) / 100), 2)
+    return round(
+        Decimal(str(preco)) * (1 + Decimal(str(acrescimo_percentual)) / 100), 2
+    )
 
 
 def simular_reajuste(
@@ -83,7 +86,7 @@ def simular_reajuste(
     bloqueados_reajuste: set[int] | None = None,
 ) -> dict:
     """Simula reajuste de preços em lote.
-    
+
     Retorna dict com:
     - itens_afetados, itens_bloqueados
     - valor_total_antes, valor_total_depois
@@ -103,25 +106,29 @@ def simular_reajuste(
 
         if bloqueado:
             itens_bloqueados += 1
-            detalhes.append({
-                "produto_id": pid,
-                "bloqueado": True,
-                "preco_antes": preco_atual,
-                "preco_depois": preco_atual,
-                "motivo": "bloqueado_reajuste",
-            })
+            detalhes.append(
+                {
+                    "produto_id": pid,
+                    "bloqueado": True,
+                    "preco_antes": preco_atual,
+                    "preco_depois": preco_atual,
+                    "motivo": "bloqueado_reajuste",
+                }
+            )
             continue
 
         if criterio == "categoria":
             cat_id = item.get("categoria_id")
             if cat_id != categoria_id:
-                detalhes.append({
-                    "produto_id": pid,
-                    "bloqueado": False,
-                    "preco_antes": preco_atual,
-                    "preco_depois": preco_atual,
-                    "motivo": "categoria_nao_incluida",
-                })
+                detalhes.append(
+                    {
+                        "produto_id": pid,
+                        "bloqueado": False,
+                        "preco_antes": preco_atual,
+                        "preco_depois": preco_atual,
+                        "motivo": "categoria_nao_incluida",
+                    }
+                )
                 continue
 
         # Calcula novo preço
@@ -138,14 +145,20 @@ def simular_reajuste(
         valor_antes_total += valor_antes
         valor_depois_total += valor_depois
 
-        detalhes.append({
-            "produto_id": pid,
-            "bloqueado": False,
-            "preco_antes": valor_antes,
-            "preco_depois": valor_depois,
-            "variacao": round(valor_depois - valor_antes, 2),
-            "percentual_variacao": round((valor_depois - valor_antes) / valor_antes * 100, 2) if valor_antes else 0,
-        })
+        detalhes.append(
+            {
+                "produto_id": pid,
+                "bloqueado": False,
+                "preco_antes": valor_antes,
+                "preco_depois": valor_depois,
+                "variacao": round(valor_depois - valor_antes, 2),
+                "percentual_variacao": round(
+                    (valor_depois - valor_antes) / valor_antes * 100, 2
+                )
+                if valor_antes
+                else 0,
+            }
+        )
 
     return {
         "total": len([i for i in detalhes if not i["bloqueado"]]),
@@ -174,17 +187,17 @@ def aplicar_reajuste(
             continue
         if criterio == "categoria" and item.get("categoria_id") != categoria_id:
             continue
-        
+
         preco_atual = float(item.get("preco_venda") or 0)
         if tipo == "percentual":
             fator = 1 + (Decimal(str(valor)) / 100)
             novo = round(Decimal(str(preco_atual)) * Decimal(str(fator)), 2)
         else:
             novo = round(Decimal(str(valor)), 2)
-        
+
         item["preco_venda"] = str(novo)
         item["preco_anterior"] = str(item.get("preco_venda", preco_atual))
-    
+
     return [i for i in itens if i.get("produto_id") or i.get("id")]
 
 
@@ -192,29 +205,40 @@ def calcular_markup(custo: float, preco_venda: float) -> float:
     """Markup = (PV - Custo) / Custo * 100"""
     if custo <= 0:
         return 0.0
-    return round((Decimal(str(preco_venda)) - Decimal(str(custo))) / Decimal(str(custo)) * 100, 2)
+    return round(
+        (Decimal(str(preco_venda)) - Decimal(str(custo))) / Decimal(str(custo)) * 100, 2
+    )
 
 
-def preco_com_imposto(preco_liquido: float, aliquota_icms: float, aliquota_ipi: float = 0,
-                      aliquota_pis: float = 0, aliquota_cofins: float = 0) -> float:
+def preco_com_imposto(
+    preco_liquido: float,
+    aliquota_icms: float,
+    aliquota_ipi: float = 0,
+    aliquota_pis: float = 0,
+    aliquota_cofins: float = 0,
+) -> float:
     """Calcula preço com impostos (simplificado)."""
     total_impostos = aliquota_icms + aliquota_ipi + aliquota_pis + aliquota_cofins
-    return round(Decimal(str(preco_liquido)) * (1 + Decimal(str(total_impostos)) / 100), 2)
+    return round(
+        Decimal(str(preco_liquido)) * (1 + Decimal(str(total_impostos)) / 100), 2
+    )
 
 
 def preco_sem_imposto(preco_com_imposto: float, aliquota_total: float) -> float:
     """Remove impostos do preço (engenharia reversa simplificada)."""
-    return round(Decimal(str(preco_com_imposto)) / (1 + Decimal(str(aliquota_total)) / 100), 2)
+    return round(
+        Decimal(str(preco_com_imposto)) / (1 + Decimal(str(aliquota_total)) / 100), 2
+    )
 
 
 __all__ = [
-    "calcular_preco_com_margem",
-    "calcular_margem",
-    "aplicar_desconto",
     "aplicar_acrescimo",
-    "simular_reajuste",
+    "aplicar_desconto",
     "aplicar_reajuste",
+    "calcular_margem",
     "calcular_markup",
+    "calcular_preco_com_margem",
     "preco_com_imposto",
     "preco_sem_imposto",
+    "simular_reajuste",
 ]

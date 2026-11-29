@@ -62,9 +62,7 @@ def test_T_VR_04_faixa_vale_para_toda_a_quantidade():
 
 
 def test_T_VR_04_faixa_progressiva():
-    regra = RegraPreco(
-        D("0"), faixas=_faixas_sulfite(), modo_faixa=MODO_PROGRESSIVA
-    )
+    regra = RegraPreco(D("0"), faixas=_faixas_sulfite(), modo_faixa=MODO_PROGRESSIVA)
     linha = calcular_linha(regra, 120)
     # 49 × 1,00 + 71 × 0,80 = 105,80
     assert linha.total == D("105.80")
@@ -267,8 +265,8 @@ def test_endpoint_exige_autenticacao(client):
 
 def test_simulador_disponivel_em_modo_leitura(client, admin_token, monkeypatch):
     """É cálculo puro: continua disponível com a licença em modo leitura."""
-    from tests.conftest import auth
     from app.services import licensa_service
+    from tests.conftest import auth
 
     monkeypatch.setitem(licensa_service.ESTADO, "modo_leitura", True)
     try:

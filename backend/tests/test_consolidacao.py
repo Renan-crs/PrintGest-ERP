@@ -3,12 +3,13 @@
 import uuid
 
 import pytest
+
 from app.core import cofre_sync
 from app.core.config import settings
 from app.db import SessionLocal
-from app.models.cadastros import Cliente, Fornecedor, Produto
-from app.models.core import Empresa, Filial
+from app.models.cadastros import Cliente, Produto
 from app.models.consolidacao import SyncEstado
+from app.models.core import Empresa, Filial
 from app.models.plataforma import EventoSync
 from app.services import consolidacao_service, filial_service
 from tests.conftest import auth
@@ -92,9 +93,7 @@ def test_publicar_mestre_gera_evento_outbox(client, admin_token):
     )
     assert r["entidade"] == "mestre:produto" and r["seq"] == 1
 
-    pendentes, total = filial_service.eventos(
-        db, filial_id=FILIAL, pendentes=True
-    )
+    pendentes, total = filial_service.eventos(db, filial_id=FILIAL, pendentes=True)
     assert total == 1
     ev = pendentes[0]
     assert ev.entidade == "mestre:produto"
@@ -116,9 +115,7 @@ def test_descer_mestres_aplica_e_guarda_cursor(client, admin_token):
         ]
     }
     conn = _Conexao(respostas)
-    resultado = consolidacao_service.descer_mestres(
-        db, filial_id=FILIAL, conexao=conn
-    )
+    resultado = consolidacao_service.descer_mestres(db, filial_id=FILIAL, conexao=conn)
     assert resultado["ok"] is True, resultado["erros"]
     assert resultado["aplicados"]["mestre:produto"] == 7
 
@@ -154,9 +151,7 @@ def test_conflitos_e_resolucao(client, admin_token):
         ]
     }
     conn = _Conexao(respostas)
-    dados = consolidacao_service.conflitos(
-        db, filial_id=FILIAL, conexao=conn
-    )
+    dados = consolidacao_service.conflitos(db, filial_id=FILIAL, conexao=conn)
     assert dados["total"] == 1
     assert dados["itens"][0]["filiais"] == [1, 2]
 
@@ -188,9 +183,7 @@ def test_relatorio_consolidado(client, admin_token):
         "fetchone": "2026-11-17T10:00:00Z",
     }
     conn = _Conexao(respostas)
-    dados = consolidacao_service.relatorio_vendas(
-        db, filial_id=FILIAL, conexao=conn
-    )
+    dados = consolidacao_service.relatorio_vendas(db, filial_id=FILIAL, conexao=conn)
     assert dados["total_geral"] == "1250.50"
     assert len(dados["por_filial"]) == 2
     assert "defasagem" in dados["observacao"].lower()
@@ -211,11 +204,7 @@ def test_cliente_criado_gera_evento_para_conflitos(client, admin_token):
     assert resp.status_code == 200, resp.text
     db = SessionLocal()
     try:
-        eventos = (
-            db.query(EventoSync)
-            .filter(EventoSync.entidade == "cliente")
-            .all()
-        )
+        eventos = db.query(EventoSync).filter(EventoSync.entidade == "cliente").all()
         assert eventos
         assert "cpf_cnpj" in (eventos[-1].payload or {})
     finally:
@@ -247,9 +236,7 @@ def test_filial_nao_publica_mestre(client, admin_token):
     db = SessionLocal()
     try:
         mestres = (
-            db.query(EventoSync)
-            .filter(EventoSync.entidade.like("mestre:%"))
-            .count()
+            db.query(EventoSync).filter(EventoSync.entidade.like("mestre:%")).count()
         )
         assert mestres == 0, "filial não deve publicar cadastro mestre"
     finally:
@@ -269,12 +256,18 @@ def test_descer_resolucoes_unifica_sem_apagar(client, admin_token):
         doc = uuid.uuid4().hex[:14]
         # Cliente local duplicado (filial 1) e o escolhido (filial 2).
         duplicado = Cliente(
-            filial_id=FILIAL, nome_razao="Cliente Duplicado",
-            cpf_cnpj=doc, tipo_pessoa="pj", ativo=True,
+            filial_id=FILIAL,
+            nome_razao="Cliente Duplicado",
+            cpf_cnpj=doc,
+            tipo_pessoa="pj",
+            ativo=True,
         )
         escolhido = Cliente(
-            filial_id=filial2.id, nome_razao="Cliente Oficial",
-            cpf_cnpj=doc, tipo_pessoa="pj", ativo=True,
+            filial_id=filial2.id,
+            nome_razao="Cliente Oficial",
+            cpf_cnpj=doc,
+            tipo_pessoa="pj",
+            ativo=True,
         )
         db.add(duplicado)
         db.add(escolhido)
@@ -285,10 +278,14 @@ def test_descer_resolucoes_unifica_sem_apagar(client, admin_token):
         db.close()
 
     uuid_escolhido = str(uuid.uuid4())
-    resolucoes = [(
-        doc, fid2, uuid_escolhido,
-        {"nome_razao": "Cliente Oficial", "cpf_cnpj": doc, "tipo_pessoa": "pj"},
-    )]
+    resolucoes = [
+        (
+            doc,
+            fid2,
+            uuid_escolhido,
+            {"nome_razao": "Cliente Oficial", "cpf_cnpj": doc, "tipo_pessoa": "pj"},
+        )
+    ]
 
     class _CurRes(_Cursor):
         def __init__(self):
@@ -317,7 +314,11 @@ def test_descer_resolucoes_unifica_sem_apagar(client, admin_token):
         assert duplicado.nome_razao == "Cliente Oficial"
         oficial = (
             db.query(Cliente)
-            .filter(Cliente.filial_id == FILIAL, Cliente.cpf_cnpj == doc, Cliente.ativo.is_(True))
+            .filter(
+                Cliente.filial_id == FILIAL,
+                Cliente.cpf_cnpj == doc,
+                Cliente.ativo.is_(True),
+            )
             .first()
         )
         assert oficial is not None and oficial.nome_razao == "Cliente Oficial"

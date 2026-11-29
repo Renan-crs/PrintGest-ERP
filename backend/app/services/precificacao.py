@@ -120,7 +120,7 @@ def snapshot_item_terceirizado(
             raise ValueError("VF total exige quantidade maior que zero.")
         qtd = Decimal(str(quantidade))
     else:
-        qtd = Decimal("1") if quantidade is None else Decimal(str(quantidade))
+        qtd = Decimal(1) if quantidade is None else Decimal(str(quantidade))
         if qtd <= 0:
             raise ValueError("Quantidade deve ser maior que zero.")
 

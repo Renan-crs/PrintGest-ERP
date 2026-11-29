@@ -24,7 +24,14 @@ from printgest.ui.modulos.pagina_crud import PaginaCrud
 ENTIDADE = "fornecedores"
 
 CHAVES = ["id", "nome_razao", "cpf_cnpj", "local", "representante", "contato"]
-COLUNAS = ["Cód.", "Razão Social", "CNPJ", "Cidade/UF", "Representante", "Tel / WhatsApp"]
+COLUNAS = [
+    "Cód.",
+    "Razão Social",
+    "CNPJ",
+    "Cidade/UF",
+    "Representante",
+    "Tel / WhatsApp",
+]
 
 # Observação: os mockups mostram colunas de "Principais Insumos" e "Cond. Pagto",
 # mas o contrato do RedGest não tem esses campos — eles ficam em `observacoes`.
@@ -53,7 +60,9 @@ class PaginaFornecedores(PaginaCrud):
         self._nome = (
             CampoTexto("Razão Social / Nome Fantasia", maximo=200).obrigatorio().larga()
         )
-        self._cnpj = CampoTexto("CNPJ / CPF", mono=True, maximo=18, mascara=MASCARA_CNPJ)
+        self._cnpj = CampoTexto(
+            "CNPJ / CPF", mono=True, maximo=18, mascara=MASCARA_CNPJ
+        )
         self._ie = CampoTexto("Inscrição Estadual", mono=True, maximo=20)
         self._representante = CampoTexto("Representante Comercial", maximo=120)
         self._email = CampoTexto("E-mail", maximo=120).larga()

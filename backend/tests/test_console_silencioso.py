@@ -35,9 +35,7 @@ def test_garantir_streams_substitui_stderr_none():
         sys.stdout, sys.stderr = original_stdout, original_stderr
 
 
-def test_log_em_arquivo_precede_basic_config_e_nao_usa_stderr(
-    monkeypatch, tmp_path
-):
+def test_log_em_arquivo_precede_basic_config_e_nao_usa_stderr(monkeypatch, tmp_path):
     import run_server
 
     root = logging.getLogger()
@@ -51,14 +49,14 @@ def test_log_em_arquivo_precede_basic_config_e_nao_usa_stderr(
         run_server._anexar_log_em_arquivo()
         logging.basicConfig(level=logging.INFO)
 
-        assert any(
-            isinstance(h, logging.FileHandler) for h in root.handlers
-        ), "FileHandler deve ser instalado antes do basicConfig"
+        assert any(isinstance(h, logging.FileHandler) for h in root.handlers), (
+            "FileHandler deve ser instalado antes do basicConfig"
+        )
         # FileHandler herda de StreamHandler; aqui queremos barrar apenas o
         # StreamHandler puro que o basicConfig(cria) apontando para stderr.
-        assert not any(
-            type(h) is logging.StreamHandler for h in root.handlers
-        ), "basicConfig não deve criar StreamHandler para stderr inexistente"
+        assert not any(type(h) is logging.StreamHandler for h in root.handlers), (
+            "basicConfig não deve criar StreamHandler para stderr inexistente"
+        )
         assert (tmp_path / "logs" / "printgest-api.log").exists()
     finally:
         root.handlers = handlers_originais
@@ -93,7 +91,8 @@ def test_configurar_logging_sobrevive_a_stderr_none():
         # Arquivo rotativo + console (com stderr nulo) sempre são instalados.
         assert any(isinstance(h, logging.FileHandler) for h in root.handlers)
         assert any(
-            isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
+            isinstance(h, logging.StreamHandler)
+            and not isinstance(h, logging.FileHandler)
             for h in root.handlers
         )
     finally:

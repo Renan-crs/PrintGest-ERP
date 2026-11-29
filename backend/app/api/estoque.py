@@ -15,10 +15,14 @@ from app.schemas.common import ItemResponse, ListaResponse, MetaPaginacao
 from app.schemas.estoque import (
     EstoqueLinhaOut,
     EstoqueResumoOut,
+    FilialOpcaoOut,
     KardexOut,
     MovimentacaoOut,
     MovimentarIn,
+    PedidoReposicaoIn,
+    PedidoReposicaoOut,
     ReposicaoOut,
+    StatusEstoqueFiltro,
     TransferenciaIn,
     TransferenciaOut,
 )
@@ -38,6 +42,7 @@ def consultar(
     q: str | None = None,
     categoria_id: int | None = None,
     abaixo_minimo: bool = False,
+    status: StatusEstoqueFiltro | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> ListaResponse[EstoqueLinhaOut]:
@@ -47,6 +52,7 @@ def consultar(
         q=q,
         categoria_id=categoria_id,
         abaixo_minimo=abaixo_minimo,
+        status=status,
         limit=limit,
         offset=offset,
     )
@@ -62,6 +68,7 @@ def resumo(
     q: str | None = None,
     categoria_id: int | None = None,
     abaixo_minimo: bool = False,
+    status: StatusEstoqueFiltro | None = None,
 ) -> ItemResponse[EstoqueResumoOut]:
     return ItemResponse(
         data=estoque_service.resumo(
@@ -70,6 +77,7 @@ def resumo(
             q=q,
             categoria_id=categoria_id,
             abaixo_minimo=abaixo_minimo,
+            status=status,
         )
     )
 
@@ -94,6 +102,31 @@ def reposicao(
     return ListaResponse(
         data=itens, meta=MetaPaginacao(total=total, limit=limit, offset=offset)
     )
+
+
+@router.get("/filiais", response_model=ListaResponse[FilialOpcaoOut])
+def filiais_para_transferencia(db: DbDep, filial: FilialDep):
+    """Filiais ativas (exceto a atual) para o seletor de transferência."""
+    itens = estoque_service.filiais_para_transferencia(db, filial_id=filial)
+    return ListaResponse(
+        data=itens, meta=MetaPaginacao(total=len(itens), limit=200, offset=0)
+    )
+
+
+@router.post(
+    "/pedido-compra", response_model=ItemResponse[PedidoReposicaoOut], status_code=201
+)
+def gerar_pedido_compra(
+    payload: PedidoReposicaoIn,
+    db: DbDep,
+    filial: FilialDep,
+    usuario: UsuarioDep,
+):
+    """Gera pedido de compra em rascunho a partir da reposição de estoque."""
+    pedido = estoque_service.gerar_pedido_reposicao(
+        db, filial_id=filial, usuario_id=usuario.id, dados=payload
+    )
+    return ItemResponse(data=pedido)
 
 
 @router.post("/movimentar", response_model=ItemResponse[MovimentacaoOut])
@@ -149,7 +182,7 @@ def transferencias(
         db, filial_id=filial, limit=limit, offset=offset
     )
     return ListaResponse(
-        data=itens,
+        data=[transferencia_service.para_out(db, doc) for doc in itens],
         meta=MetaPaginacao(
             total=transferencia_service.contar(db, filial_id=filial),
             limit=limit,
@@ -158,7 +191,9 @@ def transferencias(
     )
 
 
-@router.post("/transferencias", response_model=ItemResponse[TransferenciaOut], status_code=201)
+@router.post(
+    "/transferencias", response_model=ItemResponse[TransferenciaOut], status_code=201
+)
 def transferir(
     payload: TransferenciaIn,
     db: DbDep,
@@ -168,20 +203,24 @@ def transferir(
     doc = transferencia_service.registrar_saida(
         db, filial_id=filial, dados=payload, usuario_id=usuario.id
     )
-    return ItemResponse(data=doc)
+    return ItemResponse(data=transferencia_service.para_out(db, doc))
 
 
-@router.post("/transferencias/{item_id}/receber", response_model=ItemResponse[TransferenciaOut])
+@router.post(
+    "/transferencias/{item_id}/receber", response_model=ItemResponse[TransferenciaOut]
+)
 def receber(item_id: int, db: DbDep, filial: FilialDep, usuario: UsuarioDep):
     doc = transferencia_service.confirmar_recebimento(
         db, item_id=item_id, filial_id=filial, usuario_id=usuario.id
     )
-    return ItemResponse(data=doc)
+    return ItemResponse(data=transferencia_service.para_out(db, doc))
 
 
-@router.post("/transferencias/{item_id}/cancelar", response_model=ItemResponse[TransferenciaOut])
+@router.post(
+    "/transferencias/{item_id}/cancelar", response_model=ItemResponse[TransferenciaOut]
+)
 def cancelar(item_id: int, db: DbDep, filial: FilialDep, usuario: UsuarioDep):
     doc = transferencia_service.cancelar(
         db, item_id=item_id, filial_id=filial, usuario_id=usuario.id
     )
-    return ItemResponse(data=doc)
+    return ItemResponse(data=transferencia_service.para_out(db, doc))

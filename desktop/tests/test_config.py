@@ -12,8 +12,6 @@ import json
 
 import httpx
 import pytest
-from PySide6.QtWidgets import QInputDialog, QMessageBox
-
 from printgest.core.api import Api
 from printgest.ui.modulos.configuracao import (
     PaginaConfiguracoes,
@@ -23,6 +21,7 @@ from printgest.ui.modulos.configuracao import (
     PaginaReajuste,
     PaginaUsuarios,
 )
+from PySide6.QtWidgets import QInputDialog, QMessageBox
 
 EMPRESA = {
     "id": 1,
@@ -149,7 +148,12 @@ def _handler(request: httpx.Request) -> httpx.Response:
         payload = _corpo(request)
         ESTADO["payloads"].append(payload)
         for chave, valor in payload.items():
-            if valor is None and chave in ("razao_social", "cnpj", "ambiente_fiscal", "ativa"):
+            if valor is None and chave in (
+                "razao_social",
+                "cnpj",
+                "ambiente_fiscal",
+                "ativa",
+            ):
                 continue  # coluna NOT NULL não é apagada
             ESTADO["empresa"][chave] = valor
         return _item(ESTADO["empresa"])
@@ -248,8 +252,13 @@ def _handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(404, json={"detail": "não encontrado"})
         if sufixo == "testar" and metodo == "POST":
             return _item(
-                {"ok": True, "status_http": 200, "mensagem": "Conexão OK.",
-                 "testado_em": "2026-11-17T10:01:00Z", "segredo_exposto": False}
+                {
+                    "ok": True,
+                    "status_http": 200,
+                    "mensagem": "Conexão OK.",
+                    "testado_em": "2026-11-17T10:01:00Z",
+                    "segredo_exposto": False,
+                }
             )
         if sufixo == "eventos" and metodo == "GET":
             return _paginado([])
@@ -258,7 +267,9 @@ def _handler(request: httpx.Request) -> httpx.Response:
         if metodo == "PUT":
             payload = _corpo(request)
             ESTADO.setdefault("integracoes_payloads", []).append(payload)
-            alvo.update({k: v for k, v in payload.items() if not k.startswith("remover")})
+            alvo.update(
+                {k: v for k, v in payload.items() if not k.startswith("remover")}
+            )
             if payload.get("credencial"):
                 alvo["credencial_mascara"] = "••••" + payload["credencial"][-4:]
                 alvo["tem_credencial"] = True
@@ -523,7 +534,6 @@ def test_usuarios_cria_com_login_e_senha(app, pumpar):
     assert payload["login"] == "novo.op"
     assert payload["senha"] == "senha12345"
     assert payload["nivel_acesso"] == "operador"
-
 
 
 # ------------------------------------------------- integrações (PRD v3.3 §3.6)

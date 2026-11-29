@@ -4,7 +4,8 @@ Busca textual é sempre aplicada sobre colunas indexadas (ver models), com ILIKE
 padrão exigido pelas listas do sistema (busca rápida por código/nome/documento).
 """
 
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_

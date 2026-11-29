@@ -15,13 +15,13 @@ class FichaConsumoIn(BaseModel):
     produto_id: int = Field(gt=0)
     insumo_id: int = Field(gt=0)
     quantidade_por_unidade: Decimal = Field(gt=0)
-    perda_percentual: Decimal = Field(default=Decimal("0"), ge=0, le=100)
-    custo_processo_unitario: Decimal = Field(default=Decimal("0"), ge=0)
+    perda_percentual: Decimal = Field(default=Decimal(0), ge=0, le=100)
+    custo_processo_unitario: Decimal = Field(default=Decimal(0), ge=0)
     vigencia_inicio: datetime | None = None
     vigencia_fim: datetime | None = None
 
     @model_validator(mode="after")
-    def _insumo_diferente_do_produto(self) -> "FichaConsumoIn":
+    def _insumo_diferente_do_produto(self) -> FichaConsumoIn:
         if self.insumo_id == self.produto_id:
             raise ValueError("O insumo não pode ser o próprio produto.")
         return self
@@ -48,7 +48,7 @@ class BaixarConsumoIn(BaseModel):
     motivo_perda: str | None = Field(default=None, max_length=255)
 
     @model_validator(mode="after")
-    def _quantidades_validas(self) -> "BaixarConsumoIn":
+    def _quantidades_validas(self) -> BaixarConsumoIn:
         if self.quantidades and any(q < 0 for q in self.quantidades.values()):
             raise ValueError("Quantidades não podem ser negativas.")
         return self

@@ -9,11 +9,9 @@ falham. Aqui o SQL é executado de verdade.
 import json
 import re
 import uuid
-from datetime import datetime, timezone
 
 import psycopg
 import pytest
-from sqlalchemy.orm import sessionmaker
 
 from app.core import cofre_sync
 from app.core.config import settings
@@ -132,9 +130,7 @@ def test_envio_real_e_ciclo_completo(consolidado):
         # Descida aplicou no cadastro local da filial.
         conn = psycopg.connect(consolidado)
         try:
-            descida = consolidacao_service.descer_mestres(
-                db, filial_id=1, conexao=conn
-            )
+            descida = consolidacao_service.descer_mestres(db, filial_id=1, conexao=conn)
         finally:
             conn.close()
         assert descida["ok"] is True

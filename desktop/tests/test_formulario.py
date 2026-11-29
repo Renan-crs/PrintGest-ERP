@@ -4,16 +4,14 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from PySide6.QtWidgets import QGridLayout
-
 from printgest.ui.formulario import (
     CampoCheck,
     CampoTelefone,
     CampoTexto,
     dispor_campos,
-    grade_campos,
     formatar_data_iso,
     formatar_telefone,
+    grade_campos,
     limpo,
     numero,
     para_decimal,
@@ -34,7 +32,7 @@ def test_para_decimal_aceita_formato_brasileiro():
     assert para_decimal("1.500,00") == Decimal("1500.00")
     assert para_decimal("R$ 1.234,56") == Decimal("1234.56")
     assert para_decimal("84,70") == Decimal("84.70")
-    assert para_decimal("38") == Decimal("38")
+    assert para_decimal("38") == Decimal(38)
 
 
 def test_para_decimal_invalido_vira_none():

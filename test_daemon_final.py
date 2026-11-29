@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 """Teste de conexão do daemon com o backend"""
+
 import sys
-sys.path.insert(0, 'C:\\Compart\\Projetos\\Printgest/desktop')
+
+sys.path.insert(0, "C:\\Compart\\Projetos\\Printgest/desktop")
 
 from printgest.core import daemon
 
@@ -17,17 +19,19 @@ print(f"   Resultado: {'✅ SAUDÁVEL' if saude else '❌ INDISPONÍVEL'}")
 if saude:
     print("\n2. Testando porta fallback TCP...")
     import socket
+
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(1.0)
-    result = sock.connect_ex(('127.0.0.1', 8000))
+    result = sock.connect_ex(("127.0.0.1", 8000))
     sock.close()
     print(f"   Porta 8000: {'✅ ABERTA' if result == 0 else '❌ FECHADA'}")
 else:
     print("\n2. Backend não respondendo - verificando porta...")
     import socket
+
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(1.0)
-    result = sock.connect_ex(('127.0.0.1', 8000))
+    result = sock.connect_ex(("127.0.0.1", 8000))
     sock.close()
     print(f"   Porta 8000: {'✅ ABERTA' if result == 0 else '❌ FECHADA'}")
 

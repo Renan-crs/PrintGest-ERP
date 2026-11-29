@@ -6,11 +6,10 @@ import json
 
 import httpx
 import pytest
-from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton
-
 from printgest.core.api import Api
 from printgest.core.dominio import ordem_servico as dominio_os
-from printgest.ui.modulos.os import PaginaOS, PaginaOrcamento
+from printgest.ui.modulos.os import PaginaOrcamento, PaginaOS
+from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton
 
 _OSS = [
     {
@@ -39,8 +38,22 @@ _OSS = [
             }
         ],
     },
-    {"id": 2, "numero": 1045, "tipo": "os", "status": "producao", "cliente_id": None, "cliente_nome": "Biz"},
-    {"id": 6, "numero": 3100, "tipo": "orcamento", "status": "aberto", "cliente_id": 2, "cliente_nome": "Biz"},
+    {
+        "id": 2,
+        "numero": 1045,
+        "tipo": "os",
+        "status": "producao",
+        "cliente_id": None,
+        "cliente_nome": "Biz",
+    },
+    {
+        "id": 6,
+        "numero": 3100,
+        "tipo": "orcamento",
+        "status": "aberto",
+        "cliente_id": 2,
+        "cliente_nome": "Biz",
+    },
     {
         "id": 8,
         "numero": 3101,
@@ -98,21 +111,37 @@ def _handler(request: httpx.Request) -> httpx.Response:
             linhas = [o for o in linhas if o["status"] == params["status"]]
         return httpx.Response(
             200,
-            json={"data": linhas, "meta": {"total": len(linhas), "limit": 50, "offset": 0}},
-        )
-    if request.method == "GET" and request.url.path in ("/v1/clientes", "/v1/pdv/clientes"):
-        return httpx.Response(
-            200, json={"data": _CLIENTES, "meta": {"total": 2, "limit": 50, "offset": 0}}
+            json={
+                "data": linhas,
+                "meta": {"total": len(linhas), "limit": 50, "offset": 0},
+            },
         )
     if request.method == "GET" and request.url.path in (
-        "/v1/funcionarios", "/v1/pdv/funcionarios"
+        "/v1/clientes",
+        "/v1/pdv/clientes",
     ):
         return httpx.Response(
-            200, json={"data": _FUNCIONARIOS, "meta": {"total": 2, "limit": 50, "offset": 0}}
+            200,
+            json={"data": _CLIENTES, "meta": {"total": 2, "limit": 50, "offset": 0}},
         )
-    if request.method == "GET" and request.url.path in ("/v1/produtos", "/v1/pdv/produtos"):
+    if request.method == "GET" and request.url.path in (
+        "/v1/funcionarios",
+        "/v1/pdv/funcionarios",
+    ):
         return httpx.Response(
-            200, json={"data": _PRODUTOS, "meta": {"total": 2, "limit": 50, "offset": 0}}
+            200,
+            json={
+                "data": _FUNCIONARIOS,
+                "meta": {"total": 2, "limit": 50, "offset": 0},
+            },
+        )
+    if request.method == "GET" and request.url.path in (
+        "/v1/produtos",
+        "/v1/pdv/produtos",
+    ):
+        return httpx.Response(
+            200,
+            json={"data": _PRODUTOS, "meta": {"total": 2, "limit": 50, "offset": 0}},
         )
     if request.method == "GET" and request.url.path == "/v1/os/8":
         return httpx.Response(200, json={"data": next(o for o in _OSS if o["id"] == 8)})
@@ -210,11 +239,15 @@ def test_filtro_por_status_vai_ao_daemon(app, pumpar, pagina):
     pumpar(lambda: pagina._tabela.rowCount() == 1)
     # Contadores disparam consultas auxiliares; valida a requisição de filtro.
     params_list = [r.url.params for r in _GETS]
-    assert any(p.get("status") == "producao" and p.get("tipo") == "os" for p in params_list)
+    assert any(
+        p.get("status") == "producao" and p.get("tipo") == "os" for p in params_list
+    )
 
 
 def test_selecionar_linha_preenche_formulario(app, pumpar, pagina):
-    pumpar(lambda: pagina._tabela.rowCount() == 2 and pagina._cliente.widget.count() == 2)
+    pumpar(
+        lambda: pagina._tabela.rowCount() == 2 and pagina._cliente.widget.count() == 2
+    )
     pagina._tabela.selectRow(0)
     pumpar(lambda: pagina._editando_id == 1)
     assert pagina._cliente.valor() == 1
@@ -228,9 +261,11 @@ def test_selecionar_linha_preenche_formulario(app, pumpar, pagina):
 
 def test_nova_os_posta_com_itens_e_cliente(app, pumpar, pagina):
     pumpar(
-        lambda: pagina._tabela.rowCount() == 2
-        and pagina._cliente.widget.count() == 2
-        and pagina._itens._combo_produto.count() > 1
+        lambda: (
+            pagina._tabela.rowCount() == 2
+            and pagina._cliente.widget.count() == 2
+            and pagina._itens._combo_produto.count() > 1
+        )
     )
     pagina._btn_novo.click()
     pagina._cliente.definir(1)
@@ -242,7 +277,11 @@ def test_nova_os_posta_com_itens_e_cliente(app, pumpar, pagina):
     pagina._itens._qtd.setText("3")
     pagina._itens._unit.setText("10")
     pagina._itens._dimensoes.setText("1.00x2.00")
-    [b for b in pagina._itens.findChildren(QPushButton) if b.text() == "+ Adicionar Novo Item"][0].click()
+    next(
+        b
+        for b in pagina._itens.findChildren(QPushButton)
+        if b.text() == "+ Adicionar Novo Item"
+    ).click()
     pumpar(lambda: len(pagina._itens.valor()) == 1)
 
     pagina._btn_salvar.click()
@@ -285,7 +324,9 @@ def test_cancelar_os_exclui_registro(app, pumpar, pagina, monkeypatch):
     assert _ESCRITAS[-1][1] == "1"
 
 
-def test_cliente_bloqueado_abre_modal_e_bloqueia_salvar(app, pumpar, pagina, monkeypatch):
+def test_cliente_bloqueado_abre_modal_e_bloqueia_salvar(
+    app, pumpar, pagina, monkeypatch
+):
     avisos = []
 
     class Falso:
@@ -293,7 +334,9 @@ def test_cliente_bloqueado_abre_modal_e_bloqueia_salvar(app, pumpar, pagina, mon
 
         @staticmethod
         def warning(*args, **_kwargs):
-            avisos.append((args[1] if len(args) > 1 else "", args[2] if len(args) > 2 else ""))
+            avisos.append(
+                (args[1] if len(args) > 1 else "", args[2] if len(args) > 2 else "")
+            )
 
         @staticmethod
         def information(*_args, **_kwargs):
@@ -307,9 +350,7 @@ def test_cliente_bloqueado_abre_modal_e_bloqueia_salvar(app, pumpar, pagina, mon
     pumpar(lambda: pagina._cliente.widget.count() == 2)
     # Injeta o flag sem alterar o catálogo compartilhado dos outros testes.
     pagina._cliente_flags[3] = (False, False, None, True)
-    pagina._cliente.alterar_opcoes(
-        [(1, "Ana"), (2, "Biz"), (3, "Bloqueado")]
-    )
+    pagina._cliente.alterar_opcoes([(1, "Ana"), (2, "Biz"), (3, "Bloqueado")])
     pagina._novo()
     pagina._cliente.definir(3)
     app.processEvents()
@@ -354,9 +395,11 @@ def test_orcamento_envia_tipo_orcamento_no_post(app, pumpar):
     api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "x", "login": "x"}})
     pagina = PaginaOrcamento(api)
     pumpar(
-        lambda: pagina._tabela.rowCount() == 2
-        and pagina._cliente.widget.count() == 2
-        and pagina._itens._combo_produto.count() > 1
+        lambda: (
+            pagina._tabela.rowCount() == 2
+            and pagina._cliente.widget.count() == 2
+            and pagina._itens._combo_produto.count() > 1
+        )
     )
     pagina._btn_novo.click()
     pagina._cliente.definir(2)
@@ -364,7 +407,11 @@ def test_orcamento_envia_tipo_orcamento_no_post(app, pumpar):
     combo.setCurrentIndex(combo.findData(6))
     pagina._itens._qtd.setText("1")
     pagina._itens._unit.setText("84")
-    [b for b in pagina._itens.findChildren(QPushButton) if b.text() == "+ Adicionar Novo Item"][0].click()
+    next(
+        b
+        for b in pagina._itens.findChildren(QPushButton)
+        if b.text() == "+ Adicionar Novo Item"
+    ).click()
     pumpar(lambda: len(pagina._itens.valor()) == 1)
     pagina._btn_salvar.click()
     pumpar(lambda: any(escr[0] == "POST" for escr in _ESCRITAS))
@@ -381,7 +428,9 @@ def _adicionar_item(pagina, produto_id=5, qtd="1", unit="10"):
     pagina._itens._qtd.setText(qtd)
     pagina._itens._unit.setText(unit)
     botoes = [
-        b for b in pagina._itens.findChildren(QPushButton) if b.text() == "+ Adicionar Novo Item"
+        b
+        for b in pagina._itens.findChildren(QPushButton)
+        if b.text() == "+ Adicionar Novo Item"
     ]
     botoes[0].click()
 
@@ -407,9 +456,11 @@ def test_os_exige_confirmacao_para_cliente_com_sinal(app, pumpar, pagina, monkey
     monkeypatch.setattr("printgest.ui.modulos.pagina_crud.QMessageBox", Falso)
 
     pumpar(
-        lambda: pagina._tabela.rowCount() == 2
-        and pagina._cliente.widget.count() == 2
-        and pagina._itens._combo_produto.count() > 1
+        lambda: (
+            pagina._tabela.rowCount() == 2
+            and pagina._cliente.widget.count() == 2
+            and pagina._itens._combo_produto.count() > 1
+        )
     )
     pagina._btn_novo.click()
     pagina._cliente.definir(2)
@@ -424,9 +475,11 @@ def test_os_exige_confirmacao_para_cliente_com_sinal(app, pumpar, pagina, monkey
 
 def test_os_confirmada_envia_pagamento_confirmado(app, pumpar, pagina):
     pumpar(
-        lambda: pagina._tabela.rowCount() == 2
-        and pagina._cliente.widget.count() == 2
-        and pagina._itens._combo_produto.count() > 1
+        lambda: (
+            pagina._tabela.rowCount() == 2
+            and pagina._cliente.widget.count() == 2
+            and pagina._itens._combo_produto.count() > 1
+        )
     )
     pagina._btn_novo.click()
     pagina._cliente.definir(2)
@@ -447,10 +500,7 @@ def test_os_confirmada_envia_pagamento_confirmado(app, pumpar, pagina):
 
 def test_rotulos_dos_status_da_arte():
     assert dominio_os.rotulo_status("aguardando_arte") == "Aguardando arte"
-    assert (
-        dominio_os.rotulo_status("aguardando_aprovacao")
-        == "Aguardando aprovação"
-    )
+    assert dominio_os.rotulo_status("aguardando_aprovacao") == "Aguardando aprovação"
 
 
 def test_proximo_status_encadeia_a_arte():
@@ -472,13 +522,12 @@ def test_filtros_da_pagina_incluem_estados_da_arte(app):
     assert "aguardando_arte" in codigos
     assert "aguardando_aprovacao" in codigos
 
+
 def test_cliente_autocomplete_busca_e_preenche_contato(app, monkeypatch):
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: None)
     """Fase 1: debounce remoto + autopreenchimento de telefone/e-mail."""
-    import json as _json
 
     import httpx as _httpx
-
     from printgest.core.api import Api
     from printgest.ui.modulos.os import PaginaOS
 
@@ -489,14 +538,24 @@ def test_cliente_autocomplete_busca_e_preenche_contato(app, monkeypatch):
         if p == "/v1/clientes":
             q = request.url.params.get("q", "")
             chamadas.append(q)
-            return _httpx.Response(200, json={
-                "data": [{
-                    "id": 55, "nome_razao": "Ana Lima", "cpf_cnpj": None,
-                    "telefone": "(11) 99999-1234", "email": "ana@exemplo.com",
-                    "pagamento_adiantado": False, "sinal": False, "sinal_pct": "50",
-                }],
-                "meta": {"total": 1, "limit": 20, "offset": 0},
-            })
+            return _httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": 55,
+                            "nome_razao": "Ana Lima",
+                            "cpf_cnpj": None,
+                            "telefone": "(11) 99999-1234",
+                            "email": "ana@exemplo.com",
+                            "pagamento_adiantado": False,
+                            "sinal": False,
+                            "sinal_pct": "50",
+                        }
+                    ],
+                    "meta": {"total": 1, "limit": 20, "offset": 0},
+                },
+            )
         return _httpx.Response(200, json={"data": [], "meta": {"total": 0}})
 
     api = Api(base_url="http://daemon.test", transport=_httpx.MockTransport(handler))
@@ -520,12 +579,10 @@ def test_cliente_autocomplete_busca_e_preenche_contato(app, monkeypatch):
 def test_cliente_sem_correspondencia_sugere_novo(app, monkeypatch):
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: None)
     import httpx as _httpx
-
     from printgest.core.api import Api
     from printgest.ui.modulos.os import PaginaOS
 
     def handler(request):
-        p = request.url.path
         return _httpx.Response(200, json={"data": [], "meta": {"total": 0}})
 
     api = Api(base_url="http://daemon.test", transport=_httpx.MockTransport(handler))
@@ -643,7 +700,8 @@ def test_salvar_pergunta_cadastro_rapido_de_cliente(app, monkeypatch, pagina_orc
         "question",
         staticmethod(
             lambda *args, **kwargs: (
-                perguntas.append(args), QMessageBox.StandardButton.No
+                perguntas.append(args),
+                QMessageBox.StandardButton.No,
             )[1]
         ),
     )
@@ -656,7 +714,9 @@ def test_salvar_pergunta_cadastro_rapido_de_cliente(app, monkeypatch, pagina_orc
     assert perguntas and "Cadastrar" in perguntas[0][2]
 
 
-def test_cliente_sem_correspondencia_marca_novo_no_orcamento_novo(app, pagina_orcamento):
+def test_cliente_sem_correspondencia_marca_novo_no_orcamento_novo(
+    app, pagina_orcamento
+):
     pagina_orcamento._novo()
     pagina_orcamento._cliente.combo.setEditText("Raquel Alves")
     pagina_orcamento._cliente._buscar()
@@ -698,7 +758,12 @@ def test_formas_pagamento_espelham_enum_do_backend():
     """Nenhuma forma inválida (transferencia/cheque/outro) ou faltando (fiado)."""
     valores = [codigo for codigo, _rotulo in dominio_os.FORMAS_PAGAMENTO]
     assert set(valores) == {
-        "dinheiro", "cartao_credito", "cartao_debito", "pix", "boleto", "fiado"
+        "dinheiro",
+        "cartao_credito",
+        "cartao_debito",
+        "pix",
+        "boleto",
+        "fiado",
     }
     from printgest.core.dominio import FORMAS_PAGAMENTO_LABEL
 
@@ -708,29 +773,37 @@ def test_formas_pagamento_espelham_enum_do_backend():
 def test_padrao_usuario_vem_da_property_api(app):
     """`Api.usuario` é dict (@property), não método — padrões devem ser aplicados."""
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
-    api.autenticar({
-        "token": "tok",
-        "usuario": {"id": 1, "nome": "x", "login": "x", "funcionario_id": 10},
-    })
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {"id": 1, "nome": "x", "login": "x", "funcionario_id": 10},
+        }
+    )
     pagina = PaginaOrcamento(api)
     pagina._btn_novo.click()
-    assert any(
-        campo.valor() == 10
-        for campo in (pagina._vendedor, pagina._atendente)
-    )
+    assert any(campo.valor() == 10 for campo in (pagina._vendedor, pagina._atendente))
 
 
 def test_detalhe_422_listado_de_forma_legivel():
     import httpx
-
     from printgest.core.api import _detalhe
 
     resposta = httpx.Response(
         422,
-        json={"detail": [
-            {"loc": ["body", "cliente_nome_avulso"], "msg": "Field required", "type": "missing"},
-            {"loc": ["body", "itens"], "msg": "List should have at least 1 item", "type": "too_short"},
-        ]},
+        json={
+            "detail": [
+                {
+                    "loc": ["body", "cliente_nome_avulso"],
+                    "msg": "Field required",
+                    "type": "missing",
+                },
+                {
+                    "loc": ["body", "itens"],
+                    "msg": "List should have at least 1 item",
+                    "type": "too_short",
+                },
+            ]
+        },
     )
     texto = _detalhe(resposta)
     assert "cliente_nome_avulso" in texto

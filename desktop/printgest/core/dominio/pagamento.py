@@ -7,11 +7,10 @@ para separar regras de negócio da camada de apresentação.
 
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from typing import Literal
 
 from printgest.core.dominio import FORMAS_PAGAMENTO
-
 
 # Tipos de condição de pagamento suportados
 TIPO_CONDICAO = Literal["adiantado", "sinal", "parcelado", "recebimento"]
@@ -54,16 +53,18 @@ def validar_condicao_pagamento(
 
 def calcular_valor_sinal(valor_total: float, percentual_sinal: float) -> float:
     """Calcula valor do sinal baseado em percentual do total."""
-    return round(valor_total * (Decimal(str(percentual_sinal)) / Decimal("100")), 2)
+    return round(valor_total * (Decimal(str(percentual_sinal)) / Decimal(100)), 2)
 
 
-def calcular_parcelas(valor_total: float, n_parcelas: int, juros_ao_mes: float = 0) -> list[float]:
+def calcular_parcelas(
+    valor_total: float, n_parcelas: int, juros_ao_mes: float = 0
+) -> list[float]:
     """Calcula valor das parcelas (sem juros por padrão)."""
     if n_parcelas <= 0:
         return []
-    valor = Decimal(str(juros_ao_mes))
+    Decimal(str(juros_ao_mes))
     # TODO: implementar juros compostos se necessário
-    valor_parcela = (Decimal("1") / n_parcelas).quantize(Decimal("0.01"))
+    valor_parcela = (Decimal(1) / n_parcelas).quantize(Decimal("0.01"))
     return [float(valor_parcela) for _ in range(n_parcelas)]
 
 
@@ -72,7 +73,9 @@ def calcular_troco(valor_recebido: float, valor_total: float) -> float:
     return round(valor_recebido - valor_total, 2)
 
 
-def validar_pagamento_recebido(valor_recebido: float, valor_total: float) -> tuple[bool, str | None]:
+def validar_pagamento_recebido(
+    valor_recebido: float, valor_total: float
+) -> tuple[bool, str | None]:
     """Valida se valor recebido cobre o total. Retorna (ok, msg_erro)."""
     if valor_recebido < 0:
         return False, "Valor recebido não pode ser negativo."
@@ -84,6 +87,7 @@ def validar_pagamento_recebido(valor_recebido: float, valor_total: float) -> tup
 def calcular_troco_formatado(valor_recebido: float, valor_total: float) -> str:
     """Retorna troco formatado como moeda (ex.: 'R$ 12,34')."""
     from printgest.ui.formulario import formatar_moeda
+
     troco = calcular_troco(valor_recebido, sum(valor_total))
     return formatar_moeda(troco) if troco > 0 else "R$ 0,00"
 
@@ -109,12 +113,12 @@ CONDICAO_PAGAMENTO_DEFAULTS = {
 }
 
 __all__ = [
-    "validar_condicao_pagamento",
-    "calcular_valor_sinal",
+    "FORMAS_PAGAMENTO_LABEL",
+    "TIPOS_CONDICAO_LABEL",
     "calcular_parcelas",
     "calcular_troco",
-    "validar_pagamento_recebido",
     "calcular_troco_formatado",
-    "TIPOS_CONDICAO_LABEL",
-    "FORMAS_PAGAMENTO_LABEL",
+    "calcular_valor_sinal",
+    "validar_condicao_pagamento",
+    "validar_pagamento_recebido",
 ]

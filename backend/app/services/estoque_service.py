@@ -20,18 +20,23 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.models.cadastros import (
+    Fornecedor,
     MovimentoEstoque,
     Produto,
     ProdutoCategoria,
     ProdutoEstoque,
 )
-from app.models.core import Usuario
-from app.models.enums import OrigemMov, TipoMovEstoque, TipoProduto
+from app.models.core import Filial, Usuario
+from app.models.enums import OrigemMov, StatusPedido, TipoMovEstoque, TipoProduto
+from app.models.movimento import PedidoCompra, PedidoCompraItem
 from app.schemas.estoque import (
     EstoqueLinhaOut,
     EstoqueResumoOut,
+    FilialOpcaoOut,
     KardexOut,
     MovimentarIn,
+    PedidoReposicaoIn,
+    PedidoReposicaoOut,
     ReposicaoOut,
 )
 
@@ -90,6 +95,7 @@ def _rows_produtos(
     q: str | None = None,
     categoria_id: int | None = None,
     abaixo_minimo: bool = False,
+    status: str | None = None,
 ) -> Any:
     """Linhas (Produto + categoria + saldo/reservado) dos insumos da filial."""
     filtros = [
@@ -135,6 +141,18 @@ def _rows_produtos(
     )
     if abaixo_minimo:
         qry = qry.filter(saldo_expr < Produto.estoque_minimo)
+    # Filtro granular por severidade — usa as MESMAS regras de `_status` para
+    # que a grade e os KPIs nunca discordem do status exibido em cada linha.
+    if status == "critico":
+        qry = qry.filter(saldo_expr < Produto.estoque_minimo)
+    elif status == "atencao":
+        qry = qry.filter(
+            Produto.estoque_minimo > 0,
+            saldo_expr >= Produto.estoque_minimo,
+            saldo_expr < Produto.estoque_minimo * Decimal("1.5"),
+        )
+    elif status == "normal":
+        qry = qry.filter(saldo_expr >= Produto.estoque_minimo * Decimal("1.5"))
     return qry
 
 
@@ -171,11 +189,17 @@ def consultar(
     q: str | None = None,
     categoria_id: int | None = None,
     abaixo_minimo: bool = False,
+    status: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[EstoqueLinhaOut], int]:
     qry = _rows_produtos(
-        db, filial_id, q=q, categoria_id=categoria_id, abaixo_minimo=abaixo_minimo
+        db,
+        filial_id,
+        q=q,
+        categoria_id=categoria_id,
+        abaixo_minimo=abaixo_minimo,
+        status=status,
     )
     total = qry.count()
     linhas = qry.order_by(Produto.nome.asc()).offset(offset).limit(limit).all()
@@ -189,26 +213,42 @@ def resumo(
     q: str | None = None,
     categoria_id: int | None = None,
     abaixo_minimo: bool = False,
+    status: str | None = None,
 ) -> EstoqueResumoOut:
     rows = _rows_produtos(
-        db, filial_id, q=q, categoria_id=categoria_id, abaixo_minimo=abaixo_minimo
+        db,
+        filial_id,
+        q=q,
+        categoria_id=categoria_id,
+        abaixo_minimo=abaixo_minimo,
+        status=status,
     ).all()
     total_itens = len(rows)
     itens_ativos = sum(1 for r in rows if r.ativo)
     total_bobinas = sum(1 for r in rows if r.dimensoes)
-    abaixo = sum(
-        1 for r in rows if _q(Decimal(r.saldo)) < _q(Decimal(r.estoque_minimo))
-    )
-    valor = sum(
-        (_money(_q(Decimal(r.saldo)) * _money(Decimal(r.preco_custo))) for r in rows),
-        Decimal("0.00"),
-    )
+
+    severidades = {
+        "critico": 0,
+        "atencao": 0,
+        "normal": 0,
+    }
+    valor = Decimal("0.00")
+    disponivel = Decimal("0.000")
+    for r in rows:
+        saldo = _q(Decimal(r.saldo))
+        minimo = _q(Decimal(r.estoque_minimo))
+        severidades[_status(saldo, minimo)] += 1
+        valor += _money(saldo * _money(Decimal(r.preco_custo)))
+        disponivel += _q(saldo - _q(Decimal(r.reservado)))
     return EstoqueResumoOut(
         total_itens=total_itens,
         itens_ativos=itens_ativos,
         valor_total=_money(valor),
         total_bobinas=total_bobinas,
-        abaixo_minimo=abaixo,
+        abaixo_minimo=severidades["critico"],
+        atencao=severidades["atencao"],
+        normal=severidades["normal"],
+        disponivel_total=_q(disponivel),
     )
 
 
@@ -390,3 +430,92 @@ def reposicao(
         )
     total = len(resultado)
     return resultado[offset : offset + limit], total
+
+
+# ---------------------------------------------------------- apoio à transferência
+
+
+def filiais_para_transferencia(db: Session, filial_id: int) -> list[FilialOpcaoOut]:
+    """Filiais ativas (exceto a atual) para o seletor da tela de transferência."""
+    filiais = (
+        db.query(Filial)
+        .filter(Filial.ativa.is_(True), Filial.id != filial_id)
+        .order_by(Filial.nome.asc())
+        .all()
+    )
+    return [
+        FilialOpcaoOut(id=f.id, nome=f.nome, papel=str(f.papel) if f.papel else None)
+        for f in filiais
+    ]
+
+
+# ------------------------------------------- pedido de compra via reposição
+
+
+def gerar_pedido_reposicao(
+    db: Session, filial_id: int, usuario_id: int, dados: PedidoReposicaoIn
+) -> PedidoReposicaoOut:
+    """Cria pedido de compra em rascunho a partir da sugestão de reposição.
+
+    **Não movimenta estoque**: o pedido é uma intenção de compra; a baixa de
+    estoque só ocorre no recebimento da mercadoria (fluxo próprio).
+    """
+    if dados.fornecedor_id is not None:
+        fornecedor = (
+            db.query(Fornecedor)
+            .filter(
+                Fornecedor.id == dados.fornecedor_id,
+                Fornecedor.filial_id == filial_id,
+                Fornecedor.ativo.is_(True),
+            )
+            .first()
+        )
+        if fornecedor is None:
+            raise HTTPException(404, "Fornecedor não encontrado ou inativo.")
+
+    # Valida TODOS os produtos antes de gravar (evita pedido parcial).
+    produtos: dict[int, Produto] = {}
+    for item in dados.itens:
+        produto = _buscar_produto(db, filial_id, item.produto_id)
+        produtos[item.produto_id] = produto
+
+    valor_total = Decimal("0.00")
+    pedido = PedidoCompra(
+        filial_id=filial_id,
+        fornecedor_id=dados.fornecedor_id,
+        status=StatusPedido.ABERTO,
+        observacoes=dados.observacoes
+        or "Gerado a partir do relatório de reposição de estoque.",
+        solicitante_id=usuario_id,
+        itens=[],
+    )
+    db.add(pedido)
+    db.flush()  # id para os itens
+
+    for seq, item in enumerate(dados.itens, start=1):
+        produto = produtos[item.produto_id]
+        quantidade = _q(item.quantidade)
+        unitario = _money(Decimal(produto.preco_custo))
+        total_item = _money(quantidade * unitario)
+        valor_total += total_item
+        db.add(
+            PedidoCompraItem(
+                pedido_compra_id=pedido.id,
+                seq=seq,
+                produto_id=produto.id,
+                quantidade=quantidade,
+                valor_unitario=unitario,
+                valor_total=total_item,
+            )
+        )
+        db.flush()
+
+    pedido.valor_total = _money(valor_total)
+    db.commit()
+    db.refresh(pedido)
+    return PedidoReposicaoOut(
+        pedido_id=pedido.id,
+        numero=pedido.numero,
+        itens=len(dados.itens),
+        valor_total=pedido.valor_total,
+    )

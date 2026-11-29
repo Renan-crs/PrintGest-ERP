@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import httpx
-from PySide6.QtWidgets import QLabel
-
 from printgest.core.api import Api
 from printgest.ui.modulos.venda_balcao import PaginaVendaBalcao
+from PySide6.QtWidgets import QLabel
 
 _PRODUTOS = [
-    {"id": 5, "codigo": "B015", "nome": "Adesivo", "preco_venda": "100.00",
-     "tipo": "produto", "controla_estoque": False},
+    {
+        "id": 5,
+        "codigo": "B015",
+        "nome": "Adesivo",
+        "preco_venda": "100.00",
+        "tipo": "produto",
+        "controla_estoque": False,
+    },
 ]
 _ESCRITAS: list[dict] = []
 
@@ -21,12 +26,12 @@ def _handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"status": "ok"})
     if p.startswith("/v1/produtos") and request.method == "GET":
         return httpx.Response(
-            200, json={
-                "data": _PRODUTOS, "meta": {"total": 1, "limit": 50, "offset": 0}
-            }
+            200,
+            json={"data": _PRODUTOS, "meta": {"total": 1, "limit": 50, "offset": 0}},
         )
     if p == "/v1/vendas" and request.method == "POST":
         import json
+
         _ESCRITAS.append(json.loads(request.content))
         return httpx.Response(200, json={"data": {"id": 11, "numero": 2895}})
     if p.startswith("/v1/financeiro/caixa"):
@@ -39,15 +44,24 @@ def _handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}}
         )
-    return httpx.Response(200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}})
+    return httpx.Response(
+        200, json={"data": [], "meta": {"total": 0, "limit": 50, "offset": 0}}
+    )
 
 
 def _pagina():
     _ESCRITAS.clear()
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
     api.autenticar(
-        {"token": "t", "usuario": {"id": 1, "nome": "Admin", "login": "admin",
-                                   "nivel_acesso": "admin"}}
+        {
+            "token": "t",
+            "usuario": {
+                "id": 1,
+                "nome": "Admin",
+                "login": "admin",
+                "nivel_acesso": "admin",
+            },
+        }
     )
     return PaginaVendaBalcao(api, nivel="admin")
 
@@ -80,7 +94,8 @@ def test_payload_com_split_pagamento(app):
     payload = pagina._payload()
     assert payload["forma_pagamento"] == "dinheiro"
     assert [(p["forma_pagamento"], p["valor"]) for p in payload["pagamentos"]] == [
-        ("dinheiro", "60.00"), ("pix", "40.00")
+        ("dinheiro", "60.00"),
+        ("pix", "40.00"),
     ]
 
 
@@ -111,7 +126,8 @@ def test_elementos_visuais_de_toque(app):
     editor._entrada.setText("B015")
     editor._adicionar_pela_busca()
     remover = [
-        b for b in editor._tabela.findChildren(type(editor._btn_avulso))
+        b
+        for b in editor._tabela.findChildren(type(editor._btn_avulso))
         if b.accessibleName() == "Remover item"
     ]
     assert remover and remover[0].width() == 40
@@ -121,7 +137,8 @@ def test_explicacao_da_regra_aparece_apos_salvar(app):
     pagina = _pagina()
     pagina._salvo(
         {
-            "id": 11, "numero": 2895,
+            "id": 11,
+            "numero": 2895,
             "itens": [{"explicacao": ["Faixa 50-199: R$ 0,80"]}],
         },
         False,

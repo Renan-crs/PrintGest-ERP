@@ -9,6 +9,39 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.5.52] - 2026-11-28 — Refinamento do estoque e notificações centralizadas
+
+### Backend — Estoque
+- `GET /v1/estoque` e `/resumo` aceitam filtro `status` (`critico`, `atencao`,
+  `normal`) com as mesmas regras do status exibido na grade. Resumo passa a
+  devolver `atencao`, `normal` e `disponivel_total`.
+- Novo `GET /v1/estoque/filiais` (OPERADOR) para o seletor de transferência.
+- `TransferenciaOut` passa a incluir `produto_nome`, `filial_origem_nome` e
+  `filial_destino_nome`.
+- Novo `POST /v1/estoque/pedido-compra`: gera pedido em rascunho a partir da
+  reposição, sem movimentar estoque; valida produtos/fornecedor da mesma filial.
+- **Sem migration** — nenhuma coluna nova.
+
+### Desktop — Estoque
+- Consulta com filtros avançados (Categoria, Status), KPIs de Críticos/Atenção
+  e alerta proativo com atalho "Ver críticos".
+- Transferência com combos de filial/insumo e confirmação antes de receber
+  ou cancelar; grade mostra nomes em vez de IDs.
+- "Emitir Pedido" (F9) e "Pedido Consolidado" (F7) na reposição.
+
+### Desktop — Notificações
+- Novo sistema central de banners (`ui/notificacoes.py`): uma área única com
+  deduplicação por chave, severidades, ações e fechamento não bloqueante.
+- Notificação de atualização, alerta de estoque crítico e banners de modo
+  leitura/tolerância passam a usar a mesma central.
+
+### Validação
+Backend: 549 passed. Desktop: 597 passed, 4 xfailed. ruff limpo nos arquivos
+alterados. Instalador único `PrintGest-Setup-0.5.52.exe` (Servidor ou Estação
+no wizard).
+
+---
+
 ## [0.5.51] - 2026-11-28 — Bloqueio de novos pedidos por cliente
 
 ### Backend

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import httpx
 import pytest
-
 from printgest.core.api import Api
 from printgest.ui.modulos.clientes import PaginaClientes
 
@@ -39,7 +38,10 @@ def _handler(request: httpx.Request) -> httpx.Response:
         _GETS.append(request)
         return httpx.Response(
             200,
-            json={"data": _CLIENTES, "meta": {"total": len(_CLIENTES), "limit": 50, "offset": 0}},
+            json={
+                "data": _CLIENTES,
+                "meta": {"total": len(_CLIENTES), "limit": 50, "offset": 0},
+            },
         )
     if request.method == "POST" and request.url.path == "/v1/clientes":
         corpo = request.read().decode()

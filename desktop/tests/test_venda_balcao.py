@@ -6,11 +6,10 @@ import json
 
 import httpx
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton
-
 from printgest.core.api import Api
 from printgest.ui.modulos.venda_balcao import PaginaVendaBalcao
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton
 
 _VENDAS = [
     {
@@ -82,24 +81,42 @@ def _handler(request: httpx.Request) -> httpx.Response:
     if request.method == "GET" and request.url.path == "/v1/vendas":
         _GETS.append(request)
         status = request.url.params.get("status_venda")
-        linhas = _VENDAS if not status else [v for v in _VENDAS if v["status"] == status]
+        linhas = (
+            _VENDAS if not status else [v for v in _VENDAS if v["status"] == status]
+        )
         return httpx.Response(
             200,
-            json={"data": linhas, "meta": {"total": len(linhas), "limit": 50, "offset": 0}},
-        )
-    if request.method == "GET" and request.url.path in ("/v1/clientes", "/v1/pdv/clientes"):
-        return httpx.Response(
-            200, json={"data": _CLIENTES, "meta": {"total": 2, "limit": 50, "offset": 0}}
+            json={
+                "data": linhas,
+                "meta": {"total": len(linhas), "limit": 50, "offset": 0},
+            },
         )
     if request.method == "GET" and request.url.path in (
-        "/v1/funcionarios", "/v1/pdv/funcionarios"
+        "/v1/clientes",
+        "/v1/pdv/clientes",
     ):
         return httpx.Response(
-            200, json={"data": _FUNCIONARIOS, "meta": {"total": 1, "limit": 50, "offset": 0}}
+            200,
+            json={"data": _CLIENTES, "meta": {"total": 2, "limit": 50, "offset": 0}},
         )
-    if request.method == "GET" and request.url.path in ("/v1/produtos", "/v1/pdv/produtos"):
+    if request.method == "GET" and request.url.path in (
+        "/v1/funcionarios",
+        "/v1/pdv/funcionarios",
+    ):
         return httpx.Response(
-            200, json={"data": _PRODUTOS, "meta": {"total": 1, "limit": 50, "offset": 0}}
+            200,
+            json={
+                "data": _FUNCIONARIOS,
+                "meta": {"total": 1, "limit": 50, "offset": 0},
+            },
+        )
+    if request.method == "GET" and request.url.path in (
+        "/v1/produtos",
+        "/v1/pdv/produtos",
+    ):
+        return httpx.Response(
+            200,
+            json={"data": _PRODUTOS, "meta": {"total": 1, "limit": 50, "offset": 0}},
         )
     if request.method == "GET" and request.url.path == "/v1/pdv/operadores":
         return httpx.Response(
@@ -140,7 +157,6 @@ def pagina():
 
 
 def _sem_dialogos(monkeypatch):
-    from PySide6.QtWidgets import QInputDialog
 
     class Falso:
         StandardButton = QMessageBox.StandardButton
@@ -203,7 +219,11 @@ def test_estado_vazio_da_lista(app, pumpar):
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_vazio))
     api.autenticar({"token": "t", "usuario": {"id": 1, "nome": "x", "login": "x"}})
     pagina = PaginaVendaBalcao(api)
-    pumpar(lambda: pagina._total == 0 and pagina._pilha_lista.currentWidget() is pagina._vazio)
+    pumpar(
+        lambda: (
+            pagina._total == 0 and pagina._pilha_lista.currentWidget() is pagina._vazio
+        )
+    )
     assert "Nenhuma venda" in pagina._vazio.text()
     assert pagina._btn_exportar.isEnabled() is False
     # C1: a contagem vive só no rodapé, não há badge no topo.
@@ -276,8 +296,10 @@ def test_campos_condicionais_por_forma_de_pagamento(app, pagina):
 
 def test_formulario_limpa_apos_finalizar(app, pumpar, pagina):
     pumpar(
-        lambda: "b015" in pagina._itens_editor._por_codigo
-        and pagina._cliente.widget.count() == 3
+        lambda: (
+            "b015" in pagina._itens_editor._por_codigo
+            and pagina._cliente.widget.count() == 3
+        )
     )
     _adicionar_item(pagina)
     pagina._btn_salvar.click()
@@ -321,7 +343,9 @@ def test_modo_leitura_bloqueia_finalizacao(app):
 # --- Pagamento antecipado / sinal ----------------------------------------------
 
 
-def test_venda_exige_confirmacao_para_cliente_com_sinal(app, pumpar, pagina, monkeypatch):
+def test_venda_exige_confirmacao_para_cliente_com_sinal(
+    app, pumpar, pagina, monkeypatch
+):
     avisos = []
 
     class Falso:
@@ -342,8 +366,10 @@ def test_venda_exige_confirmacao_para_cliente_com_sinal(app, pumpar, pagina, mon
     monkeypatch.setattr("printgest.ui.modulos.venda_balcao.QMessageBox", Falso)
 
     pumpar(
-        lambda: "b015" in pagina._itens_editor._por_codigo
-        and pagina._cliente.widget.count() == 3
+        lambda: (
+            "b015" in pagina._itens_editor._por_codigo
+            and pagina._cliente.widget.count() == 3
+        )
     )
     pagina._cliente.definir(2)
     assert "sinal" in pagina._pagamento_confirmado.widget.text().lower()
@@ -357,8 +383,10 @@ def test_venda_exige_confirmacao_para_cliente_com_sinal(app, pumpar, pagina, mon
 
 def test_venda_confirmada_envia_pagamento_confirmado(app, pumpar, pagina):
     pumpar(
-        lambda: "b015" in pagina._itens_editor._por_codigo
-        and pagina._cliente.widget.count() == 3
+        lambda: (
+            "b015" in pagina._itens_editor._por_codigo
+            and pagina._cliente.widget.count() == 3
+        )
     )
     pagina._cliente.definir(2)
     _adicionar_item(pagina)
@@ -464,7 +492,9 @@ def test_detalhes_venda_explicam_sinal_saldo_e_split(app, monkeypatch):
 # --- M0 (PRD v3.0 §2): PDV não opera com caixa fechado ------------------------
 
 
-def test_banner_de_caixa_fechado_orienta_e_abre_modal_sem_sair_do_pdv(app, pumpar, monkeypatch):
+def test_banner_de_caixa_fechado_orienta_e_abre_modal_sem_sair_do_pdv(
+    app, pumpar, monkeypatch
+):
     """P0#3: caixa fechado bloqueia a venda e oferece Abrir caixa no próprio PDV."""
     from PySide6.QtWidgets import QDialog
 
@@ -532,7 +562,8 @@ def test_busca_sem_chip_enter_e_placeholder_curto(app, pumpar, pagina):
     editor = pagina._itens_editor
     assert editor._entrada.placeholderText() == "Código, nome ou código de barras"
     chips = [
-        w for w in editor._entrada.parentWidget().findChildren(QLabel)
+        w
+        for w in editor._entrada.parentWidget().findChildren(QLabel)
         if w.property("kbdHint") == "true"
     ]
     assert chips == []
@@ -551,23 +582,33 @@ def test_codigo_de_barras_exato_adiciona_direto(app, pumpar, pagina, monkeypatch
     assert voltas == [True]  # foco devolvido à busca para o próximo bipe
 
 
-def test_busca_com_varios_candidatos_abre_lista_navegavel(app, pumpar, pagina, monkeypatch):
+def test_busca_com_varios_candidatos_abre_lista_navegavel(
+    app, pumpar, pagina, monkeypatch
+):
     """Vários resultados: popup navegável em vez de “não encontrado” (nº 3)."""
     import printgest.ui.modulos.venda_balcao as mod
 
     extras = [
-        {"id": 6, "codigo": "B016", "nome": "AdesivoTransparente 2mm",
-         "preco_venda": "50.00", "codigo_barras": None},
-        {"id": 7, "codigo": "B017", "nome": "AdesivoEspelhado 2mm",
-         "preco_venda": "60.00", "codigo_barras": None},
+        {
+            "id": 6,
+            "codigo": "B016",
+            "nome": "AdesivoTransparente 2mm",
+            "preco_venda": "50.00",
+            "codigo_barras": None,
+        },
+        {
+            "id": 7,
+            "codigo": "B017",
+            "nome": "AdesivoEspelhado 2mm",
+            "preco_venda": "60.00",
+            "codigo_barras": None,
+        },
     ]
     original = mod.EditorItensVenda._produtos_recebidos
 
     def com_extras(self, saida):
         original(self, saida)
-        self._produtos.update({
-            r["id"]: r for r in extras
-        })
+        self._produtos.update({r["id"]: r for r in extras})
         for r in extras:
             self._por_nome[r["nome"].lower()] = r["id"]
 
@@ -578,9 +619,7 @@ def test_busca_com_varios_candidatos_abre_lista_navegavel(app, pumpar, pagina, m
 
     editor._entrada.setText("adesivo")
     chamado = []
-    monkeypatch.setattr(
-        editor._completer, "complete", lambda *a: chamado.append(True)
-    )
+    monkeypatch.setattr(editor._completer, "complete", lambda *a: chamado.append(True))
     editor._adicionar_pela_busca()
     assert chamado == [True]  # abriu a lista, não adds nem warning
     assert editor._tabela.rowCount() == 0
@@ -725,7 +764,6 @@ def test_fonte_unica_sem_consolas_no_total(app):
 
 def test_seta_do_combo_vem_de_svg_embutido(app):
     """Seta de QComboBox por imagem SVG — sem a barra escura nativa (nº 6)."""
-    from pathlib import Path
 
     from printgest.ui import theme
 
@@ -737,8 +775,7 @@ def test_seta_do_combo_vem_de_svg_embutido(app):
 def test_mira_sobre_nova_os_nao_existe_no_codigo(app):
     """Item 17: nenhuma sobreposição/efeito decorativo sobre o botão Nova OS."""
     efeitos = [
-        w.graphicsEffect()
-        for w in pagina_efeitos() if w.graphicsEffect() is not None
+        w.graphicsEffect() for w in pagina_efeitos() if w.graphicsEffect() is not None
     ]
     assert efeitos == []
 
@@ -748,7 +785,8 @@ def pagina_efeitos():
     from PySide6.QtWidgets import QWidget
 
     return [
-        w for w in QWidget.findChildren(QApplication_active(), QWidget)
+        w
+        for w in QWidget.findChildren(QApplication_active(), QWidget)
         if w.objectName() in {"chaveRapida"} or type(w).__name__ == "QPushButton"
     ]
 
@@ -809,8 +847,7 @@ def test_resumo_consolidado_tem_rotulo_proprio(app, pagina):
 def test_coluna_fiscal_mostra_documento_emitido(app, pagina):
     assert pagina._formatar_texto({"documento_fiscal_id": None}, "fiscal") == "—"
     assert (
-        pagina._formatar_texto({"documento_fiscal_id": 321}, "fiscal")
-        == "NFC-e #321"
+        pagina._formatar_texto({"documento_fiscal_id": 321}, "fiscal") == "NFC-e #321"
     )
 
 
@@ -828,12 +865,8 @@ def test_erro_409_caixa_fechado_usa_mensagem_do_servidor(app, pagina, monkeypatc
         def critical(pai, titulo, texto, *_a, **_k):
             vistos.append((str(titulo), str(texto)))
 
-    monkeypatch.setattr(
-        "printgest.ui.modulos.venda_balcao.QMessageBox", CaixaMensagens
-    )
-    pagina._erro_salvar(
-        "Caixa fechado — abra o caixa antes de registrar vendas.", 409
-    )
+    monkeypatch.setattr("printgest.ui.modulos.venda_balcao.QMessageBox", CaixaMensagens)
+    pagina._erro_salvar("Caixa fechado — abra o caixa antes de registrar vendas.", 409)
     assert vistos
     titulo, texto = vistos[-1]
     assert titulo == "Caixa fechado"
@@ -860,9 +893,7 @@ def test_erro_401_nao_derruba_sessao(app, pagina, monkeypatch):
         def critical(pai, titulo, texto, *_a, **_k):
             vistos.append(str(titulo))
 
-    monkeypatch.setattr(
-        "printgest.ui.modulos.venda_balcao.QMessageBox", CaixaMensagens
-    )
+    monkeypatch.setattr("printgest.ui.modulos.venda_balcao.QMessageBox", CaixaMensagens)
     pagina._erro_salvar("Sessão inválida.", 401)
     assert vistos[-1] == "Sessão encerrada"
     # A sessão permanece carregada (não houve limpeza automática).

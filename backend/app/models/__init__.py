@@ -9,6 +9,7 @@ from app.models.cadastros import (
     ProdutoEstoque,
 )
 from app.models.config import PrecoParametro, PrecoReajusteHistorico
+from app.models.consolidacao import SyncEstado
 from app.models.core import Empresa, Filial, Usuario, UsuarioSessao
 from app.models.enums import (
     FormaPagamento,
@@ -49,9 +50,6 @@ from app.models.movimento import (
     VendaBalcaoItem,
     VendaPagamento,
 )
-from app.models.consolidacao import SyncEstado
-from app.models.precificacao import RegraPreco, TabelaPreco
-from app.models.producao import FichaConsumo, OsItemConsumo
 from app.models.plataforma import (
     BackupConfig,
     Estacao,
@@ -59,6 +57,8 @@ from app.models.plataforma import (
     LicencaEvento,
     TermoBackup,
 )
+from app.models.precificacao import RegraPreco, TabelaPreco
+from app.models.producao import FichaConsumo, OsItemConsumo
 from app.models.projetos import Cartao, CartaoMembro, Quadro, QuadroLista
 from app.models.transferencia import TransferenciaEstoque
 
@@ -76,13 +76,14 @@ __all__ = [
     "Empresa",
     "Estacao",
     "EventoSync",
+    "FichaConsumo",
     "Filial",
-    "IbsCbsAliquota",
     "FormaPagamento",
     "Fornecedor",
+    "Funcionario",
+    "IbsCbsAliquota",
     "Integracao",
     "IntegracaoEvento",
-    "Funcionario",
     "Licenca",
     "LicencaEvento",
     "ModeloFiscal",
@@ -93,20 +94,18 @@ __all__ = [
     "OrdemServicoItem",
     "OrigemMembro",
     "OrigemMov",
+    "OsItemConsumo",
     "PedidoCompra",
     "PedidoCompraItem",
     "PlanoContas",
     "PrecoParametro",
     "PrecoReajusteHistorico",
-    "FichaConsumo",
-    "OsItemConsumo",
-    "RegraPreco",
-    "TabelaPreco",
     "Produto",
     "ProdutoCategoria",
     "ProdutoEstoque",
     "Quadro",
     "QuadroLista",
+    "RegraPreco",
     "StatusCaixa",
     "StatusConta",
     "StatusFiscal",
@@ -114,14 +113,15 @@ __all__ = [
     "StatusPedido",
     "StatusVenda",
     "SyncEstado",
+    "TabelaPreco",
     "TermoBackup",
-    "TransferenciaEstoque",
     "TipoLista",
     "TipoMovEstoque",
     "TipoOs",
     "TipoPessoa",
     "TipoPlanoConta",
     "TipoProduto",
+    "TransferenciaEstoque",
     "Usuario",
     "UsuarioSessao",
     "VendaBalcao",

@@ -12,14 +12,14 @@ from __future__ import annotations
 
 import httpx
 import pytest
-
 from printgest.core.api import Api
 from printgest.ui.modulos.clientes import PaginaClientes
 from printgest.ui.paginador import LOTE, Paginador
 
 # 120 registros: 3 páginas de LOTE (50) - a última com 20
 _REGISTROS = [
-    {"id": i, "nome_razao": f"Cliente {i:03d}", "tipo_pessoa": "pf"} for i in range(1, 121)
+    {"id": i, "nome_razao": f"Cliente {i:03d}", "tipo_pessoa": "pf"}
+    for i in range(1, 121)
 ]
 _GETS: list[httpx.Request] = []
 
@@ -132,7 +132,12 @@ def test_widget_atualizar_estado_dos_botoes(app):
     pag.atualizar(0, 0, LOTE)
     assert "Pág 1 de 1" in pag._pagina.text()
     assert not any(
-        (pag._primeira.isEnabled(), pag._anterior.isEnabled(), pag._proxima.isEnabled(), pag._ultima.isEnabled())
+        (
+            pag._primeira.isEnabled(),
+            pag._anterior.isEnabled(),
+            pag._proxima.isEnabled(),
+            pag._ultima.isEnabled(),
+        )
     )
 
 

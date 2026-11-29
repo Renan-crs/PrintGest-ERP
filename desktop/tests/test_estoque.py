@@ -5,9 +5,7 @@ from __future__ import annotations
 import json
 
 import httpx
-import pytest
-from PySide6.QtWidgets import QMessageBox
-
+from PySide6.QtWidgets import QDialog, QMessageBox
 from printgest.core.api import Api
 from printgest.ui.modulos.estoque import (
     PaginaEstoqueConsulta,
@@ -121,18 +119,49 @@ def _handler(request: httpx.Request) -> httpx.Response:
         linhas = [r for r in _LINHAS if r["status"] == "critico"] if abaixo else _LINHAS
         return httpx.Response(
             200,
-            json={"data": linhas, "meta": {"total": len(linhas), "limit": 50, "offset": 0}},
+            json={
+                "data": linhas,
+                "meta": {"total": len(linhas), "limit": 50, "offset": 0},
+            },
         )
     if request.method == "GET" and request.url.path == "/v1/estoque/resumo":
         _GETS_ESTOQUE.append(request)
         return httpx.Response(200, json={"data": _RESUMO})
+    if request.method == "GET" and request.url.path == "/v1/estoque/filiais":
+        _GETS_ESTOQUE.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": 2, "nome": "Filial Norte", "papel": "filial"},
+                    {"id": 3, "nome": "Filial Sul", "papel": "filial"},
+                ],
+                "meta": {"total": 2, "limit": 200, "offset": 0},
+            },
+        )
+    if request.method == "POST" and request.url.path == "/v1/estoque/pedido-compra":
+        _ESCRITAS.append(("POST", request.read().decode()))
+        return httpx.Response(
+            201,
+            json={
+                "data": {
+                    "pedido_id": 91,
+                    "numero": 12,
+                    "itens": 1,
+                    "valor_total": "21.60",
+                }
+            },
+        )
     if request.method == "GET" and request.url.path == "/v1/estoque/reposicao":
         _GETS_ESTOQUE.append(request)
         return httpx.Response(
             200,
             json={"data": _REPOSICAO, "meta": {"total": 1, "limit": 100, "offset": 0}},
         )
-    if request.method == "GET" and request.url.path == f"/v1/estoque/{_LINHAS[0]['produto_id']}/kardex":
+    if (
+        request.method == "GET"
+        and request.url.path == f"/v1/estoque/{_LINHAS[0]['produto_id']}/kardex"
+    ):
         _GETS_ESTOQUE.append(request)
         return httpx.Response(
             200, json={"data": _KARDEX, "meta": {"total": 1, "limit": 200, "offset": 0}}
@@ -172,14 +201,18 @@ def _handler(request: httpx.Request) -> httpx.Response:
                 }
             },
         )
-    return httpx.Response(404, json={"detail": "rota não esperada: " + request.url.path})
+    return httpx.Response(
+        404, json={"detail": "rota não esperada: " + request.url.path}
+    )
 
 
 def _api():
     _GETS_ESTOQUE.clear()
     _ESCRITAS.clear()
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
-    api.autenticar({"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}})
+    api.autenticar(
+        {"token": "tok", "usuario": {"id": 1, "nome": "Ana", "login": "ana"}}
+    )
     return api
 
 
@@ -203,14 +236,23 @@ def _sem_dialogos(monkeypatch):
 def test_consulta_carrega_grade_filtra_e_kpis(app, pumpar):
     pagina = PaginaEstoqueConsulta(_api())
     pumpar(
-        lambda: pagina._tabela.rowCount() == 2
-        and not pagina._badges_kpi["itens"].text().endswith("–")
+        lambda: (
+            pagina._tabela.rowCount() == 2
+            and not pagina._badges_kpi["itens"].text().endswith("–")
+        )
     )
     assert "de 2 registros" in pagina._paginador._info.text()
     assert pagina._badges_kpi["itens"].text() == "Itens: 842"
     assert "R$ 148.920,45" in pagina._badges_kpi["valor"].text()
     assert pagina._badges_kpi["bobinas"].text() == "Bobinas: 38"
-    assert pagina._badges_kpi["abaixo"].text() == "Abaixo mín.: 12"
+    assert pagina._badges_kpi["critico"].text() == "Críticos: 12"
+    assert pagina._badges_kpi["atencao"].text() == "Atenção: 0"
+    # Alerta proativo publicado na central de notificações (mesmo sistema da
+    # notificação de atualização).
+    alerta = pagina._central_alertas.obter("estoque-critico")
+    assert alerta is not None
+    assert "12 item(ns) abaixo do estoque mínimo" in alerta.notificacao.titulo
+    assert alerta.esta_visivel()
 
     pagina._tabela.selectRow(0)
     pumpar(lambda: pagina._produto_atual is not None)
@@ -220,19 +262,24 @@ def test_consulta_carrega_grade_filtra_e_kpis(app, pumpar):
 
     pagina._btn_filtros["abaixo"].click()
     pumpar(lambda: pagina._tabela.rowCount() == 1)
-    assert any(
-        r.url.params.get("abaixo_minimo") == "true" for r in _GETS_ESTOQUE
-    )
+    assert any(r.url.params.get("abaixo_minimo") == "true" for r in _GETS_ESTOQUE)
 
 
 def test_consulta_formata_colunas(app):
     pagina = PaginaEstoqueConsulta(_api())
-    assert pagina._formatar_texto(
-        {"status": "critico", "preco_custo": "3.6", "valor_estoque": "9.00"}, "status"
-    ) == "CRÍTICO (repor)"
-    assert pagina._formatar_texto(
-        {"preco_custo": "3.6", "valor_estoque": "9.00"}, "preco_custo"
-    ) == "R$ 3,60"
+    assert (
+        pagina._formatar_texto(
+            {"status": "critico", "preco_custo": "3.6", "valor_estoque": "9.00"},
+            "status",
+        )
+        == "CRÍTICO (repor)"
+    )
+    assert (
+        pagina._formatar_texto(
+            {"preco_custo": "3.6", "valor_estoque": "9.00"}, "preco_custo"
+        )
+        == "R$ 3,60"
+    )
 
 
 def test_movimento_lanca_saida_com_saldo_projetado(app, pumpar):
@@ -283,8 +330,10 @@ def test_kardex_abre_dialogo(app, pumpar):
 def test_reposicao_carrega_badges_e_selecao(app, pumpar):
     pagina = PaginaEstoqueReposicao(_api())
     pumpar(
-        lambda: pagina._tabela.rowCount() == 1
-        and not pagina._badge_itens.text().endswith("–")
+        lambda: (
+            pagina._tabela.rowCount() == 1
+            and not pagina._badge_itens.text().endswith("–")
+        )
     )
     assert pagina._badge_itens.text() == "Itens: 1"
     assert "R$ 21,60" in pagina._badge_valor.text()
@@ -304,6 +353,75 @@ def test_reposicao_define_produto_para_emitir_pedido(app, pumpar, monkeypatch):
     pumpar(lambda: pagina._produto_atual is not None)
     assert pagina._produto_atual["produto_id"] == 7
 
+
+def test_consulta_filtros_granulares_enviados_ao_servidor(app, pumpar):
+    pagina = PaginaEstoqueConsulta(_api())
+    pumpar(lambda: pagina._tabela.rowCount() == 2)
+    pagina._combo_status.setCurrentIndex(pagina._combo_status.findData("critico"))
+    pumpar(lambda: any(r.url.params.get("status") == "critico" for r in _GETS_ESTOQUE))
+    assert pagina._filtro_status == "critico"
+
+    # O botão do alerta aplica o mesmo filtro de severidade.
+    pagina._combo_status.setCurrentIndex(0)
+    pumpar(lambda: pagina._filtro_status is None)
+    pagina._ver_criticos()
+    assert pagina._filtro_status == "critico"
+    pagina._limpar_filtros()
+    assert pagina._filtro_status is None
+    assert pagina._filtro_categoria_id is None
+
+
+def test_reposicao_gera_pedido_de_compra(app, pumpar, monkeypatch):
+    _sem_dialogos(monkeypatch)
+    monkeypatch.setattr(
+        QDialog, "exec", lambda self: QDialog.DialogCode.Accepted, raising=False
+    )
+    pagina = PaginaEstoqueReposicao(_api())
+    pumpar(lambda: pagina._tabela.rowCount() == 1)
+    pagina._tabela.selectRow(0)
+    pumpar(lambda: pagina._produto_atual is not None)
+
+    pagina._emitir_pedido()
+    pumpar(lambda: len(_ESCRITAS) == 1)
+    corpo = json.loads(_ESCRITAS[-1][1])
+    assert corpo["itens"] == [{"produto_id": 7, "quantidade": "6"}]
+    assert "fornecedor_id" in corpo
+
+
+def test_reposicao_pedido_consolidado(app, pumpar, monkeypatch):
+    _sem_dialogos(monkeypatch)
+    monkeypatch.setattr(
+        QDialog, "exec", lambda self: QDialog.DialogCode.Accepted, raising=False
+    )
+    pagina = PaginaEstoqueReposicao(_api())
+    pumpar(lambda: pagina._tabela.rowCount() == 1)
+    pagina._emitir_pedido_consolidado()
+    pumpar(lambda: len(_ESCRITAS) == 1)
+    assert len(json.loads(_ESCRITAS[-1][1])["itens"]) == 1
+
+
+def test_transferencia_confirmacao_recebimento(app, pumpar, monkeypatch):
+    pagina = PaginaEstoqueTransferencias(_api())
+    pumpar(lambda: pagina._tabela.rowCount() == 1)
+    pagina._tabela.selectRow(0)
+    pumpar(lambda: pagina._tabela.objeto_selecionado() is not None)
+    # Negado: não chama a API.
+    monkeypatch.setattr(
+        "printgest.ui.modulos.estoque.QMessageBox.question",
+        lambda *_a, **_k: QMessageBox.StandardButton.No,
+    )
+    pagina._receber()
+    assert not _ESCRITAS
+    # Confirmado: envia o POST.
+    monkeypatch.setattr(
+        "printgest.ui.modulos.estoque.QMessageBox.question",
+        lambda *_a, **_k: QMessageBox.StandardButton.Yes,
+    )
+    pagina._receber()
+    pumpar(lambda: len(_ESCRITAS) == 1)
+    assert "/receber" in _ESCRITAS[-1][1]
+
+
 def test_tela_transferencias_instancia_e_botoes(app, pumpar):
     """Regressão: faltavam imports (em_volta/estado_*) — a aba quebrava ao abrir."""
     pagina = PaginaEstoqueTransferencias(_api())
@@ -311,12 +429,20 @@ def test_tela_transferencias_instancia_e_botoes(app, pumpar):
     assert pagina._btn_enviar.text() == "Enviar"
     assert pagina._btn_receber.text() == "Confirmar recebimento"
     assert pagina._btn_cancelar.text() == "Cancelar envio"
-    # Colunas conferem com o contrato TransferenciaOut.
+    # Colunas conferem com o contrato enriquecido (nomes resolvidos no backend).
     assert pagina.CHAVES == [
-        "numero", "produto_id", "quantidade", "estado", "filial_destino_id"
+        "numero",
+        "produto_nome",
+        "quantidade",
+        "filial_destino_nome",
+        "estado",
+        "enviado_em",
     ]
     assert pagina._formatar({"estado": "enviada"}, "estado") == "Enviada"
     assert pagina._formatar({"estado": "recebida"}, "estado") == "Recebida"
+    # Seletores populados a partir dos catálogos (nada de ID cru digitado).
+    assert pagina._destino.findData(2) >= 0
+    assert pagina._produto.findData(7) >= 0
 
 
 def test_transferencia_valida_e_envia_quantidade_decimal(app, pumpar, monkeypatch):
@@ -333,8 +459,8 @@ def test_transferencia_valida_e_envia_quantidade_decimal(app, pumpar, monkeypatc
     assert avisos and not _ESCRITAS
 
     avisos.clear()
-    pagina._destino.definir("2")
-    pagina._produto.definir("7")
+    pagina._destino.setCurrentIndex(pagina._destino.findData(2))
+    pagina._produto.setCurrentIndex(pagina._produto.findData(7))
     pagina._quantidade.definir("2,5")
     pagina._enviar()
     pumpar(lambda: len(_ESCRITAS) == 1)

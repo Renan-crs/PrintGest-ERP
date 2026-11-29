@@ -38,15 +38,18 @@ def upgrade() -> None:
         sa.Column(
             "forma_pagamento",
             sa.Enum(
-                "dinheiro", "cartao_credito", "cartao_debito", "pix",
-                "boleto", "fiado", name="forma_pagamento",
+                "dinheiro",
+                "cartao_credito",
+                "cartao_debito",
+                "pix",
+                "boleto",
+                "fiado",
+                name="forma_pagamento",
             ),
             nullable=False,
         ),
         sa.Column("valor", sa.Numeric(14, 2), nullable=False),
-        sa.Column(
-            "parcelas", sa.Integer(), nullable=False, server_default="1"
-        ),
+        sa.Column("parcelas", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("valor_recebido", sa.Numeric(14, 2), nullable=True),
         sa.Column("troco", sa.Numeric(14, 2), nullable=True),
         sa.Column(
@@ -55,15 +58,11 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.UniqueConstraint(
-            "venda_balcao_id", "seq", name="uq_venda_pagamento_seq"
-        ),
+        sa.UniqueConstraint("venda_balcao_id", "seq", name="uq_venda_pagamento_seq"),
         sa.CheckConstraint("valor >= 0", name="ck_venda_pagamento_valor"),
         sa.CheckConstraint("parcelas >= 1", name="ck_venda_pagamento_parcelas"),
     )
-    op.create_index(
-        "idx_venda_pagamento_venda", "venda_pagamento", ["venda_balcao_id"]
-    )
+    op.create_index("idx_venda_pagamento_venda", "venda_pagamento", ["venda_balcao_id"])
 
 
 def downgrade() -> None:

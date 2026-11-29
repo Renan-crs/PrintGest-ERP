@@ -7,7 +7,6 @@ texto de suporte — sem depender do daemon real (`httpx.MockTransport`).
 from __future__ import annotations
 
 import httpx
-
 from printgest.core.api import Api
 from printgest.ui.modoleitura import ModoLeituraWindow
 
@@ -83,7 +82,9 @@ def _janela_situacao(situacao: dict | None) -> ModoLeituraWindow:
 
 
 def test_revogada_mostra_mensagem_de_revogacao(app):
-    janela = _janela_situacao({"estado": "revogada", "ultimo_erro": "revogada pelo RedGest"})
+    janela = _janela_situacao(
+        {"estado": "revogada", "ultimo_erro": "revogada pelo RedGest"}
+    )
     assert "revogada" in janela._mensagem.text().lower()
     assert "revogação" in janela._diag_texto.toPlainText().lower()
 

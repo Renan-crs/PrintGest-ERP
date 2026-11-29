@@ -42,7 +42,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "ck_os_item_cotacao_vf_tipo", "os_item_cotacao", type_="check"
-    )
+    op.drop_constraint("ck_os_item_cotacao_vf_tipo", "os_item_cotacao", type_="check")
     op.drop_column("os_item_cotacao", "vf_tipo")

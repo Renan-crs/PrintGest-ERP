@@ -16,18 +16,22 @@ def _mensagens(caplog) -> list[str]:
 
 
 def _request() -> Request:
-    return Request({
-        "type": "http", "method": "POST", "scheme": "http",
-        "server": ("testserver", 80), "path": "/v1/teste",
-        "query_string": b"", "headers": [],
-    })
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "scheme": "http",
+            "server": ("testserver", 80),
+            "path": "/v1/teste",
+            "query_string": b"",
+            "headers": [],
+        }
+    )
 
 
 def test_404_e_detalhado_no_log(client, admin_token, caplog):
     caplog.set_level(logging.ERROR, logger="printgest")
-    resp = client.get(
-        "/v1/produtos/999999", headers=auth(client, admin_token)
-    )
+    resp = client.get("/v1/produtos/999999", headers=auth(client, admin_token))
     assert resp.status_code == 404
     assert any(
         "HTTP 404" in m and "/v1/produtos/999999" in m and "detail=" in m
@@ -37,12 +41,11 @@ def test_404_e_detalhado_no_log(client, admin_token, caplog):
 
 def test_422_e_detalhado_no_log(client, admin_token, caplog):
     caplog.set_level(logging.ERROR, logger="printgest")
-    resp = client.post(
-        "/v1/produtos", headers=auth(client, admin_token), json={}
-    )
+    resp = client.post("/v1/produtos", headers=auth(client, admin_token), json={})
     assert resp.status_code == 422
-    assert any("HTTP 422" in m and "RequestValidationError" in m
-               for m in _mensagens(caplog))
+    assert any(
+        "HTTP 422" in m and "RequestValidationError" in m for m in _mensagens(caplog)
+    )
 
 
 def test_409_e_detalhado_no_log(client, admin_token, caplog):
@@ -57,7 +60,8 @@ def test_409_e_detalhado_no_log(client, admin_token, caplog):
     finally:
         # Não deixar caixa aberto para os testes seguintes.
         client.post(
-            f"/v1/financeiro/caixa/{caixa_id}/fechar", headers=h,
+            f"/v1/financeiro/caixa/{caixa_id}/fechar",
+            headers=h,
             json={"valor_informado": 0},
         )
 
@@ -65,15 +69,19 @@ def test_409_e_detalhado_no_log(client, admin_token, caplog):
 def test_400_de_servico_e_logado(client, admin_token, caplog):
     caplog.set_level(logging.ERROR, logger="printgest")
     servico = client.post(
-        "/v1/produtos", headers=auth(client, admin_token),
-        json={"codigo": "SRVLOG", "nome": "Serviço", "tipo": "servico",
-              "controla_estoque": False},
+        "/v1/produtos",
+        headers=auth(client, admin_token),
+        json={
+            "codigo": "SRVLOG",
+            "nome": "Serviço",
+            "tipo": "servico",
+            "controla_estoque": False,
+        },
     ).json()["data"]
     resp = client.post(
         "/v1/produtos/variacoes/gerar",
         headers=auth(client, admin_token),
-        json={"produto_pai_id": servico["id"],
-              "variacoes": [{"tamanho": "M"}]},
+        json={"produto_pai_id": servico["id"], "variacoes": [{"tamanho": "M"}]},
     )
     assert resp.status_code == 400
     assert any("HTTP 400" in m and "detail=" in m for m in _mensagens(caplog))
@@ -105,7 +113,10 @@ def test_segredos_sao_mascarados_no_log(caplog):
 
     texto = caplog.text
     for valor in (
-        "supersecreto", "senha123", "abc123", "1234-5678-9012-3456",
+        "supersecreto",
+        "senha123",
+        "abc123",
+        "1234-5678-9012-3456",
         "sk_live_xyz",
     ):
         assert valor not in texto

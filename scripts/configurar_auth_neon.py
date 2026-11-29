@@ -83,8 +83,7 @@ def main() -> int:
     # 3. Bootstrap idempotente (empresa, filial e admin de fábrica do inquilino).
     empresa = rodar_bootstrap()
     print(
-        f"[3/4] Bootstrap ok — empresa '{empresa.razao_social}' "
-        f"(CNPJ {empresa.cnpj})."
+        f"[3/4] Bootstrap ok — empresa '{empresa.razao_social}' (CNPJ {empresa.cnpj})."
     )
 
     # 4. Validação do auth do admin (sem criar sessão, sem imprimir segredos).
@@ -104,13 +103,9 @@ def main() -> int:
             senha_ok = None
         else:
             estado = "senha de fábrica definida"
-            senha_ok = verify_password(
-                settings.admin_inicial_senha, admin.senha_hash
-            )
+            senha_ok = verify_password(settings.admin_inicial_senha, admin.senha_hash)
         agora = datetime.now(UTC)
-        bloqueio_ativo = (
-            admin.bloqueado_em is not None and admin.bloqueado_em > agora
-        )
+        bloqueio_ativo = admin.bloqueado_em is not None and admin.bloqueado_em > agora
         bloqueado_txt = (
             f"bloqueado até {admin.bloqueado_em.isoformat()}"
             if bloqueio_ativo
@@ -120,11 +115,7 @@ def main() -> int:
             f"[4/4] Admin '{admin.login}' (id={admin.id}, "
             f"nível={admin.nivel_acesso.value}): ativo={admin.ativo}, "
             f"{estado}, {bloqueado_txt}"
-            + (
-                ""
-                if senha_ok is None
-                else f", senha de fábrica confere={senha_ok}"
-            )
+            + ("" if senha_ok is None else f", senha de fábrica confere={senha_ok}")
         )
         if not admin.ativo:
             print(

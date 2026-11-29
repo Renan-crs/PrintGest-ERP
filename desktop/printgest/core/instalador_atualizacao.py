@@ -68,9 +68,7 @@ def _validar(info: dict) -> tuple[str, str, str]:
     return arquivo, url, esperado
 
 
-def baixar_instalador(
-    info: dict, cliente: httpx.Client | None = None
-) -> Path:
+def baixar_instalador(info: dict, cliente: httpx.Client | None = None) -> Path:
     """Baixa o instalador e devolve o caminho somente se o SHA-256 conferir."""
     arquivo, url, esperado = _validar(info)
     destino = diretorio_downloads() / arquivo
@@ -85,9 +83,7 @@ def baixar_instalador(
     try:
         with cliente.stream("GET", url) as resposta:
             if resposta.status_code != 200:
-                raise ErroAtualizacao(
-                    f"Download falhou (HTTP {resposta.status_code})."
-                )
+                raise ErroAtualizacao(f"Download falhou (HTTP {resposta.status_code}).")
             tamanho = 0
             with temporario.open("wb") as saida:
                 for bloco in resposta.iter_bytes(chunk_size=1024 * 1024):

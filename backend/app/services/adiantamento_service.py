@@ -168,7 +168,8 @@ def registrar_saldo_devedor(
             ordem_servico_id=ordem_servico_id,
             descricao=(
                 f"{rotulo_padrao} ({indice}/{quantidade})"
-                if quantidade > 1 else rotulo_padrao
+                if quantidade > 1
+                else rotulo_padrao
             ),
             parcela=indice,
             total_parcelas=quantidade,

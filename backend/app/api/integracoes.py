@@ -53,9 +53,7 @@ def obter(item_id: int, db: DbDep, filial: FilialDep):
 
 
 @router.post("/{item_id}/testar", response_model=ItemResponse[IntegracaoTesteOut])
-def testar(
-    item_id: int, db: DbDep, filial: FilialDep, usuario: UsuarioDep
-):
+def testar(item_id: int, db: DbDep, filial: FilialDep, usuario: UsuarioDep):
     return ItemResponse(
         data=integracao_service.testar(
             db, item_id=item_id, filial_id=filial, usuario_id=usuario.id

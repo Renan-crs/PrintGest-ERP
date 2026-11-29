@@ -50,9 +50,12 @@ def test_login_recusa_usuario_inativo(client, admin_token):
     """Usuário desativado não consegue LOGAR (401), nem na primeira chamada."""
     login = _login_unico("inat")
     usuario = _criar_usuario(client, admin_token, login)
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "senha12345"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "senha12345"}
+        ).status_code
+        == 200
+    )
 
     resp_desativar = client.put(
         f"/v1/usuarios/{usuario['id']}",
@@ -94,9 +97,12 @@ def test_reset_senha_limpa_bloqueio(client, admin_token):
     login = _login_unico("rst")
     usuario = _criar_usuario(client, admin_token, login)
     _bloquear(client, login)
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "senha12345"}
-    ).status_code == 423
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "senha12345"}
+        ).status_code
+        == 423
+    )
 
     resp = client.put(
         f"/v1/usuarios/{usuario['id']}",
@@ -107,12 +113,18 @@ def test_reset_senha_limpa_bloqueio(client, admin_token):
     assert resp.json()["data"]["falhas_login"] == 0
     assert resp.json()["data"]["bloqueado_em"] is None
 
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "senha12345"}
-    ).status_code == 401
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "novaSenha123"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "senha12345"}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "novaSenha123"}
+        ).status_code
+        == 200
+    )
 
 
 def test_reset_senha_limpa_primeiro_acesso(client, admin_token):
@@ -124,9 +136,12 @@ def test_reset_senha_limpa_primeiro_acesso(client, admin_token):
         json={"nome": "Primeiro Acesso Reset", "login": login},
     )
     assert criado.status_code == 200, criado.text
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "qualquer123"}
-    ).status_code == 407
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "qualquer123"}
+        ).status_code
+        == 407
+    )
 
     usuario_id = _id_por_login(client, admin_token, login)
     resp = client.put(
@@ -135,9 +150,12 @@ def test_reset_senha_limpa_primeiro_acesso(client, admin_token):
         json={"senha": "definida123"},
     )
     assert resp.status_code == 200, resp.text
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "definida123"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "definida123"}
+        ).status_code
+        == 200
+    )
 
 
 def test_reset_da_propria_senha_nao_desloga_admin(client, admin_token):
@@ -150,7 +168,9 @@ def test_reset_da_propria_senha_nao_desloga_admin(client, admin_token):
         json={"senha": "temporaria123"},
     )
     assert resp.status_code == 200, resp.text
-    assert client.get("/v1/auth/me", headers=auth(client, admin_token)).status_code == 200
+    assert (
+        client.get("/v1/auth/me", headers=auth(client, admin_token)).status_code == 200
+    )
 
     # Restaura a senha do admin para não contaminar os demais testes.
     resp = client.put(
@@ -159,9 +179,12 @@ def test_reset_da_propria_senha_nao_desloga_admin(client, admin_token):
         json={"senha": "admin123"},
     )
     assert resp.status_code == 200, resp.text
-    assert client.post(
-        "/v1/auth/login", json={"login": "admin", "senha": "admin123"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": "admin", "senha": "admin123"}
+        ).status_code
+        == 200
+    )
 
 
 # --------------------------------------------------------------- A11
@@ -179,9 +202,12 @@ def test_admin_pode_desbloquear_usuario(client, admin_token):
     assert resp.status_code == 200, resp.text
     assert resp.json()["data"]["falhas_login"] == 0
     assert resp.json()["data"]["bloqueado_em"] is None
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "senha12345"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "senha12345"}
+        ).status_code
+        == 200
+    )
 
 
 # --------------------------------------------------------------- A5
@@ -213,9 +239,12 @@ def test_excluir_funcionario_desativa_usuario_e_revoga_sessao(client, admin_toke
 
     # Usuário vinculado desativado: token morto e login recusado (A1).
     assert client.get("/v1/auth/me", headers=auth(client, token)).status_code == 401
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "acesso12345"}
-    ).status_code == 401
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "acesso12345"}
+        ).status_code
+        == 401
+    )
     usuarios = client.get(
         "/v1/usuarios", headers=auth(client, admin_token), params={"q": login}
     ).json()["data"]

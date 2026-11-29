@@ -21,6 +21,7 @@ down_revision = "d7e8f9a0b1c2"
 branch_labels = None
 depends_on = None
 
+
 def upgrade() -> None:
     # Enum de estado da transferência.
     op.execute(
@@ -32,15 +33,18 @@ def upgrade() -> None:
     # OrigemMov ganha duas novas variantes (ADD VALUE é idempotente).
     with op.get_context().autocommit_block():
         for valor in ("transferencia_saida", "transferencia_entrada"):
-            op.execute(
-                f"ALTER TYPE origem_mov ADD VALUE IF NOT EXISTS '{valor}'"
-            )
+            op.execute(f"ALTER TYPE origem_mov ADD VALUE IF NOT EXISTS '{valor}'")
 
     op.add_column("produto", sa.Column("sku", sa.String(64), nullable=True))
     op.add_column("produto", sa.Column("uuid", sa.String(36), nullable=True))
     op.add_column(
         "produto",
-        sa.Column("produto_pai_id", sa.BigInteger(), sa.ForeignKey("produto.id"), nullable=True),
+        sa.Column(
+            "produto_pai_id",
+            sa.BigInteger(),
+            sa.ForeignKey("produto.id"),
+            nullable=True,
+        ),
     )
     op.add_column("produto", sa.Column("atrib_tamanho", sa.String(40), nullable=True))
     op.add_column("produto", sa.Column("atrib_marca", sa.String(60), nullable=True))
@@ -99,10 +103,14 @@ def upgrade() -> None:
         ),
     )
     op.create_index(
-        "idx_transferencia_origem", "transferencia_estoque", ["filial_origem_id", "estado"]
+        "idx_transferencia_origem",
+        "transferencia_estoque",
+        ["filial_origem_id", "estado"],
     )
     op.create_index(
-        "idx_transferencia_destino", "transferencia_estoque", ["filial_destino_id", "estado"]
+        "idx_transferencia_destino",
+        "transferencia_estoque",
+        ["filial_destino_id", "estado"],
     )
 
 
@@ -112,6 +120,13 @@ def downgrade() -> None:
     op.drop_table("transferencia_estoque")
     op.drop_index("idx_produto_pai", table_name="produto")
     op.drop_constraint("uq_produto_filial_sku", "produto", type_="unique")
-    for coluna in ("atrib_cor", "atrib_marca", "atrib_tamanho", "produto_pai_id", "uuid", "sku"):
+    for coluna in (
+        "atrib_cor",
+        "atrib_marca",
+        "atrib_tamanho",
+        "produto_pai_id",
+        "uuid",
+        "sku",
+    ):
         op.drop_column("produto", coluna)
     op.execute("DROP TYPE IF EXISTS estado_transferencia")

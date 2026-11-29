@@ -138,7 +138,9 @@ class PaginaClientes(PaginaCrud):
         self._atualizar_sinal()
 
     def _atualizar_sinal(self) -> None:
-        self._sinal_pct.widget.setEnabled(self._sinal.valor() and not self._modo_leitura)
+        self._sinal_pct.widget.setEnabled(
+            self._sinal.valor() and not self._modo_leitura
+        )
 
     # -------------------------------------------------------------- leitura
 
@@ -187,7 +189,10 @@ class PaginaClientes(PaginaCrud):
         if self._sinal.valor():
             pct = self._sinal_pct.valor()
             if pct is None or pct <= 0 or pct > 100:
-                return ("Informe um percentual de sinal entre 0 e 100.", self._sinal_pct)
+                return (
+                    "Informe um percentual de sinal entre 0 e 100.",
+                    self._sinal_pct,
+                )
         return None
 
     def _payload(self) -> dict:

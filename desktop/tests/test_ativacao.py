@@ -15,10 +15,9 @@ import json
 from pathlib import Path
 
 import httpx
-from PySide6.QtWidgets import QLineEdit, QMessageBox, QPushButton
-
 from printgest.core.api import Api
 from printgest.ui.ativacao import AtivacaoWindow
+from PySide6.QtWidgets import QMessageBox, QPushButton
 
 _RESPOSTA_ATIVA = {
     "status": "ativa",
@@ -154,7 +153,9 @@ def test_erro_nao_trava_o_botao(app, pumpar):
 
 def test_erro_do_servidor_foca_o_campo_relacionado(app, pumpar):
     janela = _janela(
-        lambda r: httpx.Response(400, json={"detail": "CNPJ não corresponde ao titular."}),
+        lambda r: httpx.Response(
+            400, json={"detail": "CNPJ não corresponde ao titular."}
+        ),
         contrato="b",
     )
     janela._campo_cnpj.setText(_CNPJ_VALIDO)
@@ -163,7 +164,9 @@ def test_erro_do_servidor_foca_o_campo_relacionado(app, pumpar):
     pumpar(lambda: janela._erro.text() != "")
     # O foco vai para o campo relacionado à mensagem (C6).
     assert janela._campo_do_erro("CNPJ não corresponde") is janela._campo_cnpj
-    assert janela._campo_do_erro("o código informado é inválido") is janela._campo_codigo
+    assert (
+        janela._campo_do_erro("o código informado é inválido") is janela._campo_codigo
+    )
     assert janela._campo_do_erro("Servidor de licenças indisponível.") is None
 
 
@@ -323,9 +326,9 @@ def test_nova_tentativa_nao_recebe_resultado_da_antiga(app, monkeypatch):
 
     janela = _janela(lambda r: httpx.Response(200, json={"data": _RESPOSTA_ATIVA}))
     janela._campo_chave.setText(_CHAVE)
-    janela._ativar()          # tentativa 1
+    janela._ativar()  # tentativa 1
     janela._cancelar_validacao()
-    janela._ativar()          # tentativa 2 (nova espera)
+    janela._ativar()  # tentativa 2 (nova espera)
 
     ok_antigo = capturado[0][0]
     ok_antigo({"plano": "ERRADO"})  # resultado da tentativa 1 chega atrasado
@@ -440,7 +443,10 @@ def test_icone_do_produto_disponivel():
     assert not icone.isNull()
     ico = (
         Path(__file__).resolve().parents[1]
-        / "printgest" / "ui" / "assets" / "printgest.ico"
+        / "printgest"
+        / "ui"
+        / "assets"
+        / "printgest.ico"
     )
     assert ico.exists() and ico.stat().st_size > 0
 
@@ -521,7 +527,7 @@ def test_cabeca_e_rodape_cabem_em_1280x720(app):
 
 def test_campos_do_contrato_b_estao_na_ordem_de_tab(app):
     janela = _janela(lambda r: httpx.Response(200), contrato="b")
-    foco = janela._campo_cnpj.nextInFocusChain()
+    janela._campo_cnpj.nextInFocusChain()
     ordem = []
     atual = janela._campo_cnpj
     for _ in range(30):

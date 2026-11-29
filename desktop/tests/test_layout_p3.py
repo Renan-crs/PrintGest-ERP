@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QScrollBar
-
 from printgest.core.api import Api
 from printgest.ui.tela_principal import TelaPrincipal
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QScrollBar
 
 
 def _handler(request: httpx.Request) -> httpx.Response:
@@ -25,28 +24,49 @@ def _handler(request: httpx.Request) -> httpx.Response:
         dados = {"status": "ativa", "modo_leitura": False}
     elif caminho == "/v1/dashboard/resumo":
         dados = {
-            "filial_nome": "Matriz", "vendas_hoje_qtd": 0, "vendas_hoje_valor": "0",
-            "vendas_ontem_qtd": 0, "vendas_ontem_valor": "0",
-            "projetos_em_producao": 0, "projetos_atrasados": 0,
-            "a_receber_vence_hoje": "0", "a_receber_atrasado": "0",
-            "estoque_abaixo_minimo": 0, "entregas_hoje": [],
-            "vendas_7_dias": [], "faturamento_previsto": [],
+            "filial_nome": "Matriz",
+            "vendas_hoje_qtd": 0,
+            "vendas_hoje_valor": "0",
+            "vendas_ontem_qtd": 0,
+            "vendas_ontem_valor": "0",
+            "projetos_em_producao": 0,
+            "projetos_atrasados": 0,
+            "a_receber_vence_hoje": "0",
+            "a_receber_atrasado": "0",
+            "estoque_abaixo_minimo": 0,
+            "entregas_hoje": [],
+            "vendas_7_dias": [],
+            "faturamento_previsto": [],
         }
     else:
         dados = []
     return httpx.Response(
         200,
-        json={"data": dados, "meta": {"total": len(dados) if isinstance(dados, list) else 1,
-                                       "limit": 50, "offset": 0}},
+        json={
+            "data": dados,
+            "meta": {
+                "total": len(dados) if isinstance(dados, list) else 1,
+                "limit": 50,
+                "offset": 0,
+            },
+        },
     )
 
 
 def _principal() -> TelaPrincipal:
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
-    api.autenticar({"token": "tok", "usuario": {
-        "id": 1, "nome": "Maria Silva", "login": "maria",
-        "nivel_acesso": "admin", "filial_nome": "Matriz",
-    }})
+    api.autenticar(
+        {
+            "token": "tok",
+            "usuario": {
+                "id": 1,
+                "nome": "Maria Silva",
+                "login": "maria",
+                "nivel_acesso": "admin",
+                "filial_nome": "Matriz",
+            },
+        }
+    )
     principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
     principal.show()
     app = QApplication.instance()
@@ -99,11 +119,15 @@ def test_sem_rolagem_horizontal_em_1024(app):
     pagina._ir_para_historico()
     app.processEvents()
     for tabela in (pagina._tabela, pagina._itens_editor._tabela):
-        assert tabela.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        assert (
+            tabela.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         assert not tabela.horizontalScrollBar().isVisible()
     for barra in principal.findChildren(QScrollBar):
         if barra.orientation() == Qt.Orientation.Horizontal:
-            assert not barra.isVisible(), f"rolagem horizontal visível: {barra.parent()!r}"
+            assert not barra.isVisible(), (
+                f"rolagem horizontal visível: {barra.parent()!r}"
+            )
 
 
 def test_filtros_da_os_ocupam_a_largura(app):

@@ -104,9 +104,7 @@ class OrdemServico(Base):
         pg_enum(FormaPagamento)
     )
     valor_sinal: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    forma_sinal: Mapped[FormaPagamento | None] = mapped_column(
-        pg_enum(FormaPagamento)
-    )
+    forma_sinal: Mapped[FormaPagamento | None] = mapped_column(pg_enum(FormaPagamento))
     # M3 (PRD v3.0 §3.10): refação — O.S. filha vinculada à original, com
     # motivo, responsável e custo, separando erro da gráfica de erro do cliente.
     refacao_origem_id: Mapped[int | None] = mapped_column(
@@ -464,7 +462,9 @@ class VendaBalcao(Base):
     observacoes: Mapped[str | None] = mapped_column(Text)
     motivo_cancelamento: Mapped[str | None] = mapped_column(Text)
     cancelado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    cancelado_por: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
+    cancelado_por: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("usuario.id")
+    )
     criado_por: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -544,7 +544,9 @@ class VendaPagamento(Base):
     )
     valor: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     parcelas: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
-    valor_recebido: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    valor_recebido: Mapped[Decimal | None] = mapped_column(
+        Numeric(14, 2), nullable=True
+    )
     troco: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

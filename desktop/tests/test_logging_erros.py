@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import httpx
-
 from printgest.core.api import Api, ApiError
 from printgest.core.logging_app import configurar_logging
 
@@ -79,9 +78,8 @@ def test_api_loga_status_e_detalhe_sanitizado(caplog):
 
 
 def test_excepthook_loga_traceback_sem_modal(app, monkeypatch, caplog):
-    from PySide6.QtWidgets import QMessageBox
-
     from printgest.main import _erro_inesperado
+    from PySide6.QtWidgets import QMessageBox
 
     monkeypatch.setattr(QMessageBox, "critical", lambda *_a, **_k: None)
     caplog.set_level(logging.ERROR, logger="printgest.desktop")

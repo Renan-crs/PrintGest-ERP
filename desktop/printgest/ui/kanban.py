@@ -26,7 +26,7 @@ Cada cartão é focável — dá para percorrer com Tab e abrir com Enter/Espaç
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from PySide6.QtCore import QMimeData, QPoint, Qt, Signal
 from PySide6.QtGui import QDrag
@@ -111,13 +111,13 @@ class CartaoKanban(QFrame):
 
     # ------------------------------------------------------------- interação
 
-    def mousePressEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def mousePressEvent(self, evento) -> None:
         if evento.button() == Qt.MouseButton.LeftButton:
             self._inicio = evento.position().toPoint()
             self._arrastando = False
         super().mousePressEvent(evento)
 
-    def mouseMoveEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def mouseMoveEvent(self, evento) -> None:
         if self._inicio is None or not self.arrastavel:
             return super().mouseMoveEvent(evento)
         if not (evento.buttons() & Qt.MouseButton.LeftButton):
@@ -152,7 +152,7 @@ class CartaoKanban(QFrame):
                 arraste.setHotSpot(QPoint(x, y))
         return arraste
 
-    def mouseReleaseEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def mouseReleaseEvent(self, evento) -> None:
         arrastou = self._arrastando
         self._inicio = None
         self._arrastando = False
@@ -164,7 +164,7 @@ class CartaoKanban(QFrame):
             self.selecionado.emit(self._id)
         super().mouseReleaseEvent(evento)
 
-    def contextMenuEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def contextMenuEvent(self, evento) -> None:
         destinos = [
             (chave, rotulo)
             for chave, rotulo in self.destinos
@@ -183,7 +183,7 @@ class CartaoKanban(QFrame):
         menu.exec(evento.globalPos())
         evento.accept()
 
-    def keyPressEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def keyPressEvent(self, evento) -> None:
         if evento.key() in (
             Qt.Key.Key_Return,
             Qt.Key.Key_Enter,
@@ -275,20 +275,20 @@ class ColunaKanban(QFrame):
         if not ligado:
             self._destacar(False)
 
-    def dragEnterEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def dragEnterEvent(self, evento) -> None:
         if self._aceitar_drop and evento.mimeData().hasFormat(MIME_CARTAO):
             self._destacar(True)
             evento.acceptProposedAction()
 
-    def dragMoveEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def dragMoveEvent(self, evento) -> None:
         if self._aceitar_drop and evento.mimeData().hasFormat(MIME_CARTAO):
             evento.acceptProposedAction()
 
-    def dragLeaveEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def dragLeaveEvent(self, evento) -> None:
         self._destacar(False)
         super().dragLeaveEvent(evento)
 
-    def dropEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def dropEvent(self, evento) -> None:
         self._destacar(False)
         if not self._aceitar_drop or not evento.mimeData().hasFormat(MIME_CARTAO):
             return
@@ -297,7 +297,9 @@ class ColunaKanban(QFrame):
         except (TypeError, ValueError):
             return
         evento.acceptProposedAction()
-        self.recebido.emit(item_id, self.chave, self.indice_para_posicao(evento.position().toPoint()))
+        self.recebido.emit(
+            item_id, self.chave, self.indice_para_posicao(evento.position().toPoint())
+        )
 
     def indice_para_posicao(self, pos: QPoint) -> int:
         """Índice (0-based) de inserção para uma soltura no ponto `pos` da coluna.
@@ -344,9 +346,7 @@ class QuadroKanban(QWidget):
         self._area = QScrollArea()
         self._area.setObjectName("areaQuadro")
         self._area.setWidgetResizable(True)
-        self._area.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAsNeeded
-        )
+        self._area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self._area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
         fora = QVBoxLayout(self)

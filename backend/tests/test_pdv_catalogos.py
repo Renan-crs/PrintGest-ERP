@@ -25,7 +25,9 @@ def _criar_caixa(client, admin_token):
         },
     )
     assert resp.status_code == 200, resp.text
-    login_resp = client.post("/v1/auth/login", json={"login": login, "senha": "senha123"})
+    login_resp = client.post(
+        "/v1/auth/login", json={"login": login, "senha": "senha123"}
+    )
     assert login_resp.status_code == 200, login_resp.text
     return auth(client, login_resp.json()["data"]["token"])
 
@@ -96,7 +98,12 @@ def test_caixa_busca_sku_pelo_espelho_pdv(client, admin_token):
     criacao = client.post(
         "/v1/produtos",
         headers=auth(client, admin_token),
-        json={"codigo": sku, "sku": sku, "nome": "Variante PDV", "preco_venda": "10.00"},
+        json={
+            "codigo": sku,
+            "sku": sku,
+            "nome": "Variante PDV",
+            "preco_venda": "10.00",
+        },
     )
     assert criacao.status_code == 200, criacao.text
 

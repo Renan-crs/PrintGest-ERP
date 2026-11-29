@@ -30,36 +30,91 @@ MENU = [
     (
         "Operação",
         [
-            {"id": "pdv", "rotulo": "PDV", "niveis": ["admin", "gerente", "operador", "caixa"]},
-            {"id": "orcamento", "rotulo": "Orçamentos",
-             "niveis": ["admin", "gerente", "operador"]},
-            {"id": "projetos", "rotulo": "Projetos", "niveis": ["admin", "gerente", "operador"]},
-            {"id": "agendamento", "rotulo": "Agendamento", "niveis": ["admin", "gerente", "operador"]},
+            {
+                "id": "pdv",
+                "rotulo": "PDV",
+                "niveis": ["admin", "gerente", "operador", "caixa"],
+            },
+            {
+                "id": "orcamento",
+                "rotulo": "Orçamentos",
+                "niveis": ["admin", "gerente", "operador"],
+            },
+            {
+                "id": "projetos",
+                "rotulo": "Projetos",
+                "niveis": ["admin", "gerente", "operador"],
+            },
+            {
+                "id": "agendamento",
+                "rotulo": "Agendamento",
+                "niveis": ["admin", "gerente", "operador"],
+            },
         ],
     ),
     (
         "Cadastros",
         [
-            {"id": "cliente", "rotulo": "Clientes", "niveis": ["admin", "gerente", "operador"]},
-            {"id": "fornecedor", "rotulo": "Fornecedores", "niveis": ["admin", "gerente"]},
-            {"id": "produto", "rotulo": "Produtos", "niveis": ["admin", "gerente", "operador"]},
-            {"id": "servico", "rotulo": "Serviços", "niveis": ["admin", "gerente", "operador"]},
-            {"id": "categoria", "rotulo": "Categorias", "niveis": ["admin", "gerente", "operador"]},
-            {"id": "funcionario", "rotulo": "Funcionários", "niveis": ["admin", "gerente", "operador"]},
+            {
+                "id": "cliente",
+                "rotulo": "Clientes",
+                "niveis": ["admin", "gerente", "operador"],
+            },
+            {
+                "id": "fornecedor",
+                "rotulo": "Fornecedores",
+                "niveis": ["admin", "gerente"],
+            },
+            {
+                "id": "produto",
+                "rotulo": "Produtos",
+                "niveis": ["admin", "gerente", "operador"],
+            },
+            {
+                "id": "servico",
+                "rotulo": "Serviços",
+                "niveis": ["admin", "gerente", "operador"],
+            },
+            {
+                "id": "categoria",
+                "rotulo": "Categorias",
+                "niveis": ["admin", "gerente", "operador"],
+            },
+            {
+                "id": "funcionario",
+                "rotulo": "Funcionários",
+                "niveis": ["admin", "gerente", "operador"],
+            },
         ],
     ),
     (
         "Gestão",
         [
-            {"id": "financeiro", "rotulo": "Financeiro", "niveis": ["admin", "gerente", "caixa"]},
-            {"id": "fiscal", "rotulo": "Fiscal", "niveis": ["admin", "gerente", "caixa"]},
-            {"id": "estoque", "rotulo": "Estoque", "niveis": ["admin", "gerente", "operador"]},
+            {
+                "id": "financeiro",
+                "rotulo": "Financeiro",
+                "niveis": ["admin", "gerente", "caixa"],
+            },
+            {
+                "id": "fiscal",
+                "rotulo": "Fiscal",
+                "niveis": ["admin", "gerente", "caixa"],
+            },
+            {
+                "id": "estoque",
+                "rotulo": "Estoque",
+                "niveis": ["admin", "gerente", "operador"],
+            },
         ],
     ),
     (
         "Relatórios",
         [
-            {"id": "relatorios", "rotulo": "Relatórios", "niveis": ["admin", "gerente"]},
+            {
+                "id": "relatorios",
+                "rotulo": "Relatórios",
+                "niveis": ["admin", "gerente"],
+            },
         ],
     ),
     (
@@ -81,7 +136,11 @@ ITENS_INTERNOS = [
     {"id": "venda_balcao", "rotulo": "Venda Balcão", "nivel": "caixa"},
     {"id": "estoque_consulta", "rotulo": "Consulta de Estoque", "nivel": "operador"},
     {"id": "estoque_movimento", "rotulo": "Movimentação Manual", "nivel": "operador"},
-    {"id": "estoque_reposicao", "rotulo": "Relatório de Reposição", "nivel": "operador"},
+    {
+        "id": "estoque_reposicao",
+        "rotulo": "Relatório de Reposição",
+        "nivel": "operador",
+    },
     # RBAC não hierárquico: o backend usa require_perfis(CAIXA, GERENTE, ADMIN)
     # e recusa OPERADOR com 403, embora seu rank seja maior que o de caixa.
     {"id": "caixa", "rotulo": "Caixa", "niveis": ["caixa", "gerente", "admin"]},
@@ -89,10 +148,16 @@ ITENS_INTERNOS = [
     {"id": "contas_pagar", "rotulo": "Contas a Pagar", "nivel": "gerente"},
     {"id": "plano_contas", "rotulo": "Plano de Contas", "nivel": "gerente"},
     # Backend: require_perfis(CAIXA, GERENTE, ADMIN) — não hierárquico.
-    {"id": "documentos_fiscais", "rotulo": "Documentos Fiscais",
-     "niveis": ["caixa", "gerente", "admin"]},
-    {"id": "contingencia", "rotulo": "Contingência",
-     "niveis": ["caixa", "gerente", "admin"]},
+    {
+        "id": "documentos_fiscais",
+        "rotulo": "Documentos Fiscais",
+        "niveis": ["caixa", "gerente", "admin"],
+    },
+    {
+        "id": "contingencia",
+        "rotulo": "Contingência",
+        "niveis": ["caixa", "gerente", "admin"],
+    },
     {"id": "rel_vendas", "rotulo": "Vendas por Período", "nivel": "gerente"},
     {"id": "rel_clientes", "rotulo": "Clientes que Mais Compram", "nivel": "gerente"},
     {"id": "rel_servicos", "rotulo": "Serviços Mais Executados", "nivel": "gerente"},

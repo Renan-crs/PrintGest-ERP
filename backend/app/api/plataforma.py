@@ -20,18 +20,20 @@ from app.schemas.plataforma import (
     EventoSyncOut,
     FilialOut,
     FilialUpdate,
+    SyncConfigIn,
+    SyncConfigOut,
+    SyncStatusOut,
     TermoBackupIn,
     TermoBackupOut,
 )
 from app.services import (
     backup_service,
+    consolidacao_service,
     diagnostico_service,
     estacao_service,
-    consolidacao_service,
     filial_service,
     sync_service,
 )
-from app.schemas.plataforma import SyncConfigIn, SyncConfigOut, SyncStatusOut
 
 router = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -52,8 +54,12 @@ def filiais(db: DbDep, filial: FilialDep, _=admin):
 
 @router.put("/filiais/{item_id}", response_model=ItemResponse[FilialOut])
 def atualizar_filial(
-    item_id: int, payload: FilialUpdate, db: DbDep, filial: FilialDep,
-    usuario: UsuarioDep, _=admin,
+    item_id: int,
+    payload: FilialUpdate,
+    db: DbDep,
+    filial: FilialDep,
+    usuario: UsuarioDep,
+    _=admin,
 ):
     if item_id != filial:
         # Papel/instalação são da instalação local; não alterar outra filial.
@@ -62,7 +68,9 @@ def atualizar_filial(
         raise HTTPException(403, "Só a filial desta instalação pode ser alterada.")
     return ItemResponse(
         data=filial_service.atualizar(
-            db, filial_id=item_id, dados=payload.model_dump(exclude_unset=True),
+            db,
+            filial_id=item_id,
+            dados=payload.model_dump(exclude_unset=True),
             usuario_id=usuario.id,
         )
     )
@@ -79,7 +87,9 @@ def estacoes(db: DbDep, filial: FilialDep, _=admin):
 
 @router.post("/estacoes/registrar", response_model=ItemResponse[dict])
 def registrar_estacao(
-    payload: EstacaoRegistrarIn, db: DbDep, filial: FilialDep,
+    payload: EstacaoRegistrarIn,
+    db: DbDep,
+    filial: FilialDep,
     usuario: UsuarioDep,
 ):
     # Registro de estação NÃO exige admin: qualquer usuário autenticado
@@ -96,9 +106,7 @@ def registrar_estacao(
 
 
 @router.delete("/estacoes/{item_id}", status_code=204)
-def remover_estacao(
-    item_id: int, db: DbDep, filial: FilialDep, _=admin
-) -> None:
+def remover_estacao(item_id: int, db: DbDep, filial: FilialDep, _=admin) -> None:
     estacao_service.remover(db, item_id=item_id, filial_id=filial)
 
 
@@ -122,10 +130,10 @@ def eventos_sync(
     )
 
 
-@router.post("/sync/eventos", response_model=ItemResponse[EventoSyncOut], status_code=201)
-def criar_evento_sync(
-    payload: EventoSyncIn, db: DbDep, filial: FilialDep, _=admin
-):
+@router.post(
+    "/sync/eventos", response_model=ItemResponse[EventoSyncOut], status_code=201
+)
+def criar_evento_sync(payload: EventoSyncIn, db: DbDep, filial: FilialDep, _=admin):
     ev = filial_service.registrar_evento(
         db,
         filial_id=filial,
@@ -141,9 +149,7 @@ def criar_evento_sync(
 
 
 @router.post("/sync/marcar-enviados", response_model=ItemResponse[dict])
-def marcar_enviados(
-    uuids: list[str], db: DbDep, filial: FilialDep, _=admin
-):
+def marcar_enviados(uuids: list[str], db: DbDep, filial: FilialDep, _=admin):
     n = filial_service.marcar_enviados(db, filial_id=filial, uuids=uuids)
     return ItemResponse(data={"marcados": n})
 
@@ -163,9 +169,7 @@ def sync_config(db: DbDep, filial: FilialDep, _=admin):
 
 
 @router.put("/sync/config", response_model=ItemResponse[SyncConfigOut])
-def configurar_sync(
-    payload: SyncConfigIn, db: DbDep, filial: FilialDep, _=admin
-):
+def configurar_sync(payload: SyncConfigIn, db: DbDep, filial: FilialDep, _=admin):
     return ItemResponse(
         data=sync_service.registrar_url(db, filial_id=filial, url=payload.url)
     )
@@ -201,16 +205,12 @@ def publicar_mestre(
 
 @router.post("/consolidacao/mestres/descer", response_model=ItemResponse[dict])
 def descer_mestres(db: DbDep, filial: FilialDep, _=admin):
-    return ItemResponse(
-        data=consolidacao_service.descer_mestres(db, filial_id=filial)
-    )
+    return ItemResponse(data=consolidacao_service.descer_mestres(db, filial_id=filial))
 
 
 @router.get("/consolidacao/conflitos", response_model=ItemResponse[dict])
 def conflitos(db: DbDep, filial: FilialDep, _=admin):
-    return ItemResponse(
-        data=consolidacao_service.conflitos(db, filial_id=filial)
-    )
+    return ItemResponse(data=consolidacao_service.conflitos(db, filial_id=filial))
 
 
 @router.post("/consolidacao/conflitos/resolver", response_model=ItemResponse[dict])
@@ -245,9 +245,7 @@ def relatorio_consolidado(
     _=admin,
 ):
     return ItemResponse(
-        data=consolidacao_service.relatorio_vendas(
-            db, filial_id=filial, de=de, ate=ate
-        )
+        data=consolidacao_service.relatorio_vendas(db, filial_id=filial, de=de, ate=ate)
     )
 
 
@@ -268,9 +266,7 @@ def backup_config(db: DbDep, filial: FilialDep, _=admin):
 
 
 @router.put("/backup", response_model=ItemResponse[BackupConfigOut])
-def configurar_backup(
-    payload: BackupConfigIn, db: DbDep, filial: FilialDep, _=admin
-):
+def configurar_backup(payload: BackupConfigIn, db: DbDep, filial: FilialDep, _=admin):
     return ItemResponse(
         data=backup_service.configurar(
             db, filial_id=filial, dados=payload.model_dump(exclude_unset=True)
@@ -279,9 +275,7 @@ def configurar_backup(
 
 
 @router.post("/backup/executar", response_model=ItemResponse[BackupResultado])
-def executar_backup(
-    db: DbDep, filial: FilialDep, usuario: UsuarioDep, _=admin
-):
+def executar_backup(db: DbDep, filial: FilialDep, usuario: UsuarioDep, _=admin):
     return ItemResponse(
         data=backup_service.executar_backup(db, filial_id=filial, usuario_id=usuario.id)
     )
@@ -304,8 +298,12 @@ def aceitar_termo(
     ip = request.client.host if request.client else None
     return ItemResponse(
         data=backup_service.aceitar_termo(
-            db, filial_id=filial, usuario_id=usuario.id,
-            aceito=payload.aceito, versao=payload.versao, ip=ip,
+            db,
+            filial_id=filial,
+            usuario_id=usuario.id,
+            aceito=payload.aceito,
+            versao=payload.versao,
+            ip=ip,
         )
     )
 

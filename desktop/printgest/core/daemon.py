@@ -1,4 +1,4 @@
-"""Garante o Local API Service no ar na instalacao empacotada.
+r"""Garante o Local API Service no ar na instalacao empacotada.
 
 Em dev o backend é subido à mão (`run_dev.py`) e o desktop apenas conversa com
 `127.0.0.1:8000`. Na instalacao não existe "terminal" — o próprio desktop
@@ -30,16 +30,16 @@ TEMPO_LIMITE_SUBIDA_SEGUNDOS = 120.0  # Aumentado de 90s para 2min (Neon cold st
 
 def saude(timeout: float = 1.0) -> bool:
     """True quando o Local API Service responde ao /health.
-    
+
     Tenta conexão HTTP primeiro, mas se falhar por permissões SSL,
     verifica se a porta está aberta como fallback.
     """
-    import httpx
     import logging
-    import socket as sock_module
-    
+
+    import httpx
+
     logger = logging.getLogger("printgest.daemon")
-    
+
     # Primeiro tenta HTTP com httpx
     try:
         resp = httpx.get(SAUDE_URL, timeout=timeout)
@@ -50,10 +50,13 @@ def saude(timeout: float = 1.0) -> bool:
         return False
     except PermissionError:
         # Erro de permissão SSL - verificar se porta está aberta
-        logger.debug("PermissionError ao acessar health endpoint via HTTP, usando fallback TCP")
+        logger.debug(
+            "PermissionError ao acessar health endpoint via HTTP, usando fallback TCP"
+        )
         return _porta_aberta(timeout)
     except OSError as e:
         import errno
+
         if e.errno == errno.ECONNREFUSED:
             logger.debug("Conexao recusada (ECONNREFUSED) - verificando porta TCP")
         else:
@@ -75,7 +78,7 @@ def _porta_aberta(timeout: float = 1.0) -> bool:
     try:
         with socket.create_connection((host, porta), timeout=timeout):
             return True
-    except (OSError, socket.error):
+    except OSError:
         return False
 
 
@@ -109,13 +112,14 @@ def garantir(
     segundos: float = TEMPO_LIMITE_SUBIDA_SEGUNDOS, a_cada_iteracao=None
 ) -> bool:
     """Sobe o daemon quando necessario; True quando o /health responde.
-    
+
     `a_cada_iteracao` e chamado a cada volta do laço de espera (o `main.py`
     passa `QApplication.processEvents` para manter o dialogo vivo).
     """
     import logging
+
     logger = logging.getLogger("printgest.daemon")
-    
+
     if saude():
         return True
     caminho = caminho_do_backend()
@@ -124,7 +128,7 @@ def garantir(
         # ausente com o dialogo padrao "Local API Service indisponivel".
         logger.debug("Daemon nao empacotado - nada para subir")
         return saude(timeout=3.0)
-    
+
     logger.info("Subindo PrintGestAPI.exe de %s", caminho)
     subir(caminho)
     limite = time.monotonic() + segundos

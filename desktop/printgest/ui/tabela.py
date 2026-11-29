@@ -154,11 +154,14 @@ class TabelaDensa(QTableWidget):
             # P3: páginas que pedem ResizeToContents não podem ignorar o limite
             # da viewport — converte para Interactive antes de fixar a largura
             # calculada pelos pesos, senão a soma volta a estourar a janela.
-            if cabecalho.sectionResizeMode(c) == QHeaderView.ResizeMode.ResizeToContents:
+            if (
+                cabecalho.sectionResizeMode(c)
+                == QHeaderView.ResizeMode.ResizeToContents
+            ):
                 cabecalho.setSectionResizeMode(c, QHeaderView.ResizeMode.Interactive)
             self.setColumnWidth(c, larguras[c])
 
-    def resizeEvent(self, evento) -> None:  # noqa: N802 (API Qt)
+    def resizeEvent(self, evento) -> None:
         super().resizeEvent(evento)
         self._vazio.setGeometry(self.viewport().rect())
         self._vazio.raise_()  # nunca ficar atrás do editor/cartão vizinho

@@ -46,11 +46,11 @@ def test_snapshot_unitario_permanece_legado():
 def test_vf_total_sem_quantidade_e_invalido():
     with pytest.raises(ValueError, match="quantidade"):
         precificacao.snapshot_item_terceirizado(
-            Decimal("35"), Decimal(130), Decimal(6), vf_tipo="total"
+            Decimal(35), Decimal(130), Decimal(6), vf_tipo="total"
         )
     with pytest.raises(ValueError, match="inválido"):
         precificacao.snapshot_item_terceirizado(
-            Decimal("35"), Decimal(130), Decimal(6), vf_tipo="por_lote"
+            Decimal(35), Decimal(130), Decimal(6), vf_tipo="por_lote"
         )
 
 

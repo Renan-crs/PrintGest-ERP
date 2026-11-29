@@ -49,6 +49,7 @@ precisa casar com `PRINTGEST_REDGEST_API_KEY` no PrintGest.
 Uso:
   <backend venv>/python -m uvicorn scripts.redgest_stub:app --host 127.0.0.1 --port 9100
 """
+
 import base64
 import datetime as dt
 import hashlib
@@ -78,7 +79,14 @@ STATUS_REVOGADA = "revogada"
 SEED_CNPJ = "00000000000191"
 SEED_CODIGO_LICENCA = "TESTE-GRAFICA-2026"
 SEED_MAX_ESTACOES = 5
-SEED_MODULOS = ["cadastros", "movimento", "estoque", "financeiro", "fiscal", "relatorios"]
+SEED_MODULOS = [
+    "cadastros",
+    "movimento",
+    "estoque",
+    "financeiro",
+    "fiscal",
+    "relatorios",
+]
 
 DIA = 24 * 3600
 # Tolerância do `hardware_bound` (§11.4/§12): `grace_deadline` = data_fim + 72 h.
@@ -123,9 +131,7 @@ def _epoch(agora: float, deslocamento: float | None) -> float | None:
 def _iso(momento: float | None) -> str | None:
     if momento is None:
         return None
-    return dt.datetime.fromtimestamp(momento, dt.timezone.utc).strftime(
-        "%Y-%m-%dT%H:%M:%SZ"
-    )
+    return dt.datetime.fromtimestamp(momento, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _entitlements(max_estacoes: int = SEED_MAX_ESTACOES) -> dict[str, Any]:
@@ -190,7 +196,9 @@ _PRIVATE_PEM = _KEY_DIR / "jwt_rs256.pem"
 
 def _carregar_ou_gerar_chave() -> RSAPrivateKey:
     if _PRIVATE_PEM.exists():
-        return serialization.load_pem_private_key(_PRIVATE_PEM.read_bytes(), password=None)
+        return serialization.load_pem_private_key(
+            _PRIVATE_PEM.read_bytes(), password=None
+        )
     _KEY_DIR.mkdir(parents=True, exist_ok=True)
     chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     _PRIVATE_PEM.write_bytes(
@@ -207,10 +215,14 @@ _CHAVE = _carregar_ou_gerar_chave()
 
 
 def _pem_publica() -> str:
-    return _CHAVE.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode()
+    return (
+        _CHAVE.public_key()
+        .public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        .decode()
+    )
 
 
 # --- JWT RS256 (stdlib + cryptography) -------------------------------------------
@@ -224,7 +236,9 @@ def _assinar_jwt(payload: dict[str, Any]) -> str:
         f"{_b64url(json.dumps(header, separators=(',', ':')).encode())}."
         f"{_b64url(json.dumps(payload, separators=(',', ':')).encode())}"
     )
-    assinatura = _CHAVE.sign(signing_input.encode(), padding.PKCS1v15(), hashes.SHA256())
+    assinatura = _CHAVE.sign(
+        signing_input.encode(), padding.PKCS1v15(), hashes.SHA256()
+    )
     return f"{signing_input}.{_b64url(assinatura)}"
 
 
@@ -282,9 +296,7 @@ def _secret_aceito(licenca: dict[str, Any], candidato: str) -> bool:
     ):
         candidatos.append(licenca["secret_anterior"])
     return any(
-        hmac.compare_digest(candidato, vigente)
-        for vigente in candidatos
-        if vigente
+        hmac.compare_digest(candidato, vigente) for vigente in candidatos if vigente
     )
 
 
@@ -329,6 +341,7 @@ class AtivarIn(BaseModel):
     cnpj: str
     codigo_licenca: str
 
+
 class ValidarIn(BaseModel):
     client_id: str
     client_secret: str
@@ -348,7 +361,12 @@ app = FastAPI(title="RedGest Stub", version="1.0.0")
 
 @app.post("/api/v1/sistemas")
 def criar_sistema(body: SistemaIn) -> dict[str, Any]:
-    if body.tipo_licenciamento not in {"online_periodic", "hardware_bound", "tenant_saas", "assinatura_simples"}:
+    if body.tipo_licenciamento not in {
+        "online_periodic",
+        "hardware_bound",
+        "tenant_saas",
+        "assinatura_simples",
+    }:
         raise HTTPException(status_code=422, detail="tipo_licenciamento desconhecido.")
     SISTEMAS[body.codigo] = body.model_dump()
     return {"data": SISTEMAS[body.codigo]}
@@ -370,7 +388,9 @@ def criar_licenca(body: LicencaCreateIn) -> dict[str, Any]:
     codigo = body.codigo_licenca.strip().upper()
     licenca = LICENCAS.get(codigo)
     if licenca is None:
-        licenca = _nova_licenca(codigo, status=STATUS_AGUARDANDO, dias_fim=None, cnpj=body.cnpj)
+        licenca = _nova_licenca(
+            codigo, status=STATUS_AGUARDANDO, dias_fim=None, cnpj=body.cnpj
+        )
         LICENCAS[codigo] = licenca
         _evento(codigo, "licenca.criada", body.cnpj)
     return {"data": {"id": licenca["id"], "status": licenca["status"]}}
@@ -536,7 +556,6 @@ def status_licenca(licenca_id: str) -> dict[str, Any]:
             "grace_deadline": _iso(_grace_deadline(licenca)),
             "hardware_vinculado": licenca["hardware_sha256"],
             "validacoes": licenca["ativacoes"],
-            "hardware_vinculado": licenca["hardware_sha256"],
         }
     }
 
@@ -597,7 +616,7 @@ LICENCAS_SOFTWARE: dict[str, dict[str, Any]] = {
 
 
 def _assinatura_redgest(segredo: str, nonce: str, timestamp: str, body: bytes) -> str:
-    material = f"{nonce}{timestamp}".encode("utf-8") + body
+    material = f"{nonce}{timestamp}".encode() + body
     digest = hmac.new(segredo.encode("utf-8"), material, hashlib.sha256).hexdigest()
     return f"sha256={digest}"
 
@@ -641,12 +660,12 @@ async def validar_licenca_software(request: Request) -> JSONResponse:
     ):
         return _erro_chave(401, "Assinatura inválida.", "ASSINATURA_INVALIDA")
     try:
-        momento = dt.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        momento = dt.datetime.fromisoformat(timestamp)
     except ValueError:
         return _erro_chave(401, "Timestamp inválido.", "ASSINATURA_INVALIDA")
     if momento.tzinfo is None:
-        momento = momento.replace(tzinfo=dt.timezone.utc)
-    desvio = abs((dt.datetime.now(dt.timezone.utc) - momento).total_seconds())
+        momento = momento.replace(tzinfo=dt.UTC)
+    desvio = abs((dt.datetime.now(dt.UTC) - momento).total_seconds())
     if desvio > TOLERANCIA_ASSINATURA_SEGUNDOS:
         return _erro_chave(401, "Timestamp fora da janela.", "ASSINATURA_INVALIDA")
     if not fingerprint:
@@ -665,7 +684,10 @@ async def validar_licenca_software(request: Request) -> JSONResponse:
         return _erro_chave(403, "Licença expirada.", "LICENCA_EXPIRADA")
 
     ja_registrada = fingerprint in licenca["fingerprints"]
-    if not ja_registrada and len(licenca["fingerprints"]) >= licenca["limite_ativacoes"]:
+    if (
+        not ja_registrada
+        and len(licenca["fingerprints"]) >= licenca["limite_ativacoes"]
+    ):
         return _erro_chave(
             409, "Limite de ativações atingido.", "LIMITE_ATIVACOES_EXCEDIDO"
         )
@@ -678,7 +700,7 @@ async def validar_licenca_software(request: Request) -> JSONResponse:
         content={
             "valido": True,
             "expira_em": (
-                dt.datetime.fromtimestamp(expira, dt.timezone.utc).isoformat()
+                dt.datetime.fromtimestamp(expira, dt.UTC).isoformat()
                 if expira
                 else None
             ),

@@ -13,15 +13,14 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
-
 from printgest.core.api import Api
 from printgest.ui.modulos import criar_pagina
 from printgest.ui.modulos.clientes import PaginaClientes
 from printgest.ui.modulos.fornecedores import PaginaFornecedores
 from printgest.ui.modulos.produtos import PaginaProdutos, PaginaServicos
 from printgest.ui.tela_principal import TelaPrincipal
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
 # (largura física, altura física, escala Windows) → largura lógica = física/escala
 _RESOLUCOES = [
@@ -89,7 +88,8 @@ def _handler(request: httpx.Request) -> httpx.Response:
         )
     if caminho == "/v1/produtos":
         return httpx.Response(
-            200, json={"data": [_PRODUTO], "meta": {"total": 1, "limit": 50, "offset": 0}}
+            200,
+            json={"data": [_PRODUTO], "meta": {"total": 1, "limit": 50, "offset": 0}},
         )
     if caminho == "/v1/categorias":
         return httpx.Response(
@@ -97,7 +97,8 @@ def _handler(request: httpx.Request) -> httpx.Response:
         )
     if caminho == "/v1/clientes":
         return httpx.Response(
-            200, json={"data": [_CLIENTE], "meta": {"total": 1, "limit": 50, "offset": 0}}
+            200,
+            json={"data": [_CLIENTE], "meta": {"total": 1, "limit": 50, "offset": 0}},
         )
     return httpx.Response(
         200, json={"data": [_CLIENTE], "meta": {"total": 1, "limit": 50, "offset": 0}}
@@ -166,8 +167,7 @@ def test_cadastros_sem_rolagem_horizontal(app, pumpar, largura, altura, escala):
 
         tabela = pagina._tabela
         assert (
-            tabela.horizontalScrollBarPolicy()
-            == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            tabela.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
         assert (
             pagina._painel_form.horizontalScrollBarPolicy()

@@ -32,10 +32,10 @@ from app.schemas.cadastros import (
     FuncionarioCreate,
     FuncionarioOut,
     FuncionarioUpdate,
+    GerarVariacoesIn,
     ProdutoCreate,
     ProdutoOut,
     ProdutoUpdate,
-    GerarVariacoesIn,
 )
 from app.services.auth_service import revogar_sessoes
 from app.services.crud import listar
@@ -217,9 +217,11 @@ produtos_router = criar_router_crud(
     # Preço é restrito à gerência (a UI desabilita para operador).
     nivel_preco=NivelAcesso.GERENTE,
     # Soft-delete do pai também desativa as variantes filhas (evita órfãs).
-    ao_desativar=lambda db, obj: db.query(Produto).filter(
-        Produto.filial_id == obj.filial_id, Produto.produto_pai_id == obj.id
-    ).update({"ativo": False}),
+    ao_desativar=lambda db, obj: (
+        db.query(Produto)
+        .filter(Produto.filial_id == obj.filial_id, Produto.produto_pai_id == obj.id)
+        .update({"ativo": False})
+    ),
     # Identidade da variante/produto é imutável via PUT.
     campos_immutaveis={"sku", "uuid", "produto_pai_id", "tipo"},
 )
@@ -279,9 +281,7 @@ def propagar_preco_variantes(
 def buscar_sku(termo: str, db: DbDep, filial: FilialDep):
     from app.services import variacao_service
 
-    produto = variacao_service.buscar_por_sku(
-        db, filial_id=filial, termo=termo
-    )
+    produto = variacao_service.buscar_por_sku(db, filial_id=filial, termo=termo)
     if produto is None:
         raise HTTPException(404, "Produto/variante não encontrado por SKU.")
     return ItemResponse(data=ProdutoOut.model_validate(produto))

@@ -15,13 +15,12 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.core import Filial
 from app.models.plataforma import EventoSync
-from app.services import tenants
 
 PAPEL_MATRIZ = "MATRIZ"
 PAPEL_FILIAL = "FILIAL"
@@ -59,9 +58,7 @@ def listar(db: Session, *, filial_id: int) -> list[dict]:
     ]
 
 
-def atualizar(
-    db: Session, *, filial_id: int, dados: dict, usuario_id: int
-) -> dict:
+def atualizar(db: Session, *, filial_id: int, dados: dict, usuario_id: int) -> dict:
     filial = _filial(db, filial_id)
     if "papel" in dados and dados["papel"] is not None:
         papel = str(dados["papel"]).strip().upper()
@@ -128,9 +125,7 @@ def registrar_evento(
     (RF-SY-02: entrega pelo menos uma vez, aplicação idempotente).
     """
     chave = uuid or str(uuid4())
-    existente = (
-        db.query(EventoSync).filter(EventoSync.uuid == chave).first()
-    )
+    existente = db.query(EventoSync).filter(EventoSync.uuid == chave).first()
     if existente is not None:
         return existente
     evento = EventoSync(

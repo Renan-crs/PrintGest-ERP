@@ -26,11 +26,11 @@ def main() -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
     from PIL import Image
-    from PySide6.QtCore import QSize, Qt
-    from PySide6.QtGui import QIcon, QPainter, QPixmap
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
-    app = QApplication(sys.argv[:1])
+    QApplication(sys.argv[:1])
     icone = QIcon(str(SVG))
     if icone.isNull():
         raise SystemExit(f"ícone não carregou: {SVG}")
@@ -39,9 +39,12 @@ def main() -> None:
     for tamanho in TAMANHOS:
         pm = icone.pixmap(QSize(tamanho, tamanho))
         img = Image.frombytes(
-            "RGBA", (pm.width(), pm.height()), pm.toImage().convertToFormat(
-                pm.toImage().Format.Format_RGBA8888
-            ).constBits().tobytes()
+            "RGBA",
+            (pm.width(), pm.height()),
+            pm.toImage()
+            .convertToFormat(pm.toImage().Format.Format_RGBA8888)
+            .constBits()
+            .tobytes(),
         )
         # Qt entrega BGRA na memória em little-endian; RGBA8888 já é ordem certa
         imagens.append((img, tamanho))

@@ -36,7 +36,12 @@ class TabelaPreco(Base):
 
     __tablename__ = "tabela_preco"
     __table_args__ = (
-        Index("uq_tabela_preco_uuid", "uuid", unique=True, postgresql_where="uuid IS NOT NULL"),
+        Index(
+            "uq_tabela_preco_uuid",
+            "uuid",
+            unique=True,
+            postgresql_where="uuid IS NOT NULL",
+        ),
         Index("idx_tabela_preco_escopo", "cliente_id", "filial_id", "padrao"),
         CheckConstraint(
             "NOT (padrao IS TRUE AND cliente_id IS NOT NULL)",
@@ -62,7 +67,10 @@ class TabelaPreco(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )
 
 
@@ -75,7 +83,12 @@ class RegraPreco(Base):
 
     __tablename__ = "regra_preco"
     __table_args__ = (
-        Index("uq_regra_preco_uuid", "uuid", unique=True, postgresql_where="uuid IS NOT NULL"),
+        Index(
+            "uq_regra_preco_uuid",
+            "uuid",
+            unique=True,
+            postgresql_where="uuid IS NOT NULL",
+        ),
         Index(
             "idx_regra_preco_vigencia",
             "tabela_preco_id",
@@ -123,5 +136,8 @@ class RegraPreco(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )

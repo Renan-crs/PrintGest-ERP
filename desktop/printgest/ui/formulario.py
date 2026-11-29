@@ -9,11 +9,10 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from PySide6.QtCore import QDate, QObject, QTime, Qt, QTimer, Signal
+from PySide6.QtCore import QDate, QObject, Qt, QTime, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QCompleter,
     QDateEdit,
     QFileDialog,
     QGridLayout,
@@ -67,7 +66,7 @@ class CampoForm:
     def habilitar(self, ligado: bool) -> None:
         self.widget.setEnabled(ligado)
 
-    def larga(self) -> "CampoForm":
+    def larga(self) -> CampoForm:
         """Marca o campo para ocupar a linha inteira (2 colunas) da grade."""
         self.largo = True
         return self
@@ -78,7 +77,7 @@ class CampoForm:
         alvo = getattr(self, "_celula", None) or self.widget
         alvo.setVisible(ligado)
 
-    def obrigatorio(self, ligado: bool = True) -> "CampoForm":
+    def obrigatorio(self, ligado: bool = True) -> CampoForm:
         self._obrigatorio = ligado
         if self._rotulo is not None and ligado:
             self._rotulo.setText(f"{self._rotulo.text()} *")
@@ -88,7 +87,12 @@ class CampoForm:
         if not self._obrigatorio:
             return True
         valor = self.valor()
-        return isinstance(valor, str) and valor.strip() != "" or valor is not None and valor != ""
+        return (
+            isinstance(valor, str)
+            and valor.strip() != ""
+            or valor is not None
+            and valor != ""
+        )
 
 
 class CampoTexto(CampoForm):
@@ -267,9 +271,7 @@ class CampoArea(CampoForm):
         self._area = QPlainTextEdit(valor)
         self._area.setProperty("formCampo", "true")
         self._area.setMinimumHeight(20 + linhas * 16)
-        self._area.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
+        self._area.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     @property
     def widget(self) -> QPlainTextEdit:
@@ -425,7 +427,9 @@ class CampoDataHora(CampoForm):
 
 
 class CampoCombo(CampoForm):
-    def __init__(self, rotulo: str, opcoes: list[tuple[str, str]], padrao: str | None = None) -> None:
+    def __init__(
+        self, rotulo: str, opcoes: list[tuple[str, str]], padrao: str | None = None
+    ) -> None:
         super().__init__(rotulo)
         self._combo = QComboBox()
         for valor, rotulo_op in opcoes:
@@ -434,6 +438,8 @@ class CampoCombo(CampoForm):
             indice = self._combo.findData(padrao)
             if indice >= 0:
                 self._combo.setCurrentIndex(indice)
+        # Largura mínima consistente com CampoValor para layout de grade 2-colunas
+        self._combo.setMinimumWidth(80)
 
     @property
     def widget(self) -> QComboBox:
@@ -446,7 +452,9 @@ class CampoCombo(CampoForm):
         indice = self._combo.findData(valor)
         self._combo.setCurrentIndex(indice)  # -1 = sem seleção (valor None)
 
-    def alterar_opcoes(self, opcoes: list[tuple[str, str]], padrao: str | None = None) -> None:
+    def alterar_opcoes(
+        self, opcoes: list[tuple[str, str]], padrao: str | None = None
+    ) -> None:
         self._combo.blockSignals(True)
         atual = self.valor()
         self._combo.clear()
@@ -623,7 +631,9 @@ class CampoClienteAutocomplete(CampoForm):
     def cliente_selecionado(self) -> dict | None:
         return self._selecionado
 
-    def alterar_opcoes(self, opcoes: list[tuple[int, str]], clientes: dict | None = None) -> None:
+    def alterar_opcoes(
+        self, opcoes: list[tuple[int, str]], clientes: dict | None = None
+    ) -> None:
         self._atualizando_opcoes = True
         self._combo.blockSignals(True)
         atual = self.valor()
@@ -656,7 +666,7 @@ class CampoClienteAutocomplete(CampoForm):
         (estado_atencao if papel == "atencao" else estado_muted)(self._dica)
 
     def _buscar(self) -> None:
-        import printgest.core.tarefas as tarefas
+        from printgest.core import tarefas
 
         termo = self.texto
         if len(termo) < self.MIN_CARACTERES:
@@ -693,8 +703,8 @@ class CampoClienteAutocomplete(CampoForm):
                     self._sem_correspondencia(True)
             else:
                 self._estado(
-                    f'“{termo}”: nenhum cliente encontrado — '
-                    'marque “Salvar como novo cliente”.',
+                    f"“{termo}”: nenhum cliente encontrado — "
+                    "marque “Salvar como novo cliente”.",
                     "atencao",
                 )
                 self._sem_correspondencia(True)
@@ -704,9 +714,7 @@ class CampoClienteAutocomplete(CampoForm):
                 return
             self._estado("Busca indisponível — digite o nome", "atencao")
 
-        tarefas.rodar(
-            lambda: self._api.listar("clientes", q=termo, limit=20), ok, erro
-        )
+        tarefas.rodar(lambda: self._api.listar("clientes", q=termo, limit=20), ok, erro)
 
     def _selecionou(self) -> None:
         if getattr(self, "_atualizando_opcoes", False):
@@ -883,7 +891,7 @@ class CampoValor(CampoForm):
         self._prefixo = prefixo
 
         class _EdicaoValor(QLineEdit):
-            def focusInEvent(self, event):  # noqa: N802
+            def focusInEvent(self, event):
                 super().focusInEvent(event)
                 from PySide6.QtCore import QTimer
 
@@ -891,7 +899,9 @@ class CampoValor(CampoForm):
 
         self._edicao = _EdicaoValor(valor)
         self._edicao.setMinimumWidth(80)
-        self._edicao.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._edicao.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
         caixa = QWidget()
         linha = QHBoxLayout(caixa)
         linha.setContentsMargins(0, 0, 0, 0)
@@ -900,7 +910,9 @@ class CampoValor(CampoForm):
             rot = QLabel(prefixo)
             rot.setObjectName("labelForm")
             rot.setMinimumWidth(28)
-            rot.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight)
+            rot.setAlignment(
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
+            )
             linha.addWidget(rot)
         linha.addWidget(self._edicao, 1)
         self._caixa = caixa

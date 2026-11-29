@@ -8,7 +8,6 @@ from decimal import Decimal
 import pytest
 
 from app.db import SessionLocal
-from app.models.cadastros import Cliente
 from app.models.financeiro import Caixa, ContaReceber, MovimentoCaixa
 from app.models.movimento import VendaBalcao
 from tests.conftest import auth
@@ -88,9 +87,9 @@ def _movimentos(caixa_id):
     try:
         return [
             {"tipo": m.tipo.value, "valor": m.valor, "conta_id": m.conta_receber_id}
-            for m in db.query(MovimentoCaixa).filter(
-                MovimentoCaixa.caixa_id == caixa_id
-            ).all()
+            for m in db.query(MovimentoCaixa)
+            .filter(MovimentoCaixa.caixa_id == caixa_id)
+            .all()
         ]
     finally:
         db.close()
@@ -99,9 +98,7 @@ def _movimentos(caixa_id):
 def test_fechar_caixa_sem_valor_informado_usa_esperado(client, admin_token):
     h = auth(client, admin_token)
     caixa = _abrir(client, admin_token, valor=0)
-    r = client.post(
-        f"/v1/financeiro/caixa/{caixa['id']}/fechar", headers=h, json={}
-    )
+    r = client.post(f"/v1/financeiro/caixa/{caixa['id']}/fechar", headers=h, json={})
     assert r.status_code == 200, r.text
     dado = r.json()["data"]
     assert Decimal(dado["valor_esperado"]) == 0
@@ -112,11 +109,10 @@ def test_fechar_caixa_sem_valor_informado_usa_esperado(client, admin_token):
     caixa = _abrir(client, admin_token, valor=100)
     client.post(
         f"/v1/financeiro/caixa/{caixa['id']}/movimento",
-        headers=h, json={"tipo": "suprimento", "valor": 20},
+        headers=h,
+        json={"tipo": "suprimento", "valor": 20},
     )
-    r = client.post(
-        f"/v1/financeiro/caixa/{caixa['id']}/fechar", headers=h, json={}
-    )
+    r = client.post(f"/v1/financeiro/caixa/{caixa['id']}/fechar", headers=h, json={})
     assert r.status_code == 200, r.text
     dado = r.json()["data"]
     assert Decimal(dado["valor_informado"]) == Decimal("120.00")
@@ -130,12 +126,19 @@ def test_venda_com_sinal_nao_duplica_entrada_no_caixa(client, admin_token):
     _entrada(client, admin_token, produto["id"], 10)
 
     r = _vender_100(
-        client, admin_token, produto["id"], quantidade=1,
-        cliente_id=cliente["id"], pagamento_confirmado=True,
+        client,
+        admin_token,
+        produto["id"],
+        quantidade=1,
+        cliente_id=cliente["id"],
+        pagamento_confirmado=True,
     )
     assert r.status_code == 200, r.text
     movs = _movimentos(caixa["id"])
-    assert sorted(Decimal(m["valor"]) for m in movs) == [Decimal("50.00"), Decimal("50.00")]
+    assert sorted(Decimal(m["valor"]) for m in movs) == [
+        Decimal("50.00"),
+        Decimal("50.00"),
+    ]
     assert sum((Decimal(m["valor"]) for m in movs), Decimal(0)) == Decimal("100.00")
 
     # O restante foi pago no balcão (dinheiro): só o sinal vira título, já pago.
@@ -152,8 +155,11 @@ def test_venda_fiado_gera_conta_aberta_sem_entrada_no_caixa(client, admin_token)
     _entrada(client, admin_token, produto["id"], 10)
 
     r = _vender_100(
-        client, admin_token, produto["id"],
-        cliente_id=cliente["id"], forma_pagamento="fiado",
+        client,
+        admin_token,
+        produto["id"],
+        cliente_id=cliente["id"],
+        forma_pagamento="fiado",
     )
     assert r.status_code == 200, r.text
     assert _movimentos(caixa["id"]) == []
@@ -170,8 +176,12 @@ def test_venda_boleto_parcelada_gera_titulos(client, admin_token):
     _entrada(client, admin_token, produto["id"], 10)
 
     r = _vender_100(
-        client, admin_token, produto["id"],
-        cliente_id=cliente["id"], forma_pagamento="boleto", parcelas=3,
+        client,
+        admin_token,
+        produto["id"],
+        cliente_id=cliente["id"],
+        forma_pagamento="boleto",
+        parcelas=3,
     )
     assert r.status_code == 200, r.text
     contas = sorted(_contas(cliente["id"]), key=lambda c: c["parcela"])
@@ -189,7 +199,9 @@ def test_os_com_sinal_deixa_restante_a_receber(client, admin_token):
         json={
             "cliente_id": cliente["id"],
             "pagamento_confirmado": True,
-            "itens": [{"descricao_avulsa": "Serviço", "quantidade": 1, "valor_unitario": 200}],
+            "itens": [
+                {"descricao_avulsa": "Serviço", "quantidade": 1, "valor_unitario": 200}
+            ],
         },
     )
     assert r.status_code == 200, r.text
@@ -198,7 +210,8 @@ def test_os_com_sinal_deixa_restante_a_receber(client, admin_token):
     assert Decimal(str(os_dado["saldo"])) == Decimal("140.00")
     contas = _contas(cliente["id"])
     assert [(Decimal(c["valor"]), c["status"]) for c in contas] == [
-        (Decimal("60.00"), "paga"), (Decimal("140.00"), "aberta")
+        (Decimal("60.00"), "paga"),
+        (Decimal("140.00"), "aberta"),
     ]
 
 
@@ -207,9 +220,12 @@ def test_baixa_de_conta_gera_movimento_no_caixa(client, admin_token):
     caixa = _abrir(client, admin_token)
     produto = _criar_produto(client, admin_token)
     _entrada(client, admin_token, produto["id"], 10)
-    venda = _vender_100(
-        client, admin_token, produto["id"],
-        cliente_id=cliente["id"], forma_pagamento="fiado",
+    _vender_100(
+        client,
+        admin_token,
+        produto["id"],
+        cliente_id=cliente["id"],
+        forma_pagamento="fiado",
     ).json()["data"]
     # Busca o id pelo ORM (as contas criadas não expõem id no helper).
     db = SessionLocal()
@@ -221,7 +237,8 @@ def test_baixa_de_conta_gera_movimento_no_caixa(client, admin_token):
     h = auth(client, admin_token)
     r = client.post(
         f"/v1/financeiro/contas-receber/{conta_id}/baixa",
-        headers=h, json={"valor_pago": 40},
+        headers=h,
+        json={"valor_pago": 40},
     )
     assert r.status_code == 200, r.text
     assert r.json()["data"]["status"] == "aberta"  # parcial
@@ -232,8 +249,11 @@ def test_baixa_de_conta_gera_movimento_no_caixa(client, admin_token):
 
     r = client.post(
         f"/v1/financeiro/contas-receber/{conta_id}/baixa",
-        headers=h, json={"valor_pago": 60},
+        headers=h,
+        json={"valor_pago": 60},
     )
     assert r.status_code == 200, r.text
     assert r.json()["data"]["status"] == "paga"
-    assert sum((Decimal(m["valor"]) for m in _movimentos(caixa["id"])), Decimal(0)) == Decimal("100.00")
+    assert sum(
+        (Decimal(m["valor"]) for m in _movimentos(caixa["id"])), Decimal(0)
+    ) == Decimal("100.00")

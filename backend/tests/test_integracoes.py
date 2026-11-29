@@ -14,7 +14,6 @@ from sqlalchemy import text as sa_text
 from app.core import cofre_integracoes
 from app.core.config import settings
 from app.db import SessionLocal
-from app.models.enums import TipoIntegracao
 from app.models.integracao import Integracao, IntegracaoEvento
 from tests.conftest import auth
 
@@ -39,6 +38,7 @@ def _integracoes_limpas(client, tmp_path, monkeypatch):
         db.close()
     yield
     cofre_integracoes.limpar()
+
 
 SEGREDO = "sk_super_secreto_1234567890"
 CERT = "-----BEGIN CERTIFICATE-----\nABCDEF==\n-----END CERTIFICATE-----"
@@ -92,9 +92,7 @@ def test_crud_segredo_no_cofre_e_mascara(client, admin_token, monkeypatch, tmp_p
     arquivo = cofre_integracoes.caminho()
     assert arquivo.exists()
     assert SEGREDO not in arquivo.read_text(encoding="utf-8")
-    assert (
-        cofre_integracoes.obter(1, doc["id"], "credencial") == SEGREDO
-    )
+    assert cofre_integracoes.obter(1, doc["id"], "credencial") == SEGREDO
 
     # Lista/OGET também não expõem
     lista = client.get("/v1/config/integracoes", headers=headers).json()
@@ -137,7 +135,10 @@ def test_duplicidade_tipo_e_validacoes(client, admin_token, monkeypatch, tmp_pat
     headers = auth(client, admin_token)
     base = {"tipo": "fiscal", "nome": "Fiscal", "credencial": "abc"}
 
-    assert client.post("/v1/config/integracoes", headers=headers, json=base).status_code == 201
+    assert (
+        client.post("/v1/config/integracoes", headers=headers, json=base).status_code
+        == 201
+    )
     dup = client.post("/v1/config/integracoes", headers=headers, json=base)
     assert dup.status_code == 409
 
@@ -188,9 +189,7 @@ def test_teste_conexao_sem_vazamento(client, admin_token, monkeypatch, tmp_path)
         },
     ).json()["data"]
 
-    teste = client.post(
-        f"/v1/config/integracoes/{doc['id']}/testar", headers=headers
-    )
+    teste = client.post(f"/v1/config/integracoes/{doc['id']}/testar", headers=headers)
     assert teste.status_code == 200, teste.text
     resultado = teste.json()["data"]
     assert resultado["ok"] is True

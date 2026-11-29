@@ -22,8 +22,7 @@ from sqlalchemy import String, cast, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.cadastros import Cliente
-from app.models.cadastros import Produto
+from app.models.cadastros import Cliente, Produto
 from app.models.core import Empresa, Filial
 from app.models.enums import ModeloFiscal, StatusFiscal, StatusVenda
 from app.models.fiscal import DocumentoFiscal, FiscalEvento
@@ -47,21 +46,23 @@ _DISPONIBILIDADE: dict[tuple[int, str], tuple[float, bool]] = {}
 _CACHE_DISPONIBILIDADE_SEGUNDOS = 60
 
 # Fonte única de máscaras (compartilhada com os handlers de log de erro).
-from app.core.log_seguranca import (  # noqa: E402
+from app.core.log_seguranca import (
     mascarar_texto as _mascarar_texto,
+)
+from app.core.log_seguranca import (
     sanitizar as _sanitizar,
 )
 
 
-def _ibs_cbs_snapshot(db: Session, *, filial_id: int, data: datetime | None) -> dict | None:
+def _ibs_cbs_snapshot(
+    db: Session, *, filial_id: int, data: datetime | None
+) -> dict | None:
     """Alíquotas vigentes informadas pelo contador — nunca geradas pelo sistema."""
     try:
         empresa = config_service.empresa_atual(db, filial_id=filial_id)
     except HTTPException:
         return None
-    aliquota = config_service.aliquota_vigente(
-        db, empresa_id=empresa.id, data=data
-    )
+    aliquota = config_service.aliquota_vigente(db, empresa_id=empresa.id, data=data)
     if aliquota is None:
         return None
     return {
@@ -72,7 +73,8 @@ def _ibs_cbs_snapshot(db: Session, *, filial_id: int, data: datetime | None) -> 
         ),
         "ibs_municipio_pct": (
             str(aliquota.ibs_municipio_pct)
-            if aliquota.ibs_municipio_pct is not None else None
+            if aliquota.ibs_municipio_pct is not None
+            else None
         ),
         "vigencia_inicio": aliquota.vigencia_inicio.isoformat(),
         "fonte": aliquota.fonte,
@@ -275,9 +277,8 @@ def resumo(db: Session, *, filial_id: int) -> dict:
         "pendentes": pendentes,
         "em_contingencia": em_contingencia,
         # Parametrização local para o badge da tela (sem tocar no gateway).
-        "ibs_cbs_parametrizado": _ibs_cbs_snapshot(
-            db, filial_id=filial_id, data=None
-        ) is not None,
+        "ibs_cbs_parametrizado": _ibs_cbs_snapshot(db, filial_id=filial_id, data=None)
+        is not None,
         **gateway_info(db, filial_id),
     }
 
@@ -352,7 +353,9 @@ def _emitente(filial: Filial) -> dict:
 
 def _destinatario(cliente: Cliente | None, nome_avulso: str | None) -> dict:
     if cliente is None:
-        return {"nome": (nome_avulso or "CONSUMIDOR FINAL").strip() or "CONSUMIDOR FINAL"}
+        return {
+            "nome": (nome_avulso or "CONSUMIDOR FINAL").strip() or "CONSUMIDOR FINAL"
+        }
     return {
         "nome": cliente.nome_razao,
         "documento": cliente.cpf_cnpj,
@@ -372,83 +375,99 @@ def _com_ibs_cbs(payload: dict, snapshot: dict | None) -> dict:
 def _payload_venda(
     db: Session, venda: VendaBalcao, *, modelo: ModeloFiscal, contingencia: bool
 ) -> dict:
-    snapshot = _ibs_cbs_snapshot(
-        db, filial_id=venda.filial_id, data=venda.data_venda
-    )
-    return _com_ibs_cbs({
-        "modelo": modelo.value,
-        "ambiente": settings.fiscal_gateway_ambiente,
-        "contingencia": contingencia,
-        "referencia": {
-            "tipo": "venda_balcao",
-            "id": venda.id,
-            "numero": venda.numero,
-            "data": venda.data_venda.isoformat() if venda.data_venda else None,
-        },
-        "emitente": _emitente(db.get(Filial, venda.filial_id)),
-        "destinatario": _destinatario(venda.cliente, venda.cliente_nome_avulso),
-        "valor_total": _decimal_str(venda.valor_total),
-        "valor_itens": _decimal_str(venda.valor_itens),
-        "desconto": _decimal_str(venda.desconto),
-        "pagamento": {
-            "forma": str(venda.forma_pagamento.value if hasattr(venda.forma_pagamento, "value") else venda.forma_pagamento),
-            "parcelas": venda.parcelas,
-            "valor_recebido": _decimal_str(venda.valor_recebido),
-            "troco": _decimal_str(venda.troco),
-        },
-        "itens": [
-            {
-                "sequencia": item.seq,
-                "descricao": item.descricao_avulsa
-                or (
-                    (db.get(Produto, item.produto_id).nome if item.produto_id else None)
-                    or "Item"
+    snapshot = _ibs_cbs_snapshot(db, filial_id=venda.filial_id, data=venda.data_venda)
+    return _com_ibs_cbs(
+        {
+            "modelo": modelo.value,
+            "ambiente": settings.fiscal_gateway_ambiente,
+            "contingencia": contingencia,
+            "referencia": {
+                "tipo": "venda_balcao",
+                "id": venda.id,
+                "numero": venda.numero,
+                "data": venda.data_venda.isoformat() if venda.data_venda else None,
+            },
+            "emitente": _emitente(db.get(Filial, venda.filial_id)),
+            "destinatario": _destinatario(venda.cliente, venda.cliente_nome_avulso),
+            "valor_total": _decimal_str(venda.valor_total),
+            "valor_itens": _decimal_str(venda.valor_itens),
+            "desconto": _decimal_str(venda.desconto),
+            "pagamento": {
+                "forma": str(
+                    venda.forma_pagamento.value
+                    if hasattr(venda.forma_pagamento, "value")
+                    else venda.forma_pagamento
                 ),
-                "quantidade": _decimal_str(item.quantidade),
-                "valor_unitario": _decimal_str(item.valor_unitario),
-                "desconto": _decimal_str(item.desconto),
-                "valor_total": _decimal_str(item.valor_total),
-            }
-            for item in venda.itens
-        ],
-    }, snapshot)
+                "parcelas": venda.parcelas,
+                "valor_recebido": _decimal_str(venda.valor_recebido),
+                "troco": _decimal_str(venda.troco),
+            },
+            "itens": [
+                {
+                    "sequencia": item.seq,
+                    "descricao": item.descricao_avulsa
+                    or (
+                        (
+                            db.get(Produto, item.produto_id).nome
+                            if item.produto_id
+                            else None
+                        )
+                        or "Item"
+                    ),
+                    "quantidade": _decimal_str(item.quantidade),
+                    "valor_unitario": _decimal_str(item.valor_unitario),
+                    "desconto": _decimal_str(item.desconto),
+                    "valor_total": _decimal_str(item.valor_total),
+                }
+                for item in venda.itens
+            ],
+        },
+        snapshot,
+    )
 
 
 def _payload_os(
     db: Session, ordem: OrdemServico, *, modelo: ModeloFiscal, contingencia: bool
 ) -> dict:
     snapshot = _ibs_cbs_snapshot(db, filial_id=ordem.filial_id, data=None)
-    return _com_ibs_cbs({
-        "modelo": modelo.value,
-        "ambiente": settings.fiscal_gateway_ambiente,
-        "contingencia": contingencia,
-        "referencia": {
-            "tipo": "ordem_servico",
-            "id": ordem.id,
-            "numero": ordem.numero,
-            "data": ordem.data_emissao.isoformat() if ordem.data_emissao else None,
+    return _com_ibs_cbs(
+        {
+            "modelo": modelo.value,
+            "ambiente": settings.fiscal_gateway_ambiente,
+            "contingencia": contingencia,
+            "referencia": {
+                "tipo": "ordem_servico",
+                "id": ordem.id,
+                "numero": ordem.numero,
+                "data": ordem.data_emissao.isoformat() if ordem.data_emissao else None,
+            },
+            "emitente": _emitente(db.get(Filial, ordem.filial_id)),
+            "destinatario": _destinatario(ordem.cliente, None),
+            "valor_total": _decimal_str(ordem.valor_total),
+            "valor_itens": _decimal_str(ordem.valor_itens),
+            "desconto": _decimal_str(ordem.desconto),
+            "pagamento": {
+                "forma": str(
+                    ordem.forma_pagamento.value
+                    if hasattr(ordem.forma_pagamento, "value")
+                    else (ordem.forma_pagamento or "")
+                ),
+                "valor_sinal": _decimal_str(ordem.valor_sinal),
+            },
+            "itens": [
+                {
+                    "sequencia": item.seq,
+                    "descricao": item.descricao_avulsa or f"Item {item.seq}",
+                    "quantidade": _decimal_str(item.quantidade),
+                    "valor_unitario": _decimal_str(item.valor_unitario),
+                    "desconto": _decimal_str(item.desconto),
+                    "valor_total": _decimal_str(item.valor_total),
+                }
+                for item in ordem.itens
+            ],
         },
-        "emitente": _emitente(db.get(Filial, ordem.filial_id)),
-        "destinatario": _destinatario(ordem.cliente, None),
-        "valor_total": _decimal_str(ordem.valor_total),
-        "valor_itens": _decimal_str(ordem.valor_itens),
-        "desconto": _decimal_str(ordem.desconto),
-        "pagamento": {
-            "forma": str(ordem.forma_pagamento.value if hasattr(ordem.forma_pagamento, "value") else (ordem.forma_pagamento or "")),
-            "valor_sinal": _decimal_str(ordem.valor_sinal),
-        },
-        "itens": [
-            {
-                "sequencia": item.seq,
-                "descricao": item.descricao_avulsa or f"Item {item.seq}",
-                "quantidade": _decimal_str(item.quantidade),
-                "valor_unitario": _decimal_str(item.valor_unitario),
-                "desconto": _decimal_str(item.desconto),
-                "valor_total": _decimal_str(item.valor_total),
-            }
-            for item in ordem.itens
-        ],
-    }, snapshot)
+        snapshot,
+    )
 
 
 # --------------------------------------------------------------------- emissão
@@ -527,7 +546,9 @@ def emitir(
     if venda_balcao_id:
         venda = (
             db.query(VendaBalcao)
-            .filter(VendaBalcao.id == venda_balcao_id, VendaBalcao.filial_id == filial_id)
+            .filter(
+                VendaBalcao.id == venda_balcao_id, VendaBalcao.filial_id == filial_id
+            )
             .first()
         )
         if venda is None:
@@ -592,7 +613,9 @@ def emitir(
     try:
         resultado = gateway.emitir(payload)
     except GatewayNaoConfigurado as exc:  # config mudou entre a checagem e a chamada
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
 
     doc.tentativas = (doc.tentativas or 0) + 1
     _aplicar_retorno(doc, resultado)
@@ -611,9 +634,7 @@ def emitir(
         )
     else:
         doc.status = (
-            StatusFiscal.CONTINGENCIADO
-            if contingencia
-            else StatusFiscal.REJEITADO
+            StatusFiscal.CONTINGENCIADO if contingencia else StatusFiscal.REJEITADO
         )
         registrar_evento(
             db,
@@ -662,7 +683,8 @@ def consultar(
         documento_id=doc.id,
         tipo="consulta",
         mensagem=_mascarar_texto(
-            resultado.mensagem or (
+            resultado.mensagem
+            or (
                 "Consulta ao gateway concluída." if resultado.ok else "Consulta falhou."
             )
         ),
@@ -712,9 +734,11 @@ def cancelar(
         documento_id=doc.id,
         tipo="cancelamento" if resultado.ok else "cancelamento_falhou",
         mensagem=_mascarar_texto(
-            resultado.mensagem or (
+            resultado.mensagem
+            or (
                 "Cancelamento enviado ao gateway."
-                if resultado.ok else "Cancelamento falhou."
+                if resultado.ok
+                else "Cancelamento falhou."
             )
         ),
         detalhes=resultado.dados,

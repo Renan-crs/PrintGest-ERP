@@ -50,7 +50,10 @@ def test_sem_aliquota_informada_e_rejeitado(client, admin_token):
         ibs_municipio_pct=None,
     )
     assert resp.status_code == 422
-    assert "al menos" in resp.json()["detail"].lower() or "alíquota" in resp.json()["detail"].lower()
+    assert (
+        "al menos" in resp.json()["detail"].lower()
+        or "alíquota" in resp.json()["detail"].lower()
+    )
 
 
 def test_duplicata_cnae_vigencia_409(client, admin_token):

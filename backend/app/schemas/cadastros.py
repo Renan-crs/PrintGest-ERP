@@ -205,8 +205,7 @@ class VariacaoIn(BaseModel):
     def _ao_menos_um_atributo(self):
         if not any((self.tamanho, self.marca, self.cor)):
             raise ValueError(
-                "Cada variação precisa de ao menos um atributo "
-                "(tamanho, marca ou cor)."
+                "Cada variação precisa de ao menos um atributo (tamanho, marca ou cor)."
             )
         return self
 

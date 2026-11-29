@@ -10,12 +10,13 @@ from __future__ import annotations
 from datetime import datetime
 
 import httpx
-import pytest
-from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import QMessageBox
 
 # Patch `rodar` ANTES de importar módulos que o usam
 import printgest.core.tarefas as tarefas_mod
+import pytest
+from PySide6.QtCore import QDate
+from PySide6.QtWidgets import QMessageBox
+
 
 def _rodar_sync(fn, on_ok, on_erro, dono=None):
     try:
@@ -23,6 +24,7 @@ def _rodar_sync(fn, on_ok, on_erro, dono=None):
         on_ok(result)
     except Exception as exc:
         on_erro(str(exc))
+
 
 tarefas_mod.rodar = _rodar_sync
 
@@ -54,7 +56,10 @@ def _reset() -> None:
 def _paginado(linhas: list[dict]) -> httpx.Response:
     return httpx.Response(
         200,
-        json={"data": linhas, "meta": {"total": len(linhas), "limit": 200, "offset": 0}},
+        json={
+            "data": linhas,
+            "meta": {"total": len(linhas), "limit": 200, "offset": 0},
+        },
     )
 
 
@@ -80,9 +85,7 @@ _MES_FIXO = QDate(2026, 10, 1)
 
 def _ir_para_mes_fixo(pagina) -> None:
     hoje = QDate.currentDate()
-    delta = (_MES_FIXO.year() - hoje.year()) * 12 + (
-        _MES_FIXO.month() - hoje.month()
-    )
+    delta = (_MES_FIXO.year() - hoje.year()) * 12 + (_MES_FIXO.month() - hoje.month())
     if delta:
         pagina._calendario._mudar_mes(delta)
 
@@ -99,7 +102,8 @@ def _handler(request: httpx.Request) -> httpx.Response:
         status = params.get("status")
         if inicio:
             linhas = [
-                a for a in linhas
+                a
+                for a in linhas
                 if a["data_hora_fim"] is None or a["data_hora_fim"] >= inicio
             ]
         if fim:
@@ -144,18 +148,24 @@ def _handler(request: httpx.Request) -> httpx.Response:
 
         if len(partes) == 4 and partes[3] == "concluir" and metodo == "PATCH":
             if alvo is None:
-                return httpx.Response(404, json={"detail": "Agendamento não encontrado."})
+                return httpx.Response(
+                    404, json={"detail": "Agendamento não encontrado."}
+                )
             alvo["status"] = "concluido"
             return _item(alvo)
 
         if metodo == "GET":
             if alvo is None:
-                return httpx.Response(404, json={"detail": "Agendamento não encontrado."})
+                return httpx.Response(
+                    404, json={"detail": "Agendamento não encontrado."}
+                )
             return _item(alvo)
 
         if metodo == "PUT":
             if alvo is None:
-                return httpx.Response(404, json={"detail": "Agendamento não encontrado."})
+                return httpx.Response(
+                    404, json={"detail": "Agendamento não encontrado."}
+                )
             payload = _corpo(request)
             for chave, valor in payload.items():
                 if valor is not None:
@@ -164,7 +174,9 @@ def _handler(request: httpx.Request) -> httpx.Response:
 
         if metodo == "DELETE":
             if alvo is None:
-                return httpx.Response(404, json={"detail": "Agendamento não encontrado."})
+                return httpx.Response(
+                    404, json={"detail": "Agendamento não encontrado."}
+                )
             _AGENDAMENTOS.remove(alvo)
             return httpx.Response(204)
 
@@ -199,16 +211,19 @@ def _sem_modais(monkeypatch):
     )
 
 
-def _pagina(modo_leitura: bool = False) -> "PaginaAgendamento":
+def _pagina(modo_leitura: bool = False) -> PaginaAgendamento:
     from printgest.ui.modulos.agendamento import PaginaAgendamento
+
     return PaginaAgendamento(_api(), modo_leitura=modo_leitura)
 
 
-def _pagina_pronta() -> "PaginaAgendamento":
+def _pagina_pronta() -> PaginaAgendamento:
     """Cria a página e espera as cargas iniciais (OS e período)."""
     pagina = _pagina()
     import time
+
     from PySide6.QtWidgets import QApplication
+
     app = QApplication.instance()
     for _ in range(200):
         if hasattr(pagina, "_form_titulo") and hasattr(pagina, "_ultimos"):
@@ -218,14 +233,14 @@ def _pagina_pronta() -> "PaginaAgendamento":
     return pagina
 
 
-def _celula(calendario: "CalendarioMes", dia: QDate):
+def _celula(calendario: CalendarioMes, dia: QDate):
     for celula in calendario._celulas.values():
         if celula.dia == dia:
             return celula
     return None
 
 
-def _criar(pagina: "PaginaAgendamento", **campos) -> None:
+def _criar(pagina: PaginaAgendamento, **campos) -> None:
     pagina._novo()
     pagina._titulo.definir(campos.get("titulo", "Produção de banner"))
     pagina._tipo.definir(campos.get("tipo", "producao"))
@@ -274,7 +289,9 @@ def test_clicar_dia_atualiza_painel_dia(app, pumpar):
 
 
 # --------------------------------------------------------------------- lista
-@pytest.mark.xfail(reason="Requer rodar assíncrono (QThread + signal) que não entrega callback no loop offscreen; pendente refatoração síncrona do rodar")
+@pytest.mark.xfail(
+    reason="Requer rodar assíncrono (QThread + signal) que não entrega callback no loop offscreen; pendente refatoração síncrona do rodar"
+)
 def test_trocar_para_lista(app, pumpar):
     pagina = _pagina()
     _ir_para_mes_fixo(pagina)
@@ -287,7 +304,9 @@ def test_trocar_para_lista(app, pumpar):
     assert pagina._tabela.item(0, 2).text() == "Produção"
 
 
-@pytest.mark.xfail(reason="Requer rodar assíncrono (QThread + signal) que não entrega callback no loop offscreen; pendente refatoração síncrona do rodar")
+@pytest.mark.xfail(
+    reason="Requer rodar assíncrono (QThread + signal) que não entrega callback no loop offscreen; pendente refatoração síncrona do rodar"
+)
 def test_lista_filtra_por_tipo(app, pumpar):
     pagina = _pagina()
     _ir_para_mes_fixo(pagina)
@@ -316,7 +335,9 @@ def test_criar_compromisso(app, pumpar):
     assert novo["data_hora_inicio"].startswith("2026-10-15")
 
 
-@pytest.mark.xfail(reason="Requer rodar assíncrono (QThread + signal) que não entrega callback no loop offscreen; pendente refatoração síncrona do rodar")
+@pytest.mark.xfail(
+    reason="Requer rodar assíncrono (QThread + signal) que não entrega callback no loop offscreen; pendente refatoração síncrona do rodar"
+)
 def test_abrir_compromisso_preenche_form(app, pumpar):
     pagina = _pagina()
     _ir_para_mes_fixo(pagina)
@@ -344,7 +365,9 @@ def test_editar_compromisso(app, pumpar):
     assert _AGENDAMENTOS[0]["titulo"] == "Depois"
 
 
-@pytest.mark.xfail(reason="Requer rodar assíncrono (QThread + signal) que não entrega callback no loop offscreen; pendente refatoração síncrona do rodar")
+@pytest.mark.xfail(
+    reason="Requer rodar assíncrono (QThread + signal) que não entrega callback no loop offscreen; pendente refatoração síncrona do rodar"
+)
 def test_concluir_compromisso(app, pumpar):
     pagina = _pagina()
     _ir_para_mes_fixo(pagina)
@@ -422,7 +445,9 @@ def test_criar_pagina_mapeia_agendamento(app):
     from printgest.ui.modulos.agendamento import PaginaAgendamento
 
     api = _api()
-    assert isinstance(criar_pagina("agendamento", "Agendamento", api, False), PaginaAgendamento)
+    assert isinstance(
+        criar_pagina("agendamento", "Agendamento", api, False), PaginaAgendamento
+    )
 
 
 # --------------------------------------------------------------------- layout

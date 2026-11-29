@@ -12,14 +12,13 @@ import json
 
 import httpx
 import pytest
-from PySide6.QtWidgets import QMessageBox
-
 from printgest.core.api import Api
 from printgest.ui.modulos.fiscal import (
     PaginaContingencia,
     PaginaDocumentosFiscais,
     PaginaFiscal,
 )
+from PySide6.QtWidgets import QMessageBox
 
 DOC_AUTORIZADO = {
     "id": 1,
@@ -86,7 +85,8 @@ def _reset() -> None:
 
 def _paginado(linhas: list[dict]) -> httpx.Response:
     return httpx.Response(
-        200, json={"data": linhas, "meta": {"total": len(linhas), "limit": 50, "offset": 0}}
+        200,
+        json={"data": linhas, "meta": {"total": len(linhas), "limit": 50, "offset": 0}},
     )
 
 
@@ -124,10 +124,18 @@ def _estado_limpo():
 
 @pytest.fixture(autouse=True)
 def _sem_modais(monkeypatch):
-    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: QMessageBox.StandardButton.Ok)
-    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: QMessageBox.StandardButton.Ok)
-    monkeypatch.setattr(QMessageBox, "critical", lambda *a, **k: QMessageBox.StandardButton.Ok)
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(
+        QMessageBox, "information", lambda *a, **k: QMessageBox.StandardButton.Ok
+    )
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda *a, **k: QMessageBox.StandardButton.Ok
+    )
+    monkeypatch.setattr(
+        QMessageBox, "critical", lambda *a, **k: QMessageBox.StandardButton.Ok
+    )
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes
+    )
 
 
 # --------------------------------------------------------------------- host
@@ -140,7 +148,9 @@ def test_criar_pagina_mapeia_fiscal_e_ids(app):
     from printgest.ui.modulos import criar_pagina
 
     api = _api()
-    assert isinstance(criar_pagina("fiscal", "Fiscal", api, False, "admin"), PaginaFiscal)
+    assert isinstance(
+        criar_pagina("fiscal", "Fiscal", api, False, "admin"), PaginaFiscal
+    )
     assert isinstance(
         criar_pagina("documentos_fiscais", "Documentos Fiscais", api, False, "caixa"),
         PaginaDocumentosFiscais,
@@ -192,8 +202,10 @@ def test_documento_mostra_aliquotas_ibs_cbs(app):
         {
             **DOC_AUTORIZADO,
             "ibs_cbs_snapshot": {
-                "cbs_pct": "26.5000", "ibs_uf_pct": "5.0000",
-                "ibs_municipio_pct": "2.0000", "cnae": "1811301",
+                "cbs_pct": "26.5000",
+                "ibs_uf_pct": "5.0000",
+                "ibs_municipio_pct": "2.0000",
+                "cnae": "1811301",
                 "fonte": "contador",
             },
         }

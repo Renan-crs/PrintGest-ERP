@@ -11,10 +11,9 @@ guardado em `widget._anim_largura` — o colapso seguinte do menu lateral morria
 
 from __future__ import annotations
 
+from printgest.ui import animacao
 from PySide6.QtCore import QAbstractAnimation
 from PySide6.QtWidgets import QWidget
-
-import printgest.ui.animacao as animacao
 
 
 def _habilitar_animacoes(monkeypatch):

@@ -48,4 +48,7 @@ class PaginaCategorias(PaginaCrud):
         return None
 
     def _payload(self) -> dict:
-        return {"nome": self._nome.valor(), "description": limpo(self._descricao.valor())}
+        return {
+            "nome": self._nome.valor(),
+            "description": limpo(self._descricao.valor()),
+        }

@@ -15,14 +15,12 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QCompleter,
-    QFileDialog,
-    QInputDialog,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
-    QGridLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMenu,
@@ -35,24 +33,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest.core import catalogos
+from printgest.core import catalogos, tarefas
 from printgest.core.dominio import FORMAS_PAGAMENTO
 from printgest.core.dominio.ordem_servico import (
     _PROXIMO_STATUS,
     _rotulo_status,
 )
-import printgest.core.tarefas as tarefas
 from printgest.ui.formulario import (
     CampoArea,
     CampoCheck,
     CampoClienteAutocomplete,
     CampoCombo,
-    CampoData,
     CampoDataHora,
     CampoTexto,
     CampoValor,
-    data_iso,
-    em_volta,
     formatar_data_iso,
     formatar_moeda,
     limpo,
@@ -67,12 +61,11 @@ from printgest.ui.widgets import (
     ElideLabel,
     aplicar_estilo,
     botao_com_atalho,
-    estado_sucesso,
+    estado_atencao,
     estado_erro,
     estado_muted,
-    estado_atencao,
     estado_primario,
-    estado_danger,
+    estado_sucesso,
     formatar_datahora,
 )
 
@@ -80,7 +73,7 @@ from printgest.ui.widgets import (
 class _MenuAcima(QToolButton):
     """Menu do rodapé: abre acima e alinhado à direita do botão."""
 
-    def showMenu(self) -> None:  # noqa: N802 - API do Qt
+    def showMenu(self) -> None:
         menu = self.menu()
         if menu is None:
             return
@@ -98,7 +91,11 @@ class _MenuAcima(QToolButton):
 
 _COTACAO_CHAVES = ["fornecedor_nome", "vf", "prazo_dias", "validade", "selecionada"]
 _COTACAO_ROTULOS = [
-    "Fornecedor", "Valor fornecedor", "Prazo (dias)", "Validade", "Selecionada"
+    "Fornecedor",
+    "Valor fornecedor",
+    "Prazo (dias)",
+    "Validade",
+    "Selecionada",
 ]
 
 
@@ -206,9 +203,7 @@ class DialogoCotacoes(QDialog):
         )
 
     def _fornecedores_recebidos(self, saida: dict) -> None:
-        self._fornecedores = [
-            (r["id"], r["nome_razao"]) for r in saida.get("data", [])
-        ]
+        self._fornecedores = [(r["id"], r["nome_razao"]) for r in saida.get("data", [])]
         self._preencher_linhas()
 
     def _carregar(self) -> None:
@@ -218,6 +213,7 @@ class DialogoCotacoes(QDialog):
             self._tabela.estado_vazio("Salve o orçamento para lançar cotações.")
             self._btn_aprovar.setEnabled(False)
             return
+
         def _chamar() -> dict:
             resposta = self._api._cliente.get(
                 f"/v1/os/{self._os_id}/itens/{item_id}/cotacoes",
@@ -236,7 +232,9 @@ class DialogoCotacoes(QDialog):
         estado = resposta.get("estado_cotacao")
         snapshot = resposta.get("selecionado") or {}
         if estado == "cotado":
-            self._lbl_estado.setText("✓ Cotação aprovada — selecione outra para trocar.")
+            self._lbl_estado.setText(
+                "✓ Cotação aprovada — selecione outra para trocar."
+            )
             estado_sucesso(self._lbl_estado)
         elif estado == "aguardando":
             self._lbl_estado.setText(
@@ -287,18 +285,20 @@ class DialogoCotacoes(QDialog):
 
     def _preencher_linhas(self) -> None:
         self._preenchendo = True
-        self._tabela.preencher([
-            {
-                "fornecedor": "",
-                "vf": (
-                    f"{c.get('vf')}" if c.get("vf") is not None else "(restrito)"
-                ),
-                "prazo": str(c.get("prazo_dias") or ""),
-                "validade": self._validade_texto(c.get("validade")),
-                "selecionar": "",
-            }
-            for c in self._cotacoes
-        ])
+        self._tabela.preencher(
+            [
+                {
+                    "fornecedor": "",
+                    "vf": (
+                        f"{c.get('vf')}" if c.get("vf") is not None else "(restrito)"
+                    ),
+                    "prazo": str(c.get("prazo_dias") or ""),
+                    "validade": self._validade_texto(c.get("validade")),
+                    "selecionar": "",
+                }
+                for c in self._cotacoes
+            ]
+        )
         for linha, cotacao in enumerate(self._cotacoes):
             self._tabela.setCellWidget(
                 linha, 0, self._combo_fornecedores(cotacao.get("fornecedor_id"))
@@ -306,13 +306,15 @@ class DialogoCotacoes(QDialog):
             celula_vf = self._tabela.item(linha, 1)
             if celula_vf is not None:
                 celula_vf.setToolTip(
-                    "VF total da quantidade" if cotacao.get("vf_tipo") == "total"
+                    "VF total da quantidade"
+                    if cotacao.get("vf_tipo") == "total"
                     else "VF unitário (padrão)"
                 )
             self._marcar_radio(linha, bool(cotacao.get("selecionada")))
         self._tabela.estado_vazio(
             "Nenhuma cotação — adicione um fornecedor abaixo."
-            if not self._cotacoes else ""
+            if not self._cotacoes
+            else ""
         )
         self._preenchendo = False
 
@@ -331,9 +333,7 @@ class DialogoCotacoes(QDialog):
         radio = QRadioButton()
         radio.setToolTip("Selecione a cotação aprovada")
         radio.setChecked(marcado)
-        radio.toggled.connect(
-            lambda ligado, l=linha: self._radio_mudou(l, ligado)
-        )
+        radio.toggled.connect(lambda ligado, l=linha: self._radio_mudou(l, ligado))
         self._tabela.setCellWidget(linha, 4, radio)
 
     def _radio_mudou(self, linha: int, ligado: bool) -> None:
@@ -357,7 +357,9 @@ class DialogoCotacoes(QDialog):
     def _dados_linha(self, linha: int) -> dict | None:
         combo = self._tabela.cellWidget(linha, 0)
         fornecedor_id = combo.currentData() if isinstance(combo, QComboBox) else None
-        vf = para_decimal(self._tabela.item(linha, 1).text() if self._tabela.item(linha, 1) else "")
+        vf = para_decimal(
+            self._tabela.item(linha, 1).text() if self._tabela.item(linha, 1) else ""
+        )
         if not fornecedor_id or not vf or vf <= 0:
             return None
         prazo_item = self._tabela.item(linha, 2)
@@ -398,7 +400,8 @@ class DialogoCotacoes(QDialog):
         # mudou, cria uma nova (o snapshot é imutável por definição).
         existente = (
             self._cotacoes[selecionada]
-            if 0 <= selecionada < len(self._cotacoes) else None
+            if 0 <= selecionada < len(self._cotacoes)
+            else None
         )
         alterada = bool(
             existente is None
@@ -472,18 +475,29 @@ _ARTE_ROTULOS = ["Versão", "Arquivo", "Tamanho", "Enviada em"]
 
 # Espelha o backend (NFR de arquivos): extensões executáveis bloqueadas.
 _ARTE_EXTENSOES_BLOQUEADAS = {
-    ".exe", ".bat", ".cmd", ".sh", ".ps1", ".msi", ".dll",
-    ".com", ".scr", ".vbs", ".js",
+    ".exe",
+    ".bat",
+    ".cmd",
+    ".sh",
+    ".ps1",
+    ".msi",
+    ".dll",
+    ".com",
+    ".scr",
+    ".vbs",
+    ".js",
 }
 _ARTE_MAX_MB = 50  # o servidor rejeita acima disso (400) — antecipamos o aviso
 
 _ARTE_ESTADOS = {
     "sem_arte": ("Nenhuma arte enviada — envie a primeira versão.", "muted"),
     "aguardando_aprovacao": (
-        "⚠ Aguardando aprovação do cliente.", "atencao",
+        "⚠ Aguardando aprovação do cliente.",
+        "atencao",
     ),
     "ajuste_solicitado": (
-        "⚠ Ajuste solicitado pelo cliente — reenvie a arte corrigida.", "atencao",
+        "⚠ Ajuste solicitado pelo cliente — reenvie a arte corrigida.",
+        "atencao",
     ),
     "aprovada": ("✓ Arte aprovada pelo cliente.", "success"),
 }
@@ -604,12 +618,14 @@ class DialogoArte(QDialog):
 
         linhas = []
         for v in self._versoes:
-            linhas.append({
-                "versao": f"v{v.get('versao', '?')}",
-                "nome_arquivo": v.get("nome_arquivo", "?"),
-                "tamanho_bytes": _arte_tamanho(v.get("tamanho_bytes")),
-                "criado_em": _arte_quando(v.get("criado_em")),
-            })
+            linhas.append(
+                {
+                    "versao": f"v{v.get('versao', '?')}",
+                    "nome_arquivo": v.get("nome_arquivo", "?"),
+                    "tamanho_bytes": _arte_tamanho(v.get("tamanho_bytes")),
+                    "criado_em": _arte_quando(v.get("criado_em")),
+                }
+            )
         self._tabela.preencher(linhas)
         tem = bool(self._versoes)
         self._btn_aprovar.setEnabled(tem)
@@ -639,9 +655,7 @@ class DialogoArte(QDialog):
             QMessageBox.warning(self, "Arte", "O arquivo está vazio.")
             return
         if tamanho > _ARTE_MAX_MB * 1024 * 1024:
-            QMessageBox.warning(
-                self, "Arte", f"Arquivo maior que {_ARTE_MAX_MB} MB."
-            )
+            QMessageBox.warning(self, "Arte", f"Arquivo maior que {_ARTE_MAX_MB} MB.")
             return
 
         os_id = self._os_id
@@ -667,9 +681,7 @@ class DialogoArte(QDialog):
     def _versao_marcada(self) -> dict | None:
         linha = self._tabela.currentRow()
         if linha < 0 or linha >= len(self._versoes):
-            QMessageBox.information(
-                self, "Arte", "Selecione uma versão na tabela."
-            )
+            QMessageBox.information(self, "Arte", "Selecione uma versão na tabela.")
             return None
         return self._versoes[linha]
 
@@ -766,8 +778,28 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
     LUGAR_BUSCA = "Buscar por Nº da O.S. ou nome do cliente..."
     CAMPO_NOME = "cliente_nome"
     # P1#12: remove redundância O.S./Nº e acrescenta entrada + indicador de arte.
-    CHAVES = ["numero", "cliente_nome", "status", "data_emissao", "data_previsao_entrega", "valor_total", "valor_sinal", "saldo", "arte_pendente"]
-    COLUNAS = ["Nº", "Cliente", "Status", "Entrada", "Prazo", "Total", "Sinal", "Saldo", "Arte"]
+    CHAVES = [
+        "numero",
+        "cliente_nome",
+        "status",
+        "data_emissao",
+        "data_previsao_entrega",
+        "valor_total",
+        "valor_sinal",
+        "saldo",
+        "arte_pendente",
+    ]
+    COLUNAS = [
+        "Nº",
+        "Cliente",
+        "Status",
+        "Entrada",
+        "Prazo",
+        "Total",
+        "Sinal",
+        "Saldo",
+        "Arte",
+    ]
     PESOS = [1, 4, 2, 2, 2, 2, 2, 2, 1]
     CHAVE_FILTRO = "status"
     # P0#2 (revisão PDV+Hist+OS): em 1024px o formulário ocupa a tela inteira.
@@ -937,7 +969,9 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         )
 
         # Somente leitura: o sinal/saldo registrados vêm de conta_receber.
-        self._lbl_saldo_registrado = CampoTexto("Saldo registrado", valor="—", maximo=200)
+        self._lbl_saldo_registrado = CampoTexto(
+            "Saldo registrado", valor="—", maximo=200
+        )
         self._lbl_saldo_registrado.widget.setReadOnly(True)
         self._aviso_bloqueio = CampoTexto("Situação do cliente", valor="", maximo=200)
         self._aviso_bloqueio.widget.setReadOnly(True)
@@ -956,27 +990,33 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         if self.TIPO == "os":
             financeiro.append(self._pagamento_confirmado)
 
-        secoes = [(
-            "Cliente & Equipe",
-            [
-                self._cliente_campo,
-                self._contato_campo,
-                self._vendedor,
-                self._atendente,
-            ],
-        )]
+        secoes = [
+            (
+                "Cliente & Equipe",
+                [
+                    self._cliente_campo,
+                    self._contato_campo,
+                    self._vendedor,
+                    self._atendente,
+                ],
+            )
+        ]
         # No orçamento os itens são a tela principal; prazos vêm depois,
         # num painel recolhível (fluxo progressivo).
         if self.TIPO == "orcamento":
-            secoes.extend([
-                ("Itens", [self._itens]),
-                ("Prazos & Financeiro", financeiro),
-            ])
+            secoes.extend(
+                [
+                    ("Itens", [self._itens]),
+                    ("Prazos & Financeiro", financeiro),
+                ]
+            )
         else:
-            secoes.extend([
-                ("Prazos & Financeiro", financeiro),
-                ("Itens", [self._itens]),
-            ])
+            secoes.extend(
+                [
+                    ("Prazos & Financeiro", financeiro),
+                    ("Itens", [self._itens]),
+                ]
+            )
         return secoes
 
     def _conectar_campos(self) -> None:
@@ -1063,13 +1103,19 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         dlg = QDialog(self)
         dlg.setWindowTitle("Novo cliente")
         form = QFormLayout(dlg)
-        nome = QLineEdit(); nome.setPlaceholderText("Nome / Razão social")
-        doc = QLineEdit(); doc.setPlaceholderText("CPF/CNPJ (opcional)")
-        tel = QLineEdit(); tel.setPlaceholderText("Telefone (opcional)")
+        nome = QLineEdit()
+        nome.setPlaceholderText("Nome / Razão social")
+        doc = QLineEdit()
+        doc.setPlaceholderText("CPF/CNPJ (opcional)")
+        tel = QLineEdit()
+        tel.setPlaceholderText("Telefone (opcional)")
         form.addRow("Nome*", nome)
         form.addRow("Documento", doc)
         form.addRow("Telefone", tel)
-        botoes = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        botoes = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save
+            | QDialogButtonBox.StandardButton.Cancel
+        )
         form.addRow(botoes)
         botoes.rejected.connect(dlg.reject)
 
@@ -1115,7 +1161,9 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         # P0#2 (refino): totais fixos no rodapé do formulário.
         # ElideLabel em vez de QLabel com wordWrap: em painel estreito o texto
         # quebrava em várias linhas e crescia o rodapé, cortando os campos.
-        self._lbl_totais_os = ElideLabel("Itens (0): R$ 0,00 · Desconto: R$ 0,00 · TOTAL: R$ 0,00")
+        self._lbl_totais_os = ElideLabel(
+            "Itens (0): R$ 0,00 · Desconto: R$ 0,00 · TOTAL: R$ 0,00"
+        )
         self._lbl_totais_os.setObjectName("resumoFinanceiro")
         estado_muted(self._lbl_totais_os)
         self._lbl_totais_os.setToolTip(
@@ -1128,38 +1176,47 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         if not hasattr(self, "_lbl_totais_os") or not hasattr(self, "_itens"):
             return
         from decimal import Decimal
+
         from printgest.ui.formulario import formatar_moeda, para_decimal
 
-        subtotal = Decimal("0")
+        subtotal = Decimal(0)
         itens = self._itens.valor()
         for item in itens:
-            qtd = para_decimal(item.get("quantidade")) or Decimal("0")
-            unit = para_decimal(item.get("valor_unitario")) or Decimal("0")
-            desc_item = para_decimal(item.get("desconto")) or Decimal("0")
+            qtd = para_decimal(item.get("quantidade")) or Decimal(0)
+            unit = para_decimal(item.get("valor_unitario")) or Decimal(0)
+            desc_item = para_decimal(item.get("desconto")) or Decimal(0)
             subtotal += (qtd * unit) - desc_item
         if subtotal < 0:
-            subtotal = Decimal("0")
-        desconto = para_decimal(self._desconto.valor()) or Decimal("0")
+            subtotal = Decimal(0)
+        desconto = para_decimal(self._desconto.valor()) or Decimal(0)
         total = subtotal - desconto
         if total < 0:
-            total = Decimal("0")
+            total = Decimal(0)
         saldo_txt = ""
         try:
-            sinal_informado = para_decimal(self._valor_sinal.valor()) if hasattr(self, "_valor_sinal") else None
+            sinal_informado = (
+                para_decimal(self._valor_sinal.valor())
+                if hasattr(self, "_valor_sinal")
+                else None
+            )
             if sinal_informado is not None:
                 saldo = total - sinal_informado
                 if saldo < 0:
-                    saldo = Decimal("0")
+                    saldo = Decimal(0)
                 saldo_txt = f" · Sinal {formatar_moeda(str(sinal_informado))} · Saldo {formatar_moeda(str(saldo))}"
             else:
                 exigencia = self._exigencia_pendente()
                 if exigencia:
-                    adiantado, sinal, pct = self._cliente_flags.get(self._cliente.valor(), (False, False, None, False))[:3]
+                    adiantado, sinal, pct = self._cliente_flags.get(
+                        self._cliente.valor(), (False, False, None, False)
+                    )[:3]
                     if sinal and pct is not None:
-                        sinal_val = (total * (para_decimal(pct) or Decimal("0")) / Decimal("100")).quantize(Decimal("0.01"))
+                        sinal_val = (
+                            total * (para_decimal(pct) or Decimal(0)) / Decimal(100)
+                        ).quantize(Decimal("0.01"))
                         saldo = total - sinal_val
                         if saldo < 0:
-                            saldo = Decimal("0")
+                            saldo = Decimal(0)
                         saldo_txt = f" · Sinal {formatar_moeda(str(sinal_val))} · Saldo {formatar_moeda(str(saldo))}"
                     elif adiantado:
                         saldo_txt = f" · Saldo {formatar_moeda('0')}"
@@ -1184,7 +1241,9 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         if hasattr(self, "_lbl_saldo_registrado"):
             self._lbl_saldo_registrado.definir("—")
         # P1#9: previsão com data/hora padrão.
-        self._previsao.definir(datetime.now().replace(hour=9, minute=0, second=0, microsecond=0))
+        self._previsao.definir(
+            datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
+        )
         # P1#11: padrões vendedor/atendente pelo usuário logado (quando houver correspondência).
         self._aplicar_padrao_usuario()
         self._cliente_mudou()
@@ -1284,8 +1343,16 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         def ok_atrasada(r1):
             def ok_hoje(r2):
                 _aplicar(r1, r2)
-            tarefas.rodar(lambda: _buscar("entrega_hoje"), on_ok=ok_hoje, on_erro=lambda _m: _aplicar(r1, {"total": None}))
-        tarefas.rodar(lambda: _buscar("atrasada"), on_ok=ok_atrasada, on_erro=lambda _m: None)
+
+            tarefas.rodar(
+                lambda: _buscar("entrega_hoje"),
+                on_ok=ok_hoje,
+                on_erro=lambda _m: _aplicar(r1, {"total": None}),
+            )
+
+        tarefas.rodar(
+            lambda: _buscar("atrasada"), on_ok=ok_atrasada, on_erro=lambda _m: None
+        )
 
     def _formatar_texto(self, dado: dict, chave: str) -> str:
         if chave == "cliente_nome":
@@ -1304,11 +1371,15 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
                 "cancelado": "Cancelada",
                 "convertido": "Convertida",
             }
-            return rotulos.get(valor, valor.replace("_", " ").strip().capitalize() or "")
+            return rotulos.get(
+                valor, valor.replace("_", " ").strip().capitalize() or ""
+            )
         if chave == "valor_total":
             return formatar_moeda(dado.get("valor_total"))
         if chave in ("valor_sinal", "saldo"):
-            return formatar_moeda(dado.get(chave)) if dado.get(chave) is not None else "—"
+            return (
+                formatar_moeda(dado.get(chave)) if dado.get(chave) is not None else "—"
+            )
         if chave == "data_previsao_entrega":
             from datetime import date
 
@@ -1332,7 +1403,11 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             return formatar_data_iso(dado.get("data_emissao") or dado.get("created_at"))
         if chave == "arte_pendente":
             status = str(dado.get("status") or "")
-            return "Pendente" if status in {"aguardando_arte", "aguardando_aprovacao"} else "—"
+            return (
+                "Pendente"
+                if status in {"aguardando_arte", "aguardando_aprovacao"}
+                else "—"
+            )
         return super()._formatar_texto(dado, chave)
 
     # ------------------------------------------------------------ carregar
@@ -1357,10 +1432,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         saldo_registrado = dado.get("saldo")
         origem = dado.get("orcamento_origem_id")
         self._lbl_saldo_registrado.definir(
-            (
-                formatar_moeda(saldo_registrado)
-                if saldo_registrado is not None else "—"
-            )
+            (formatar_moeda(saldo_registrado) if saldo_registrado is not None else "—")
             + (f" · Origem: Orçamento Nº {origem}" if origem else "")
         )
         cid = dado.get("cliente_id")
@@ -1407,24 +1479,24 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         if not self._itens.valor():
             return ("Adicione ao menos um item.", self._itens.widget)
         percentual = para_decimal(self._sinal_pct.valor())
-        if percentual is not None and not Decimal("0") <= percentual <= Decimal("100"):
+        if percentual is not None and not Decimal(0) <= percentual <= Decimal(100):
             return ("O sinal em percentual deve estar entre 0 e 100.", self._sinal_pct)
         # P1#11 (refino): validações financeiras defensivas do sinal.
         if hasattr(self, "_valor_sinal") and hasattr(self, "_forma_sinal"):
             from decimal import Decimal
 
-            sinal = para_decimal(self._valor_sinal.valor()) or Decimal("0")
+            sinal = para_decimal(self._valor_sinal.valor()) or Decimal(0)
             if sinal > 0 and not self._forma_sinal.valor():
                 return ("Informe a forma de pagamento do sinal.", self._forma_sinal)
             if sinal > 0:
-                subtotal = Decimal("0")
+                subtotal = Decimal(0)
                 for item in self._itens.valor():
-                    qtd = para_decimal(item.get("quantidade")) or Decimal("0")
-                    unit = para_decimal(item.get("valor_unitario")) or Decimal("0")
-                    desc_item = para_decimal(item.get("desconto")) or Decimal("0")
+                    qtd = para_decimal(item.get("quantidade")) or Decimal(0)
+                    unit = para_decimal(item.get("valor_unitario")) or Decimal(0)
+                    desc_item = para_decimal(item.get("desconto")) or Decimal(0)
                     subtotal += (qtd * unit) - desc_item
-                desconto = para_decimal(self._desconto.valor()) or Decimal("0")
-                total = max(Decimal("0"), subtotal - desconto)
+                desconto = para_decimal(self._desconto.valor()) or Decimal(0)
+                total = max(Decimal(0), subtotal - desconto)
                 if sinal > total:
                     return (
                         "O sinal não pode ser maior que o total da O.S.",
@@ -1434,8 +1506,10 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             exigencia = self._exigencia_pendente()
             if exigencia:
                 return (
-                    f"O cliente exige {exigencia}. Marque 'Pagamento já recebido' "
-                    "para lançar a O.S.",
+                    (
+                        f"O cliente exige {exigencia}. Marque 'Pagamento já recebido' "
+                        "para lançar a O.S."
+                    ),
                     self._pagamento_confirmado,
                 )
         return None
@@ -1455,7 +1529,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             resposta = QMessageBox.question(
                 self,
                 "Cliente",
-                f'Cadastrar “{nome}” como novo cliente?\n\n'
+                f"Cadastrar “{nome}” como novo cliente?\n\n"
                 "Escolha “Não” para salvar com cliente avulso.",
             )
             if resposta == QMessageBox.StandardButton.Yes:
@@ -1465,7 +1539,9 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             return
         if not nome:
             QMessageBox.warning(
-                self, "Cliente", "Informe o nome do cliente ou desmarque 'Salvar como novo'."
+                self,
+                "Cliente",
+                "Informe o nome do cliente ou desmarque 'Salvar como novo'.",
             )
             return
         payload_cliente = {
@@ -1486,7 +1562,9 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             cid = dado.get("id")
             if cid is None:
                 self._btn_salvar.setEnabled(True)
-                QMessageBox.warning(self, "Cliente", "Não foi possível salvar o cliente.")
+                QMessageBox.warning(
+                    self, "Cliente", "Não foi possível salvar o cliente."
+                )
                 return
             catalogos.invalidar("clientes")
             self._cliente._clientes[cid] = dado
@@ -1530,7 +1608,8 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             indice = self._cliente.combo.currentIndex()
             rotulo = (
                 str(self._cliente.combo.itemText(indice) or "").strip()
-                if indice >= 0 else ""
+                if indice >= 0
+                else ""
             )
             if rotulo and rotulo.casefold() == texto.casefold():
                 return cid, None
@@ -1543,17 +1622,17 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         valor_sinal = self._valor_sinal.valor()
         percentual = para_decimal(self._sinal_pct.valor())
         if valor_sinal is None and percentual:
-            subtotal = Decimal("0")
+            subtotal = Decimal(0)
             for item in self._itens.valor():
-                qtd = para_decimal(item.get("quantidade")) or Decimal("0")
-                unit = para_decimal(item.get("valor_unitario")) or Decimal("0")
-                desconto_item = para_decimal(item.get("desconto")) or Decimal("0")
+                qtd = para_decimal(item.get("quantidade")) or Decimal(0)
+                unit = para_decimal(item.get("valor_unitario")) or Decimal(0)
+                desconto_item = para_decimal(item.get("desconto")) or Decimal(0)
                 subtotal += qtd * unit - desconto_item
             total = max(
-                Decimal("0"),
-                subtotal - (para_decimal(self._desconto.valor()) or Decimal("0")),
+                Decimal(0),
+                subtotal - (para_decimal(self._desconto.valor()) or Decimal(0)),
             )
-            valor_sinal = (total * percentual / Decimal("100")).quantize(
+            valor_sinal = (total * percentual / Decimal(100)).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
         return {
@@ -1563,12 +1642,16 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             "vendedor_id": self._vendedor.valor(),
             "atendente_id": self._atendente.valor(),
             "data_previsao_entrega": (
-                self._previsao.valor().date().isoformat() if self._previsao.valor() else None
+                self._previsao.valor().date().isoformat()
+                if self._previsao.valor()
+                else None
             ),  # backend persiste data; UI permite hora (P1#9)
             "desconto": str(self._desconto.valor() or "0"),
             "forma_pagamento": self._forma.valor(),
             "valor_sinal": str(valor_sinal) if valor_sinal is not None else None,
-            "forma_sinal": (self._forma_sinal.valor() if hasattr(self, "_forma_sinal") else None),
+            "forma_sinal": (
+                self._forma_sinal.valor() if hasattr(self, "_forma_sinal") else None
+            ),
             "observacoes": limpo(self._obs.valor()),
             "pagamento_confirmado": self._pagamento_confirmado.valor(),
             "itens": self._itens.valor(),
@@ -1667,7 +1750,8 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             return
         if (item.get("tipo") or "proprio") != "fornecedor":
             QMessageBox.information(
-                self, "Cotações",
+                self,
+                "Cotações",
                 "Cotações existem apenas para itens de fornecedor.\n"
                 "Marque “Fornecedor” ao adicionar o item.",
             )
@@ -1676,9 +1760,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         if dialogo.exec() == QDialog.DialogCode.Accepted and dialogo.aprovado:
             self._itens.aplicar_cotacao(item.get("id"), dialogo.aprovado)
             if hasattr(self, "_sincronizar_acoes_form"):
-                self._sincronizar_acoes_form(
-                    getattr(self, "_em_formulario", False)
-                )
+                self._sincronizar_acoes_form(getattr(self, "_em_formulario", False))
 
     def _avancar_status(self) -> None:
         dado = self._selecionado_ou_aviso(
@@ -1775,8 +1857,7 @@ class PaginaOrcamento(PaginaOS):
 
             def ok(resposta, item_id=item_id) -> None:
                 snapshot = (
-                    resposta.get("selecionado")
-                    if isinstance(resposta, dict) else None
+                    resposta.get("selecionado") if isinstance(resposta, dict) else None
                 )
                 if snapshot:
                     self._itens.aplicar_cotacao(item_id, snapshot)
@@ -1827,8 +1908,14 @@ class PaginaOrcamento(PaginaOS):
         else:
             self._cliente.combo.setEditText(dados.get("cliente_nome_avulso") or "")
         chave = {
-            "produto_id", "descricao_avulsa", "quantidade", "dimensoes",
-            "valor_unitario", "desconto", "tipo", "vf",
+            "produto_id",
+            "descricao_avulsa",
+            "quantidade",
+            "dimensoes",
+            "valor_unitario",
+            "desconto",
+            "tipo",
+            "vf",
         }
         itens = [
             {k: v for k, v in item.items() if k in chave}
@@ -1855,9 +1942,7 @@ class PaginaOrcamento(PaginaOS):
         cotacoes, self._btn_cotacoes = botao_com_atalho("Cotações", "")
         self._btn_cotacoes.clicked.connect(self._abrir_cotacoes)
         self._widget_cotacoes = cotacoes
-        cancelar, self._btn_cancelar_os = botao_com_atalho(
-            "Cancelar Orçamento", "F8"
-        )
+        cancelar, self._btn_cancelar_os = botao_com_atalho("Cancelar Orçamento", "F8")
         self._btn_cancelar_os.clicked.connect(self._cancelar_os)
         self._em_formulario = False
         for oculto in (cotacoes, cancelar):
@@ -1905,8 +1990,8 @@ class PaginaOrcamento(PaginaOS):
             botao.setEnabled(not bloqueado)
             botao.setToolTip(
                 "Consultar financeiro: cliente bloqueado"
-                if bloqueado else
-                "Converter orçamento selecionado em ordem de serviço (F9)"
+                if bloqueado
+                else "Converter orçamento selecionado em ordem de serviço (F9)"
             )
             return
         if self._cliente_bloqueado():

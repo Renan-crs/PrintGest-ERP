@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
-    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -45,11 +44,10 @@ from printgest.core.tarefas import rodar
 from printgest.ui.widgets import (
     EtiquetaQuebra,
     aplicar_estilo,
+    estado_erro,
     estado_primario,
     estado_secundario,
     estado_sucesso,
-    estado_erro,
-    estado_muted,
     formatar_datahora,
     marca_printgest,
 )
@@ -88,7 +86,7 @@ class AtivacaoWindow(QMainWindow):
         self._passo = 1
         self._validando = False
         self._tentativa = 0
-        self._cliente_ativacao: "httpx.Client | None" = None  # só p/ abortar (D2)
+        self._cliente_ativacao: httpx.Client | None = None  # só p/ abortar (D2)
         self._animacao_detalhes = None
         self._animacoes = self._animacoes_habilitadas()
         self.setWindowTitle("PrintGest ERP — Ativação de licença")
@@ -208,9 +206,7 @@ class AtivacaoWindow(QMainWindow):
             corpo.addWidget(self._erro_cnpj)
             razao = self._tenant.get("empresa_razao_social")
             if cnpj_tenant:
-                rotulo_instalado = (
-                    f"Instalado para: {razao or '—'} · CNPJ {self._formatar_cnpj(cnpj_tenant)}"
-                )
+                rotulo_instalado = f"Instalado para: {razao or '—'} · CNPJ {self._formatar_cnpj(cnpj_tenant)}"
                 lbl_instalado = EtiquetaQuebra(rotulo_instalado)
                 lbl_instalado.setObjectName("ajudaCampo")
                 lbl_instalado.setAccessibleName(f"Instalado para: {rotulo_instalado}")
@@ -378,7 +374,9 @@ class AtivacaoWindow(QMainWindow):
 
     def _alternar_detalhes(self, aberto: bool) -> None:
         painel = self._painel_detalhes
-        self._botao_detalhes.setText("Detalhes técnicos ▾" if aberto else "Detalhes técnicos ▸")
+        self._botao_detalhes.setText(
+            "Detalhes técnicos ▾" if aberto else "Detalhes técnicos ▸"
+        )
         if not self._animacoes:
             painel.setVisible(aberto)
             return
@@ -414,11 +412,14 @@ class AtivacaoWindow(QMainWindow):
         """
         try:
             import ctypes
-            import ctypes.wintypes as wintypes
+            from ctypes import wintypes
 
             ligado = wintypes.BOOL()
             ok = ctypes.windll.user32.SystemParametersInfoW(
-                0x1042, 0, ctypes.byref(ligado), 0  # SPI_GETCLIENTAREAANIMATION
+                0x1042,
+                0,
+                ctypes.byref(ligado),
+                0,  # SPI_GETCLIENTAREAANIMATION
             )
             return bool(ok and ligado.value)
         except Exception:  # noqa: BLE001 — fora do Windows ou indisponível: liga
@@ -450,7 +451,9 @@ class AtivacaoWindow(QMainWindow):
         return lbl
 
     @staticmethod
-    def _campo(rotulo: str, placeholder: str, mono: bool = False, maximo: int = 200) -> QLineEdit:
+    def _campo(
+        rotulo: str, placeholder: str, mono: bool = False, maximo: int = 200
+    ) -> QLineEdit:
         ed = QLineEdit()
         ed.setPlaceholderText(placeholder)
         ed.setProperty("formAtivacao", "true")
@@ -501,7 +504,11 @@ class AtivacaoWindow(QMainWindow):
         nomes = _PASSOS_B if self._contrato_b else _PASSOS_C
         self._passo_texto.setText(f"Passo {passo} de 3 · {nomes[passo - 1]}")
         for i, dot in enumerate(self._dots):
-            estado = "feito" if i < passo - 1 else ("atual" if i == passo - 1 else "pendente")
+            estado = (
+                "feito"
+                if i < passo - 1
+                else ("atual" if i == passo - 1 else "pendente")
+            )
             if dot.property("passo") != estado:
                 dot.setProperty("passo", estado)
                 aplicar_estilo(dot)
@@ -724,7 +731,9 @@ class AtivacaoWindow(QMainWindow):
             codigo = re.sub(r"\s+", "", self._campo_codigo.text().strip())
             if not codigo:
                 self._marcar_erro_campo(
-                    self._campo_codigo, self._erro_codigo, "Informe o código da licença."
+                    self._campo_codigo,
+                    self._erro_codigo,
+                    "Informe o código da licença.",
                 )
                 return
             self._limpar_erro_campo(self._campo_codigo, self._erro_codigo)

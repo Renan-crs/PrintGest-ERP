@@ -8,9 +8,9 @@ contar duas vezes.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Sequence
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_
@@ -22,7 +22,7 @@ from app.models.producao import FichaConsumo
 _CENTAVOS = Decimal("0.01")
 _QUATRO = Decimal("0.0001")
 _MIL = Decimal("0.001")
-_CEM = Decimal("100")
+_CEM = Decimal(100)
 
 
 def _decimal(valor) -> Decimal:
@@ -35,22 +35,24 @@ def calcular_custo_unitario(
     """Devolve `(custo_unitário, consumo_previsto_por_unidade, alertas)`."""
     consumo: list[dict] = []
     alertas: list[str] = []
-    total = Decimal("0")
+    total = Decimal(0)
     processos: list[Decimal] = []
 
     for ficha in fichas:
         custo_insumo = custos_dos_insumos.get(ficha.insumo_id)
         if custo_insumo is None:
             alertas.append(f"Insumo {ficha.insumo_id} sem custo cadastrado.")
-            custo_insumo = Decimal("0")
+            custo_insumo = Decimal(0)
         perda = _decimal(ficha.perda_percentual) / _CEM
-        quantidade = _decimal(ficha.quantidade_por_unidade) * (Decimal("1") + perda)
+        quantidade = _decimal(ficha.quantidade_por_unidade) * (Decimal(1) + perda)
         total += quantidade * custo_insumo
         consumo.append(
             {
                 "insumo_id": ficha.insumo_id,
                 "ficha_consumo_id": ficha.id,
-                "quantidade_por_unidade": quantidade.quantize(_QUATRO, rounding=ROUND_HALF_UP),
+                "quantidade_por_unidade": quantidade.quantize(
+                    _QUATRO, rounding=ROUND_HALF_UP
+                ),
                 "custo_unitario": custo_insumo,
                 "perda_percentual": _decimal(ficha.perda_percentual),
             }
@@ -64,7 +66,9 @@ def calcular_custo_unitario(
     return total.quantize(_QUATRO, rounding=ROUND_HALF_UP), consumo, alertas
 
 
-def calcular_margem_bruta(preco_unitario: Decimal, custo_unitario: Decimal) -> Decimal | None:
+def calcular_margem_bruta(
+    preco_unitario: Decimal, custo_unitario: Decimal
+) -> Decimal | None:
     """Margem sobre o preço final; `None` sem preço (evita divisão por zero)."""
     preco, custo = _decimal(preco_unitario), _decimal(custo_unitario)
     if preco <= 0:
@@ -136,9 +140,7 @@ def quantidade_prevista(
     """Consumo previsto de um insumo para `quantidade` unidades do produto."""
     perda = _decimal(perda_percentual) / _CEM
     return (
-        _decimal(quantidade_por_unidade)
-        * (Decimal("1") + perda)
-        * _decimal(quantidade)
+        _decimal(quantidade_por_unidade) * (Decimal(1) + perda) * _decimal(quantidade)
     ).quantize(_MIL, rounding=ROUND_HALF_UP)
 
 

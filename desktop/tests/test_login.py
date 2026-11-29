@@ -10,16 +10,20 @@ from __future__ import annotations
 import json
 
 import httpx
-from PySide6.QtWidgets import QDialog
-
 import printgest.ui.login as login_mod
 from printgest.core.api import Api
 from printgest.ui.login import LoginWindow, PrimeiroAcessoDialog
+from PySide6.QtWidgets import QDialog
 
 _SESSAO = {
     "token": "token-primeiro-acesso",
     "expira_em": "2026-11-03T12:00:00",
-    "usuario": {"id": 1, "nome": "Administrador", "login": "admin", "nivel_acesso": "admin"},
+    "usuario": {
+        "id": 1,
+        "nome": "Administrador",
+        "login": "admin",
+        "nivel_acesso": "admin",
+    },
 }
 
 
@@ -59,9 +63,7 @@ def test_login_407_abre_primeiro_acesso(app, monkeypatch):
         assert request.url.path == "/v1/auth/login"
         return httpx.Response(
             407,
-            json={
-                "detail": "Este usuário está no primeiro acesso. Defina a senha."
-            },
+            json={"detail": "Este usuário está no primeiro acesso. Defina a senha."},
         )
 
     janela = LoginWindow(_api(handler))
