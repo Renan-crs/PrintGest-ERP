@@ -9,7 +9,9 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
-## [Não publicado] — Correção: IP da estação e `.gitignore`
+## [0.5.53] - 2026-11-29 — Estoque operacional, Matriz principal, qualidade e IP da estação
+
+### Correção: IP da estação e `.gitignore`
 
 ### Desktop / Instalador
 - **Servidor**: o rodapé do PrintGest passa a mostrar o **IP da rede** que as
@@ -32,9 +34,7 @@ de cada tag está indicado para rastreabilidade.
 ### Validação
 Desktop: 607 passed, 4 xfailed. Instalador compilado com ISCC (`/Q`) sem erros.
 
----
-
-## [Não publicado] — Testes P1: mutabilidade rigorosa e concorrência
+### Testes P1: mutabilidade rigorosa e concorrência
 
 ### Qualidade
 - `scripts/testes_mutabilidade.py`: 5 strings obsoletas corrigidas (soft-delete,
@@ -51,9 +51,7 @@ Desktop: 607 passed, 4 xfailed. Instalador compilado com ISCC (`/Q`) sem erros.
 ### Validação
 Mutação 84/84. Backend: 552 passed. mypy 0, ruff/format limpos.
 
----
-
-## [Não publicado] — Correção P1: runtime e CI final
+### Correção P1: runtime e CI final
 
 ### Desktop
 - `QEasingCurve` importado de `PySide6.QtCore` na tela de ativação — eliminava `NameError` ao abrir "Detalhes técnicos" com animações.
@@ -66,9 +64,7 @@ Mutação 84/84. Backend: 552 passed. mypy 0, ruff/format limpos.
 - Últimos 3 erros de mypy resolvidos com `cast(Any, ...)` (compatível com ruff B010).
 - Backend: mypy 0 erros, ruff 0 erros, format ok. Desktop: 603 passed, 4 xfailed.
 
----
-
-## [Não publicado] — Correção P0: Matriz principal e CI verde
+### Correção P0: Matriz principal e CI verde
 
 ### Dados (Neon, backup `br-sparkling-lab-b5kh5x0x` / LSN `0/3EF59A8`)
 - Matriz (id 1) passa a `papel=MATRIZ` e permanece como empresa principal
@@ -92,9 +88,7 @@ Mutação 84/84. Backend: 552 passed. mypy 0, ruff/format limpos.
 ### Validação
 Backend: 550 passed. `mypy`: 0 erros. `ruff check`/`format`: limpos.
 
----
-
-## [Não publicado] — Estoque habilitado na Matriz e filiais
+### Estoque habilitado na Matriz e filiais
 
 ### Desktop
 - A aba **Consulta** deixa de parecer um beco sem saída: o botão **Lançar Movimento (F6)** navega para a aba Movimentação, onde a escrita acontece no kardex. Antes o estado vazio mandava clicar num botão desabilitado.
