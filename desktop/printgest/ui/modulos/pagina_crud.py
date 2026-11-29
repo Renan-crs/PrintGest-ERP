@@ -62,6 +62,9 @@ class PaginaCrud(QWidget):
     LUGAR_BUSCA = "Buscar..."
     CAMPO_NOME = "nome_razao"
     ROTULO_EXPORTAR = "Exportar Excel"
+    # Texto do aviso quando a página abre em modo leitura. Subclasses
+    # informativas (ex.: Consulta de Estoque) podem explicar onde se grava.
+    AVISO_LEITURA = "Modo leitura: consulta habilitada, escrita bloqueada."
     # Entidade usada no DELETE. Estoque aponta para `produtos` (soft delete).
     ENTIDADE_EXCLUIR: str | None = None
     VAZIO = "Nenhum registro encontrado. Clique em {novo} (F6)."
@@ -274,7 +277,8 @@ class PaginaCrud(QWidget):
         self._form_grade.addLayout(topo_form)
 
         if self._modo_leitura:
-            aviso = QLabel("Modo leitura: consulta habilitada, escrita bloqueada.")
+            aviso = QLabel(self.AVISO_LEITURA)
+            aviso.setWordWrap(True)
             aviso.setObjectName("bannerLeitura")
             self._form_grade.addWidget(aviso)
 

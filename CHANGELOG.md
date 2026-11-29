@@ -9,6 +9,19 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [Não publicado] — Estoque habilitado na Matriz e filiais
+
+### Desktop
+- A aba **Consulta** deixa de parecer um beco sem saída: o botão **Lançar Movimento (F6)** navega para a aba Movimentação, onde a escrita acontece no kardex. Antes o estado vazio mandava clicar num botão desabilitado.
+- Aviso da aba Consulta passa a explicar explicitamente onde gravar; o mesmo vale para Reposição.
+- Nova movimentação **Estorno / Devolução de Cliente**: devolve a quantidade ao saldo (via `entrada`) e prefixa o motivo no kardex para rastreabilidade — sem migration.
+- O host de Estoque passa a rotear o pedido de navegação das abas pelo identificador da página.
+
+### Validação
+Desktop: 599 passed, 4 xfailed.
+
+---
+
 ## [0.5.52] - 2026-11-28 — Refinamento do estoque e notificações centralizadas
 
 ### Backend — Estoque

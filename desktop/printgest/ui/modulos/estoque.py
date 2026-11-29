@@ -6,14 +6,17 @@ As três telas vivem na rota `/v1/estoque`:
     `ajuste_manual`); `GET /v1/estoque/{produto_id}/kardex` abre a ficha.
   - Reposição: `GET /v1/estoque/reposicao` (saldo × mínimo, giro, sugestão).
 
-Consulta e reposição são informativas: abrem a página em modo leitura, mantendo
-apenas as ações de apoio (Kardex / Emitir Pedido) habilitadas.
+Consulta e reposição são informativas, mas **não são um beco sem saída**: o
+botão "Lançar Movimento" (F6) navega para a aba de Movimentação, onde entradas,
+saídas, ajustes e estornos são gravados. Todas as abas respeitam o modo leitura
+da sessão — Matriz e filiais usam o mesmo fluxo.
 """
 
 from __future__ import annotations
 
 from decimal import Decimal
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -104,6 +107,9 @@ def _dt(valor) -> str:
 
 class PaginaEstoqueBase(PaginaCrud):
     """Consulta de saldos usada pelas telas 4.1 (gestão) e 4.2 (movimento)."""
+
+    # Navega entre as abas do host sem acoplar a página ao container.
+    abrir_aba = Signal(str)
 
     ENTIDADE = "estoque"
     # Não existe DELETE /v1/estoque: exclusão desativa o produto do catálogo.
@@ -233,8 +239,17 @@ class PaginaEstoqueBase(PaginaCrud):
 
 
 class PaginaEstoqueConsulta(PaginaEstoqueBase):
-    """4.1 — Gestão de Estoque & Bobinas: KPIs, alerta crítico e filtros granulares."""
+    """4.1 — Gestão de Estoque & Bobinas: KPIs, alerta crítico e filtros granulares.
 
+    A consulta não grava direto (não existe POST /v1/estoque): o botão F6 leva
+    à aba Movimentação, onde a escrita acontece de fato no kardex.
+    """
+
+    ROTULO_NOVO = "Lançar Movimento"
+    AVISO_LEITURA = (
+        "Consulta informativa. Para entradas, saídas, ajustes e estornos, "
+        "use Lançar Movimento (F6) — a aba Movimentação grava no kardex."
+    )
     STATUS_OPCOES = [
         ("", "Todos"),
         ("critico", "Crítico"),
@@ -260,6 +275,22 @@ class PaginaEstoqueConsulta(PaginaEstoqueBase):
         # inicial da base (evita requisição duplicada no primeiro paint).
         self._combo_categoria.currentIndexChanged.connect(self._filtros_mudaram)
         self._combo_status.currentIndexChanged.connect(self._filtros_mudaram)
+
+    # ----------------------------------------------------------- navegação
+
+    def _aplicar_modo_leitura_acoes(self) -> None:
+        super()._aplicar_modo_leitura_acoes()
+        # F6 é um atalho de NAVEGAÇÃO, não uma escrita: mantém habilitado mesmo
+        # na consulta informativa. Escrita continua só na aba Movimentação.
+        self._btn_novo.setEnabled(True)
+        self._btn_novo.setToolTip("Ir para a aba Movimentação (F6)")
+        self._btn_novo.setAccessibleName("Lançar Movimento")
+
+    def _novo(self) -> None:
+        self.abrir_aba.emit("movimentacao")
+
+    def _salvar(self) -> None:
+        return None  # inexistente na consulta; escrita acontece na Movimentação
 
     # ------------------------------------------------------- filtros avançados
 
@@ -475,6 +506,7 @@ class PaginaEstoqueMovimento(PaginaEstoqueBase):
                 ("entrada", "Entrada Avulsa / NF"),
                 ("saida", "Perda Técnica de Máquina"),
                 ("ajuste", "Ajuste Balanço / Inventário"),
+                ("estorno", "Estorno / Devolução de Cliente"),
             ],
         )
         self._quantidade = CampoValor("Qtd a Lançar", prefixo="")
@@ -504,7 +536,7 @@ class PaginaEstoqueMovimento(PaginaEstoqueBase):
         saldo = Decimal(str(atual.get("saldo") or 0))
         qtd = self._quantidade.valor() or Decimal(0)
         tipo = self._tipo.valor()
-        if tipo == "entrada":
+        if tipo in ("entrada", "estorno"):
             projetado = saldo + qtd
         elif tipo == "saida":
             projetado = saldo - qtd
@@ -537,14 +569,28 @@ class PaginaEstoqueMovimento(PaginaEstoqueBase):
                 "Informe o motivo da contagem (perda, quebra, acerto, contagem).",
                 self._motivo,
             )
+        if self._tipo.valor() == "estorno" and not limpo(self._motivo.valor()):
+            return ("Informe o motivo do estorno/devolução.", self._motivo)
         return None
 
     def _payload(self) -> dict:
+        tipo = self._tipo.valor()
+        motivo = limpo(self._motivo.valor())
+        if tipo == "estorno":
+            # Não existe enum `estorno` no banco: usa ENTRADA com origem
+            # `ajuste_manual` e motivo prefixado — rastreável no kardex sem
+            # migration. A quantidade volta para o saldo do insumo.
+            return {
+                "produto_id": self._produto_atual["produto_id"],
+                "tipo": "entrada",
+                "quantidade": str(self._quantidade.valor()),
+                "motivo": f"Estorno/Devolução: {motivo}",
+            }
         return {
             "produto_id": self._produto_atual["produto_id"],
-            "tipo": self._tipo.valor(),
+            "tipo": tipo,
             "quantidade": str(self._quantidade.valor()),
-            "motivo": limpo(self._motivo.valor()),
+            "motivo": motivo,
         }
 
     def _salvar(self) -> None:
@@ -584,6 +630,11 @@ class PaginaEstoqueReposicao(PaginaEstoqueBase):
     ENTIDADE = "estoque/reposicao"
     ROTULO_PAGINA = "Relatório de Reposição & Giro de Insumos"
     ROTULO_NOVO = "Gerar Reposição"
+    AVISO_LEITURA = (
+        "Reposição informativa. Use Emitir Pedido (F9) ou Pedido Consolidado "
+        "(F7) para gerar pedidos de compra; para movimentar o estoque, use "
+        "a aba Movimentação."
+    )
     ROTULO_EXPORTAR = "Exportar Excel / PDF"
     GRUPO_LISTA = "RECOMENDAÇÕES ATIVAS"
     LUGAR_BUSCA = "Buscar por código ou descrição..."
@@ -1121,9 +1172,27 @@ class PaginaEstoque(QWidget):
             linha.addWidget(botao)
         return caixa
 
+    def _ir_para_aba(self, alvo: str) -> None:
+        """Navega pelo id da aba (ex.: `movimentacao`) via sinal das páginas."""
+        alvos = {
+            "consulta": PaginaEstoqueConsulta,
+            "movimentacao": PaginaEstoqueMovimento,
+            "reposicao": PaginaEstoqueReposicao,
+            "transferencias": PaginaEstoqueTransferencias,
+        }
+        classe = alvos.get(alvo)
+        if classe is None:
+            return
+        for indice, (_rotulo, candidata) in enumerate(self._abas):
+            if candidata is classe:
+                self._trocar(indice)
+                return
+
     def _trocar(self, indice: int) -> None:
         _rotulo, classe = self._abas[indice]
         pagina = classe(self._api, modo_leitura=self._modo_leitura)
+        if isinstance(pagina, PaginaEstoqueBase):
+            pagina.abrir_aba.connect(self._ir_para_aba)
         if self._atual is not None:
             self._atual.setVisible(False)
             self._corpo_layout.removeWidget(self._atual)

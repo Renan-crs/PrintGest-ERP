@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 
 import httpx
 from PySide6.QtWidgets import QDialog, QMessageBox
 from printgest.core.api import Api
 from printgest.ui.modulos.estoque import (
+    PaginaEstoque,
     PaginaEstoqueConsulta,
     PaginaEstoqueMovimento,
     PaginaEstoqueReposicao,
@@ -352,6 +354,38 @@ def test_reposicao_define_produto_para_emitir_pedido(app, pumpar, monkeypatch):
     pagina._tabela.selectRow(0)
     pumpar(lambda: pagina._produto_atual is not None)
     assert pagina._produto_atual["produto_id"] == 7
+
+
+def test_consulta_f6_navega_para_movimentacao(app, pumpar):
+    """F6 na consulta não tenta POST inexistente: leva à aba que grava."""
+    host = PaginaEstoque(_api())
+    pumpar(lambda: host._atual is not None)
+    assert isinstance(host._atual, PaginaEstoqueConsulta)
+    assert host._atual._btn_novo.isEnabled()
+    assert "Movimentação" in host._atual.AVISO_LEITURA
+    host._atual._novo()
+    assert isinstance(host._atual, PaginaEstoqueMovimento)
+    assert host._botoes[1].isChecked()
+
+
+def test_movimento_estorno_volta_ao_saldo_com_rastreio(app, pumpar, monkeypatch):
+    _sem_dialogos(monkeypatch)
+    pagina = PaginaEstoqueMovimento(_api())
+    pumpar(lambda: pagina._tabela.rowCount() == 2)
+    pagina._tabela.selectRow(0)
+    pumpar(lambda: pagina._produto_atual is not None)
+
+    pagina._tipo.definir("estorno")
+    pagina._quantidade.definir("2")
+    pagina._motivo.definir("Devolução do cliente")
+    assert "→" in pagina._f_saldo.valor()
+    pagina._salvar()
+    pumpar(lambda: len(_ESCRITAS) == 1)
+    corpo = json.loads(_ESCRITAS[-1][1])
+    assert corpo["tipo"] == "entrada"  # volta ao saldo
+    assert Decimal(corpo["quantidade"]) == Decimal(2)
+    assert corpo["motivo"].startswith("Estorno/Devolução:")
+    assert "Devolução do cliente" in corpo["motivo"]
 
 
 def test_consulta_filtros_granulares_enviados_ao_servidor(app, pumpar):
