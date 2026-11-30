@@ -28,6 +28,6 @@ def test_simular_reajuste_preenche_totais():
         [{"produto_id": 1, "preco_venda": 100}], "percentual", 10
     )
     assert resultado["afetados"] == 1
-    assert Decimal(str(resultado["valor_total_antes"])) == Decimal("100")
-    assert Decimal(str(resultado["valor_total_depois"])) == Decimal("110")
-    assert Decimal(str(resultado["diferenca_total"])) == Decimal("10")
+    assert Decimal(str(resultado["valor_total_antes"])) == 100
+    assert Decimal(str(resultado["valor_total_depois"])) == 110
+    assert Decimal(str(resultado["diferenca_total"])) == 10

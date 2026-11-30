@@ -67,6 +67,49 @@ class MovimentarIn(BaseModel):
         return self
 
 
+class CompletudeOut(ORMModel):
+    """Produto controlado com campos essenciais faltando (completude leve)."""
+
+    produto_id: int
+    codigo: str
+    nome: str
+    faltando: list[str]
+
+
+# ----------------------------------------------------------- reserva de estoque
+
+
+class ReservaIn(BaseModel):
+    produto_id: int
+    quantidade: Decimal = Field(gt=0)
+    # Rastreabilidade opcional (O.S./pedido que originou a reserva).
+    documento_id: int | None = None
+
+
+class ReservaOut(BaseModel):
+    produto_id: int
+    saldo: Decimal
+    reservado: Decimal
+    disponivel: Decimal
+
+
+class PedidoRecebimentoItemIn(BaseModel):
+    item_id: int
+    quantidade: Decimal = Field(gt=0)
+
+
+class PedidoRecebimentoIn(BaseModel):
+    itens: list[PedidoRecebimentoItemIn] = Field(min_length=1)
+
+
+class PedidoRecebimentoOut(BaseModel):
+    pedido_id: int
+    numero: int
+    status: str
+    itens_recebidos: int
+    valor_total_recebido: Decimal
+
+
 class KardexOut(ORMModel):
     id: int
     produto_id: int

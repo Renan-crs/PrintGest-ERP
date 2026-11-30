@@ -485,6 +485,20 @@ class Api:
         """Lançamento manual de estoque: `POST /v1/estoque/movimentar`."""
         return self._post("/v1/estoque/movimentar", payload, self._token)
 
+    def reservar_estoque(self, payload: dict) -> dict:
+        """Reserva sem baixar saldo: `POST /v1/estoque/reservar`."""
+        return self._post("/v1/estoque/reservar", payload, self._token)
+
+    def liberar_reserva_estoque(self, payload: dict) -> dict:
+        """Devolve reserva ao disponível: `POST /v1/estoque/liberar-reserva`."""
+        return self._post("/v1/estoque/liberar-reserva", payload, self._token)
+
+    def receber_pedido_compra(self, pedido_id: int, payload: dict) -> dict:
+        """Recebimento com baixa/kardex: `POST /v1/estoque/pedido-compra/{id}/receber`."""
+        return self._post(
+            f"/v1/estoque/pedido-compra/{pedido_id}/receber", payload, self._token
+        )
+
     def filiais_estoque(self) -> dict:
         """Filiais ativas (exceto a atual) para o seletor de transferência."""
         return self.listar_com_filtros("estoque/filiais", limit=200)

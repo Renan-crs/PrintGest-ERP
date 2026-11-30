@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -520,6 +521,72 @@ class PaginaEstoqueMovimento(PaginaEstoqueBase):
             ("Informação do Insumo", [self._f_minimo]),
             ("Complementos", [self._motivo]),
         ]
+
+    def _acao_extra(self) -> list:
+        acoes = super()._acao_extra()
+        reservar = self._btn_reservar = QPushButton("Reservar")
+        reservar.setObjectName("acaoLinha")
+        reservar.setToolTip("Reservar quantidade sem baixar o saldo físico")
+        reservar.clicked.connect(lambda: self._reserva(True))
+        liberar = self._btn_liberar = QPushButton("Liberar reserva")
+        liberar.setObjectName("acaoLinha")
+        liberar.setToolTip("Devolver uma reserva ao saldo disponível")
+        liberar.clicked.connect(lambda: self._reserva(False))
+        return [*acoes, reservar, liberar]
+
+    def _aplicar_modo_leitura_acoes(self) -> None:
+        super()._aplicar_modo_leitura_acoes()
+        # Reserva é escrita: não herda a liberdade das ações de apoio (Kardex).
+        self._btn_reservar.setEnabled(not self._modo_leitura)
+        self._btn_liberar.setEnabled(not self._modo_leitura)
+
+    def _reserva(self, reservar: bool) -> None:
+        atual = self._tabela.objeto_selecionado() or self._produto_atual
+        if not atual:
+            QMessageBox.information(self, "Reserva", "Selecione um insumo na lista.")
+            return
+        texto, ok = QInputDialog.getText(
+            self,
+            "Reserva de estoque",
+            "Quantidade:",
+            text="1",
+        )
+        if not ok:
+            return
+        try:
+            quantidade = Decimal(str(texto).strip().replace(",", "."))
+        except Exception:
+            QMessageBox.warning(self, "Reserva", "Informe uma quantidade válida.")
+            return
+        if quantidade <= 0:
+            QMessageBox.warning(
+                self, "Reserva", "A quantidade deve ser maior que zero."
+            )
+            return
+        payload = {
+            "produto_id": atual["produto_id"],
+            "quantidade": str(quantidade),
+        }
+        acao = (
+            self._api.reservar_estoque
+            if reservar
+            else self._api.liberar_reserva_estoque
+        )
+
+        def _ok(saida: dict) -> None:
+            QMessageBox.information(
+                self,
+                "Reserva de estoque",
+                f"Saldo {saida.get('saldo')} · reservado {saida.get('reservado')} · "
+                f"disponível {saida.get('disponivel')}.",
+            )
+            self.recarregar(self._busca.texto())
+
+        tarefas.rodar(
+            lambda: acao(payload),
+            _ok,
+            lambda msg: QMessageBox.warning(self, "Reserva", mensagem_segura(msg)),
+        )
 
     def _conectar_campos(self) -> None:
         self._quantidade.edicao.textChanged.connect(

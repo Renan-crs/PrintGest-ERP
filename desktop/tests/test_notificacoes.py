@@ -1,6 +1,5 @@
 """Sistema central de notificações (banners reutilizáveis)."""
 
-from PySide6.QtWidgets import QPushButton
 from printgest.ui.notificacoes import (
     AcaoNotificacao,
     CentralNotificacoes,
@@ -8,6 +7,7 @@ from printgest.ui.notificacoes import (
     Severidade,
 )
 from printgest.ui.tela_principal import TelaPrincipal
+from PySide6.QtWidgets import QPushButton
 
 
 def _notificacao(chave="teste", acoes=()):
@@ -76,6 +76,14 @@ def test_severidade_vira_propriedade_do_widget(app):
     banner = central.publicar(_notificacao())
     assert banner.property("severidade") == "atencao"
     assert banner.accessibleName() == "Aviso de teste"
+
+
+def test_publicar_emite_sinal_para_o_sistema(app):
+    central = CentralNotificacoes()
+    vistos: list[tuple[str, str, str]] = []
+    central.publicada.connect(lambda t, m, s: vistos.append((t, m, s)))
+    central.publicar(_notificacao())
+    assert vistos == [("Aviso de teste", "Detalhe do aviso", "atencao")]
 
 
 def test_tela_principal_tem_uma_unica_area_de_banners(app):

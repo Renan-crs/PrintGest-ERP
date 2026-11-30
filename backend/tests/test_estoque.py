@@ -350,6 +350,20 @@ def test_transferencia_exposta_nomes(client, admin_token):
     assert doc["filial_origem_nome"]
 
 
+def test_completude_aponta_campos_essenciais(client, admin_token):
+    """Completude leve (P1): categoria + custo + preço, sem EAV nem regras."""
+    h = auth(client, admin_token)
+    cat = _criar_categoria(client, admin_token)
+    sem_dados = _criar_produto(client, admin_token, preco_custo=0)
+    completo = _criar_produto(client, admin_token, categoria_id=cat["id"])
+
+    r = client.get("/v1/estoque/completude", headers=h)
+    assert r.status_code == 200, r.text
+    linhas = {i["produto_id"]: i for i in r.json()["data"]}
+    assert "preco_custo" in linhas[sem_dados["id"]]["faltando"]
+    assert completo["id"] not in linhas
+
+
 def test_estoque_requer_operador(client, admin_token):
     login, senha = f"cx{uuid.uuid4().hex[:8]}", "senha123"
     resp = client.post(

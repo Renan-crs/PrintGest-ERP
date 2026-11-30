@@ -6,7 +6,6 @@ import json
 from decimal import Decimal
 
 import httpx
-from PySide6.QtWidgets import QDialog, QMessageBox
 from printgest.core.api import Api
 from printgest.ui.modulos.estoque import (
     PaginaEstoque,
@@ -15,6 +14,7 @@ from printgest.ui.modulos.estoque import (
     PaginaEstoqueReposicao,
     PaginaEstoqueTransferencias,
 )
+from PySide6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
 _LINHAS = [
     {
@@ -184,6 +184,22 @@ def _handler(request: httpx.Request) -> httpx.Response:
     ):
         _ESCRITAS.append(("POST", request.url.path))
         return httpx.Response(200, json={"data": _TRANSFERENCIAS[0]})
+    if request.method == "POST" and request.url.path in (
+        "/v1/estoque/reservar",
+        "/v1/estoque/liberar-reserva",
+    ):
+        _ESCRITAS.append(("POST", request.read().decode()))
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "produto_id": 7,
+                    "saldo": "10",
+                    "reservado": "2",
+                    "disponivel": "8",
+                }
+            },
+        )
     if request.method == "POST" and request.url.path == "/v1/estoque/movimentar":
         _ESCRITAS.append(("POST", request.read().decode()))
         return httpx.Response(
@@ -354,6 +370,31 @@ def test_reposicao_define_produto_para_emitir_pedido(app, pumpar, monkeypatch):
     pagina._tabela.selectRow(0)
     pumpar(lambda: pagina._produto_atual is not None)
     assert pagina._produto_atual["produto_id"] == 7
+
+
+def test_reservar_pela_aba_movimentacao(app, pumpar, monkeypatch):
+    pagina = PaginaEstoqueMovimento(_api())
+    pumpar(lambda: pagina._tabela.rowCount() == 2)
+    pagina._tabela.selectRow(0)
+    pumpar(lambda: pagina._produto_atual is not None)
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("2", True))
+    )
+    vistos: list[str] = []
+    monkeypatch.setattr(
+        "printgest.ui.modulos.estoque.QMessageBox.information",
+        lambda _p, _t, texto: vistos.append(texto),
+    )
+
+    pagina._btn_reservar.click()
+
+    assert any(
+        "/v1/estoque/reservar" in chamado or "produto_id" in chamado
+        for _, chamado in _ESCRITAS
+    )
+    corpo = json.loads(_ESCRITAS[-1][1])
+    assert corpo == {"produto_id": 7, "quantidade": "2"}
+    assert any("disponível 8" in t for t in vistos)
 
 
 def test_consulta_f6_navega_para_movimentacao(app, pumpar):

@@ -13,15 +13,20 @@ from app.deps import DbDep, FilialDep, UsuarioDep, require_nivel
 from app.models.enums import NivelAcesso, TipoMovEstoque
 from app.schemas.common import ItemResponse, ListaResponse, MetaPaginacao
 from app.schemas.estoque import (
+    CompletudeOut,
     EstoqueLinhaOut,
     EstoqueResumoOut,
     FilialOpcaoOut,
     KardexOut,
     MovimentacaoOut,
     MovimentarIn,
+    PedidoRecebimentoIn,
+    PedidoRecebimentoOut,
     PedidoReposicaoIn,
     PedidoReposicaoOut,
     ReposicaoOut,
+    ReservaIn,
+    ReservaOut,
     StatusEstoqueFiltro,
     TransferenciaIn,
     TransferenciaOut,
@@ -104,6 +109,22 @@ def reposicao(
     )
 
 
+@router.get("/completude", response_model=ListaResponse[CompletudeOut])
+def completude(
+    db: DbDep,
+    filial: FilialDep,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    """Insumos com campos essenciais faltando (completude leve)."""
+    itens, total = estoque_service.completude(
+        db, filial_id=filial, limit=limit, offset=offset
+    )
+    return ListaResponse(
+        data=itens, meta=MetaPaginacao(total=total, limit=limit, offset=offset)
+    )
+
+
 @router.get("/filiais", response_model=ListaResponse[FilialOpcaoOut])
 def filiais_para_transferencia(db: DbDep, filial: FilialDep):
     """Filiais ativas (exceto a atual) para o seletor de transferência."""
@@ -127,6 +148,45 @@ def gerar_pedido_compra(
         db, filial_id=filial, usuario_id=usuario.id, dados=payload
     )
     return ItemResponse(data=pedido)
+
+
+@router.post("/reservar", response_model=ItemResponse[ReservaOut])
+def reservar(payload: ReservaIn, db: DbDep, filial: FilialDep):
+    """Reserva estoque sem baixar o saldo físico (`disponível = saldo − reservado`)."""
+    return ItemResponse(
+        data=estoque_service.reservar(db, filial_id=filial, dados=payload)
+    )
+
+
+@router.post("/liberar-reserva", response_model=ItemResponse[ReservaOut])
+def liberar_reserva(payload: ReservaIn, db: DbDep, filial: FilialDep):
+    """Devolve ao disponível uma reserva anterior."""
+    return ItemResponse(
+        data=estoque_service.liberar_reserva(db, filial_id=filial, dados=payload)
+    )
+
+
+@router.post(
+    "/pedido-compra/{pedido_id}/receber",
+    response_model=ItemResponse[PedidoRecebimentoOut],
+)
+def receber_pedido(
+    pedido_id: int,
+    payload: PedidoRecebimentoIn,
+    db: DbDep,
+    filial: FilialDep,
+    usuario: UsuarioDep,
+):
+    """Recebe a mercadoria: soma saldo, grava kardex e atualiza o pedido."""
+    return ItemResponse(
+        data=estoque_service.receber_pedido(
+            db,
+            filial_id=filial,
+            usuario_id=usuario.id,
+            pedido_id=pedido_id,
+            dados=payload,
+        )
+    )
 
 
 @router.post("/movimentar", response_model=ItemResponse[MovimentacaoOut])

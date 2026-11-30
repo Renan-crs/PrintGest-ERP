@@ -9,6 +9,36 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [Não publicado] — Reserva de estoque, recebimento de pedido e completude (P0/P1)
+
+Origem: análise do Akeneo PIM Community — recomendação de **não adotar o produto**
+(licença OSL-3.0 × dual AGPL/comercial, stack PHP/Elasticsearch, features de
+workflow/rules são Enterprise). Reaproveitadas apenas ideias de modelagem.
+
+### Backend — P0
+- `POST /v1/estoque/reservar` e `/liberar-reserva`: usa `reservado` com `FOR UPDATE`,
+  sem baixar o saldo físico; `disponível = saldo − reservado`. Reservas concorrentes
+  não estouram o disponível (teste com 8 threads).
+- `POST /v1/estoque/pedido-compra/{id}/receber`: soma saldo, grava kardex com
+  `OrigemMov.PEDIDO_COMPRA`, atualiza `quantidade_recebida`/`data_recebimento` e
+  fecha o pedido quando todos os itens são recebidos. Rejeita recebimento acima
+  do pendente (409) e pedidos de outra filial (404).
+
+### Backend — P1
+- `GET /v1/estoque/completude`: insumos com categoria/custo/preço faltando —
+  completude leve sem EAV nem motor de regras.
+
+### Desktop — P1
+- Botões **Reservar** e **Liberar reserva** na aba Movimentação.
+- Balão nativo do system tray reaproveitando o sinal `publicada` da central de
+  notificações (`core/notificacao_sistema.py`); ausência de tray é silenciosa.
+
+### Validação
+Backend: 557 passed. Desktop: 610 passed, 4 xfailed (1 flaky isolado passa).
+mypy 0, ruff/format limpos no backend.
+
+---
+
 ## [0.5.53] - 2026-11-29 — Estoque operacional, Matriz principal, qualidade e IP da estação
 
 ### Correção: IP da estação e `.gitignore`

@@ -77,6 +77,7 @@ from printgest.ui.widgets import (
     estado_secundario,
     estado_sucesso,
     formatar_datahora,
+    icone_printgest,
 )
 from printgest.ui.notificacoes import (
     AcaoNotificacao,
@@ -1029,6 +1030,8 @@ class TelaPrincipal(QMainWindow):
         # Compatibilidade: `_banner_atualizacao` aponta para o banner publicado
         # na central (usado por atalhos e testes antigos).
         self._banner_atualizacao = None
+        # Balão nativo do SO complementa o banner (P1 do roadmap).
+        self._central_notificacoes.publicada.connect(self._notificar_sistema)
 
         # Banner único de modo leitura — sempre no layout, oculto por padrão.
         # Criado uma vez para poder aparecer quando a licença mudar em runtime.
@@ -1096,6 +1099,14 @@ class TelaPrincipal(QMainWindow):
         # papel da máquina — por isso a checagem fica desligada aqui.
         if not self._estacao:
             self._timer_atualizacao.start()
+
+    def _notificar_sistema(self, titulo: str, mensagem: str, severidade: str) -> None:
+        """Balão do system tray para avisos críticos/de atenção."""
+        if severidade not in ("erro", "atencao"):
+            return
+        from printgest.core.notificacao_sistema import avisar
+
+        avisar(titulo, mensagem, severidade, icone_printgest())
 
     # ------------------------------------------------------- atualização
 

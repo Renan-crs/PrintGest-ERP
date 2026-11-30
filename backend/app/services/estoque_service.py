@@ -11,7 +11,7 @@ Regras centrais (mockups 4.1–4.3):
     max(mínimo, giro × lead-time) − saldo.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -31,14 +31,19 @@ from app.models.core import Filial, Usuario
 from app.models.enums import OrigemMov, StatusPedido, TipoMovEstoque, TipoProduto
 from app.models.movimento import PedidoCompra, PedidoCompraItem
 from app.schemas.estoque import (
+    CompletudeOut,
     EstoqueLinhaOut,
     EstoqueResumoOut,
     FilialOpcaoOut,
     KardexOut,
     MovimentarIn,
+    PedidoRecebimentoIn,
+    PedidoRecebimentoOut,
     PedidoReposicaoIn,
     PedidoReposicaoOut,
     ReposicaoOut,
+    ReservaIn,
+    ReservaOut,
 )
 
 _DIAS_JANELA = 30
@@ -438,6 +443,39 @@ def reposicao(
     return resultado[offset : offset + limit], total
 
 
+def completude(
+    db: Session,
+    filial_id: int,
+    *,
+    limit: int = 100,
+    offset: int = 0,
+) -> tuple[list[CompletudeOut], int]:
+    """Lista insumos com campos essenciais faltando (P1, sem motor de regras).
+
+    Regra mínima: categoria, custo > 0 e preço de venda > 0. Não cria colunas
+    novas nem impõe EAV — apenas reaproveita o modelo relacional existente.
+    """
+    resultado: list[CompletudeOut] = []
+    for r in _rows_produtos(db, filial_id).all():
+        faltando: list[str] = []
+        if r.categoria_id is None:
+            faltando.append("categoria")
+        if _q(Decimal(r.preco_custo)) <= 0:
+            faltando.append("preco_custo")
+        if _q(Decimal(r.preco_venda)) <= 0:
+            faltando.append("preco_venda")
+        if faltando:
+            resultado.append(
+                CompletudeOut(
+                    produto_id=r.produto_id,
+                    codigo=r.codigo,
+                    nome=r.nome,
+                    faltando=faltando,
+                )
+            )
+    return resultado[offset : offset + limit], len(resultado)
+
+
 # ---------------------------------------------------------- apoio à transferência
 
 
@@ -524,4 +562,168 @@ def gerar_pedido_reposicao(
         numero=pedido.numero,
         itens=len(dados.itens),
         valor_total=pedido.valor_total,
+    )
+
+
+# --------------------------------------------------------------- reserva
+
+
+def _posicao_bloqueada(db: Session, filial_id: int, produto_id: int) -> ProdutoEstoque:
+    """Cria a posição se faltar (upsert) e devolve com FOR UPDATE."""
+    db.execute(
+        pg_insert(ProdutoEstoque)
+        .values(filial_id=filial_id, produto_id=produto_id)
+        .on_conflict_do_nothing()
+    )
+    return (
+        db.query(ProdutoEstoque)
+        .filter(
+            ProdutoEstoque.filial_id == filial_id,
+            ProdutoEstoque.produto_id == produto_id,
+        )
+        .with_for_update()
+        .one()
+    )
+
+
+def _linha_reserva(produto_id: int, est: ProdutoEstoque) -> ReservaOut:
+    saldo = _q(Decimal(est.saldo))
+    reservado = _q(Decimal(est.reservado))
+    return ReservaOut(
+        produto_id=produto_id,
+        saldo=saldo,
+        reservado=reservado,
+        disponivel=_q(saldo - reservado),
+    )
+
+
+def reservar(db: Session, *, filial_id: int, dados: ReservaIn) -> ReservaOut:
+    """Reserva quantidade de um insumo sem movimentar o saldo físico.
+
+    `disponivel = saldo - reservado` é a única fonte de verdade: duas reservas
+    concorrentes não podem estourar o saldo porque a linha é lida com FOR UPDATE.
+    """
+    _buscar_produto(db, filial_id, dados.produto_id)
+    est = _posicao_bloqueada(db, filial_id, dados.produto_id)
+    qtd = _q(dados.quantidade)
+    disponivel = _q(Decimal(est.saldo) - Decimal(est.reservado))
+    if disponivel < qtd:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail=(
+                f"Estoque disponível insuficiente: {disponivel} disponível, "
+                f"reserva de {qtd} solicitada."
+            ),
+        )
+    est.reservado = _q(Decimal(est.reservado) + qtd)
+    est.atualizado_em = datetime.now(UTC)
+    db.commit()
+    db.refresh(est)
+    return _linha_reserva(dados.produto_id, est)
+
+
+def liberar_reserva(db: Session, *, filial_id: int, dados: ReservaIn) -> ReservaOut:
+    """Devolve uma reserva ao saldo disponível (nunca abaixo de zero)."""
+    _buscar_produto(db, filial_id, dados.produto_id)
+    est = _posicao_bloqueada(db, filial_id, dados.produto_id)
+    qtd = _q(dados.quantidade)
+    est.reservado = _q(max(Decimal(0), Decimal(est.reservado) - qtd))
+    est.atualizado_em = datetime.now(UTC)
+    db.commit()
+    db.refresh(est)
+    return _linha_reserva(dados.produto_id, est)
+
+
+# ------------------------------------------ recebimento de pedido de compra
+
+
+def receber_pedido(
+    db: Session,
+    *,
+    filial_id: int,
+    usuario_id: int,
+    pedido_id: int,
+    dados: PedidoRecebimentoIn,
+) -> PedidoRecebimentoOut:
+    """Recebe mercadoria: soma saldo, grava kardex e atualiza quantidade_recebida.
+
+    Idempotente por item: `quantidade_recebida` impede receber além do pedido;
+    itens totalmente recebidos podem ser reenviados sem gerar movimento novo.
+    """
+    pedido = (
+        db.query(PedidoCompra)
+        .filter(PedidoCompra.id == pedido_id, PedidoCompra.filial_id == filial_id)
+        .with_for_update()
+        .first()
+    )
+    if pedido is None:
+        raise HTTPException(404, "Pedido de compra não encontrado nesta filial.")
+    if pedido.status != StatusPedido.ABERTO:
+        raise HTTPException(409, "Pedido já recebido ou cancelado.")
+
+    itens_pedido = {
+        i.id: i
+        for i in db.query(PedidoCompraItem)
+        .filter(PedidoCompraItem.pedido_compra_id == pedido.id)
+        .all()
+    }
+    # Valida TUDO antes de movimentar (evita recebimento parcial por erro).
+    for entrada in dados.itens:
+        item = itens_pedido.get(entrada.item_id)
+        if item is None:
+            raise HTTPException(404, "Item do pedido não encontrado.")
+        ja = _q(Decimal(item.quantidade_recebida or 0))
+        if ja + _q(entrada.quantidade) > _q(Decimal(item.quantidade)):
+            raise HTTPException(
+                409,
+                f"Quantidade a receber excede a pendente do item {item.seq} "
+                f"(pedido {item.quantidade}, recebido {ja}).",
+            )
+
+    total_recebido = Decimal("0.00")
+    for entrada in dados.itens:
+        item = itens_pedido[entrada.item_id]
+        ja = _q(Decimal(item.quantidade_recebida or 0))
+        qtd = _q(entrada.quantidade)
+        restante = _q(Decimal(item.quantidade)) - ja
+        qtd = min(qtd, restante)  # defesa extra (concorrência entre requisições)
+        if qtd <= 0:
+            continue
+        if item.produto_id is not None:
+            est = _posicao_bloqueada(db, filial_id, item.produto_id)
+            anterior = _q(Decimal(est.saldo))
+            est.saldo = _q(anterior + qtd)
+            est.atualizado_em = datetime.now(UTC)
+            db.add(
+                MovimentoEstoque(
+                    filial_id=filial_id,
+                    produto_id=item.produto_id,
+                    tipo=TipoMovEstoque.ENTRADA,
+                    origem=OrigemMov.PEDIDO_COMPRA,
+                    documento_id=pedido.id,
+                    quantidade=qtd,
+                    saldo_anterior=anterior,
+                    saldo_posterior=_q(anterior + qtd),
+                    motivo=f"Recebimento do pedido #{pedido.numero}",
+                    usuario_id=usuario_id,
+                )
+            )
+        item.quantidade_recebida = _q(ja + qtd)
+        total_recebido += _money(qtd * Decimal(item.valor_unitario))
+
+    pendente = any(
+        _q(Decimal(i.quantidade_recebida or 0)) < _q(Decimal(i.quantidade))
+        for i in itens_pedido.values()
+    )
+    if not pendente:
+        pedido.status = StatusPedido.RECEBIDO
+        pedido.data_recebimento = date.today()
+    db.commit()
+    db.refresh(pedido)
+    return PedidoRecebimentoOut(
+        pedido_id=pedido.id,
+        numero=pedido.numero,
+        status=str(pedido.status),
+        itens_recebidos=len(dados.itens),
+        valor_total_recebido=_money(total_recebido),
     )

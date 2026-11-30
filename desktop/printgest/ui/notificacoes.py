@@ -151,6 +151,8 @@ class CentralNotificacoes(QWidget):
     """Área única onde os avisos são publicados (mais recente no topo)."""
 
     alterada = Signal(int)
+    # (título, mensagem, severidade) — usado pelo balão do sistema operacional.
+    publicada = Signal(str, str, str)
 
     def __init__(self, pai=None) -> None:
         super().__init__(pai)
@@ -171,6 +173,11 @@ class CentralNotificacoes(QWidget):
         self._layout.insertWidget(0, banner)
         banner.show()
         self.alterada.emit(self.quantidade())
+        self.publicada.emit(
+            notificacao.titulo,
+            notificacao.mensagem,
+            str(notificacao.severidade),
+        )
         return banner
 
     def publicar_widget(self, chave: str, widget: QWidget) -> QWidget:
