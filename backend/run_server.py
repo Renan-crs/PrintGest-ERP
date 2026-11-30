@@ -22,6 +22,8 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+_LIGADO = {"1", "true", "yes", "on", "sim"}
+
 
 def _carregar_env_do_executavel() -> None:
     """Injeta o `.env` ao lado do exe no ambiente (só chaves ainda não definidas)."""
@@ -136,9 +138,30 @@ def main() -> None:
     logger.info("Iniciando uvicorn em %s:%s", settings.api_host, settings.api_port)
     # `log_config=None`: não deixa o uvicorn substituir os handlers de arquivo
     # instalados por `_anexar_log_em_arquivo()` (nem apontá-los para o DEVNULL).
+    #
+    # No modo servidor (não estação), ouvir em 0.0.0.0 permite que estações
+    # da rede local se conectem. Só usa 127.0.0.1 se o usuário definir
+    # explicitamente PRINTGEST_API_HOST=127.0.0.1 no ambiente/.env.
+    host = settings.api_host
+    # No modo servidor (não estação), ouvir em 0.0.0.0 permite que estações
+    # da rede local se conectem. Só usa 127.0.0.1 se o usuário definir
+    # explicitamente PRINTGEST_API_HOST=127.0.0.1 no ambiente/.env.
+    # Modo estação: PRINTGEST_API_URL ou PRINTGEST_MODO_ESTACAO definido.
+    modo_estacao = bool(
+        os.environ.get("PRINTGEST_API_URL", "").strip()
+        or os.environ.get("PRINTGEST_MODO_ESTACAO", "").strip().lower()
+        in _LIGADO
+    )
+    if not modo_estacao and os.environ.get("PRINTGEST_API_HOST") is None:
+        host = "0.0.0.0"
+        logger.info(
+            "Servidor ouvindo em todas as interfaces (0.0.0.0:%s) "
+            "para aceitar estações na rede.",
+            settings.api_port,
+        )
     uvicorn.run(
         app,
-        host=settings.api_host,
+        host=host,
         port=settings.api_port,
         reload=False,
         log_config=None,

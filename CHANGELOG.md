@@ -9,6 +9,19 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.5.56] - 2026-11-30 — Correção: estação consegue se conectar ao servidor
+
+### Instalador / Servidor
+- Corrigido erro de conexão da estação: o servidor agora escuta em **0.0.0.0** (todas as interfaces de rede) por padrão, em vez de apenas `127.0.0.1` (localhost).
+- Antes, o servidor só aceitava conexões da própria máquina, então as estações não conseguiam se conectar mesmo com o IP correto do servidor na tela de conexão.
+- Agora, ao iniciar como servidor (não estação), o PrintGest escuta em todas as interfaces de rede, permitindo que estações conectem via IP (ex.: `192.168.3.34:8000`).
+- Se o usuário quiser restringir ao localhost, pode definir `PRINTGEST_API_HOST=127.0.0.1` no `.env` ou ambiente.
+
+### Validação
+Backend: 557 passed. Desktop: 614 passed, 4 xfailed. mypy 0, ruff/format limpos. Instalador compilado com ISCC.
+
+---
+
 ## [Não publicado] — Reajuste de preços: 5 melhorias de UI/UX
 
 1. **Abas de Configurações**: de 3 fileiras (4+4+2, com linha órfã) para **2 fileiras de 5** com largura igual.
