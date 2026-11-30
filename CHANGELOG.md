@@ -9,6 +9,16 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.5.55] - 2026-11-30 — Correção do instalador (erro `app` não inicializado)
+
+### Instalador
+- Corrigido erro de runtime **"An attempt was made to expand the 'app' constant before it was initialized"** ocorrido ao abrir o wizard.
+- Causa: a nova opção "Servidor atende estacoes na rede" lia o marcador `rede.txt` com `ExpandConstant('{app}...')` dentro de `InitializeWizard`, que roda antes da constante existir.
+- A leitura do marcador foi movida para `CurStepChanged` (`ssPostInstall`), onde `{app}` já está disponível; em instalação interativa o estado vem do checkbox, em silenciosa do marcador.
+- Instalador recompilado com ISCC.
+
+---
+
 ## [0.5.54] - 2026-11-29 — Reserva, recebimento de pedido e download confiável
 
 ### Reserva de estoque, recebimento de pedido e completude (P0/P1)

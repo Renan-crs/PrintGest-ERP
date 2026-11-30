@@ -11,7 +11,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.5.54"
+  #define VersaoApp "0.5.55"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -131,6 +131,7 @@ var
   LblEndereco: TLabel;
   EdEndereco: TEdit;
   ModoEstacaoFinal: Boolean;
+  ModoRedeFinal: Boolean;
 
 function ModoEstacaoInstalado: Boolean;
 var
@@ -186,7 +187,9 @@ begin
   ChRede.Parent := Painel;
   ChRede.SetBounds(10, 68, Painel.Width - 20, 22);
   ChRede.Caption := 'Servidor atende estacoes na rede (usa 0.0.0.0:8000)';
-  ChRede.Checked := FileExists(ExpandConstant('{app}\rede.txt'));
+  { Nao usar a constante app aqui: InitializeWizard roda antes dela existir.
+    O marcador rede.txt e lido em CurStepChanged (ssPostInstall). }
+  ChRede.Checked := False;
   ChRede.OnClick := @ModoClick;
 
   Topo := 104;
@@ -219,6 +222,13 @@ begin
     ModoEstacaoFinal := ModoEstacaoInstalado
   else
     ModoEstacaoFinal := RbEstacao.Checked;
+
+  { Em atualizacao silenciosa a pagina nao aparece: preserva a escolha de rede
+    pelo marcador deixado na instalacao anterior. A constante app ja existe. }
+  if WizardSilent then
+    ModoRedeFinal := FileExists(ExpandConstant('{app}\rede.txt'))
+  else
+    ModoRedeFinal := ChRede.Checked;
 
   { Marcador para preservar o modo nas proximas atualizacoes silenciosas. }
   if ModoEstacaoFinal then
@@ -286,7 +296,7 @@ begin
 
     { Servidor que atende estacoes: o template vem com 127.0.0.1 (seguro para
       maquina unica). Aqui o operador optou explicitamente por rede. }
-    if ChRede.Checked then
+    if ModoRedeFinal then
     begin
       if FileExists(EnvApiPath) and LoadStringFromFile(EnvApiPath, Conteudo) then
       begin
