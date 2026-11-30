@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import httpx
 import pytest
 from printgest.core import atualizacao
@@ -222,3 +224,23 @@ def test_atualizacao_tem_acoes_de_instalar_e_ver(app, monkeypatch):
     assert vistos == ["https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v0.5.35"]
     assert banner.notificacao.severidade == "atencao"
     assert "Refinamento do estoque" in banner.notificacao.mensagem
+
+
+def test_novo_cliente_nao_abre_sslkeylogfile_do_ambiente(monkeypatch):
+    """`SSLKEYLOGFILE` inválido não pode quebrar a criação do client."""
+    caminho = "\\\\?\\Volume{ba5fbc33-b5dd-4468-b9fb-349269ef43b8}\\virtual_file.log"
+    monkeypatch.setenv("SSLKEYLOGFILE", caminho)
+    cliente = atualizacao.novo_cliente()
+    try:
+        assert os.environ["SSLKEYLOGFILE"] == caminho  # restaurado após a criação
+    finally:
+        cliente.close()
+
+
+def test_carregar_manifesto_absorve_permissionerror(monkeypatch):
+    """Falha ao criar o client vira `None`, nunca exceção na tarefa."""
+    def quebra():
+        raise PermissionError(13, "Permission denied", "virtual_file.log")
+
+    monkeypatch.setattr(atualizacao, "novo_cliente", quebra)
+    assert atualizacao.carregar_manifesto() is None
