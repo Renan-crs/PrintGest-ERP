@@ -16,7 +16,8 @@ MANIFESTO = {
     "arquivo": "PrintGest-Setup-0.5.35.exe",
     "sha256": SHA,
     "data": "2026-11-25",
-    "url": "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v0.5.35",
+    "url": "https://github.com/Renan-crs/PrintGest-ERP/releases/download/v0.5.35/PrintGest-Setup-0.5.35.exe",
+    "release_url": "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v0.5.35",
     "notas": ["Aviso de nova versão"],
 }
 
@@ -53,6 +54,7 @@ def test_manifesto_valido_gera_dados_do_banner():
         dados = atualizacao.verificar("0.5.34", cliente)
     assert dados["versao_nova"] == "0.5.35"
     assert dados["download_url"] == MANIFESTO["url"]
+    assert dados["release_url"] == MANIFESTO["release_url"]
     assert dados["sha256"] == SHA
     assert dados["revisoes"] == ["Aviso de nova versão"]
 
@@ -195,7 +197,7 @@ def test_mostrar_atualizacao_reabre_banner_fechado(app):
     assert tela._central_notificacoes.obter("atualizacao") is banner
 
 
-def test_atualizacao_tem_acoes_de_instalar_e_ver(app):
+def test_atualizacao_tem_acoes_de_instalar_e_ver(app, monkeypatch):
     tela = TelaPrincipal(api=object(), usuario={"id": 1, "nome": "Ana", "login": "ana"})
     tela._mostrar_atualizacao(
         {
@@ -203,10 +205,20 @@ def test_atualizacao_tem_acoes_de_instalar_e_ver(app):
             "data": "2026-11-28",
             "revisoes": ["Refinamento do estoque"],
             "download_url": MANIFESTO["url"],
+            "release_url": MANIFESTO["release_url"],
         }
     )
     banner = tela._central_notificacoes.obter("atualizacao")
     acoes = [a.rotulo for a in banner.notificacao.acoes]
     assert acoes == ["Instalar atualização", "Ver atualização", "Mais informações"]
+    # "Ver atualização" abre a PÁGINA da release, nunca o .exe direto.
+    abrir = next(a for a in banner.notificacao.acoes if a.rotulo == "Ver atualização")
+    vistos: list[str] = []
+    monkeypatch.setattr(
+        "printgest.ui.tela_principal.TelaPrincipal._abrir_release",
+        staticmethod(lambda url: vistos.append(url)),
+    )
+    abrir.callback()
+    assert vistos == ["https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v0.5.35"]
     assert banner.notificacao.severidade == "atencao"
     assert "Refinamento do estoque" in banner.notificacao.mensagem

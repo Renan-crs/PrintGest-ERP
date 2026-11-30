@@ -1141,7 +1141,9 @@ class TelaPrincipal(QMainWindow):
         data = str(informacoes.get("data") or "")
         if data:
             mensagem_parts.append(data)
-        url = str(informacoes.get("download_url") or "")
+        url = str(
+            informacoes.get("release_url") or informacoes.get("download_url") or ""
+        )
 
         notificacao = Notificacao(
             chave=chave,

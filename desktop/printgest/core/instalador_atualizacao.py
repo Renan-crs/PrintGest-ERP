@@ -21,6 +21,8 @@ from pathlib import Path
 
 import httpx
 
+from printgest.core.atualizacao import novo_cliente
+
 _HOST_GITHUB = "github.com"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _TAMANHO_MAX = 200 * 1024 * 1024
@@ -79,7 +81,7 @@ def baixar_instalador(info: dict, cliente: httpx.Client | None = None) -> Path:
     destino.parent.mkdir(parents=True, exist_ok=True)
     temporario = destino.with_suffix(".download")
     pertence_ao_chamador = cliente is None
-    cliente = cliente or httpx.Client(timeout=30.0, follow_redirects=True)
+    cliente = cliente or novo_cliente(timeout=30.0)
     try:
         with cliente.stream("GET", url) as resposta:
             if resposta.status_code != 200:
@@ -91,7 +93,7 @@ def baixar_instalador(info: dict, cliente: httpx.Client | None = None) -> Path:
                     if tamanho > _TAMANHO_MAX:
                         raise ErroAtualizacao("Instalador excede o tamanho permitido.")
                     saida.write(bloco)
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, OSError) as exc:
         temporario.unlink(missing_ok=True)
         raise ErroAtualizacao("Falha de rede ao baixar o instalador.") from exc
     except ErroAtualizacao:

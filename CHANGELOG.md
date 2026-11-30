@@ -9,7 +9,9 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
-## [Não publicado] — Reserva de estoque, recebimento de pedido e completude (P0/P1)
+## [0.5.54] - 2026-11-29 — Reserva, recebimento de pedido e download confiável
+
+### Reserva de estoque, recebimento de pedido e completude (P0/P1)
 
 Origem: análise do Akeneo PIM Community — recomendação de **não adotar o produto**
 (licença OSL-3.0 × dual AGPL/comercial, stack PHP/Elasticsearch, features de
@@ -33,9 +35,16 @@ workflow/rules são Enterprise). Reaproveitadas apenas ideias de modelagem.
 - Balão nativo do system tray reaproveitando o sinal `publicada` da central de
   notificações (`core/notificacao_sistema.py`); ausência de tray é silenciosa.
 
+### Download da atualização
+- `latest.json` passa a ter `url` apontando para o **asset direto** do instalador
+  (a página da tag devolvia HTML e o SHA-256 nunca conferia no download).
+- Novo campo `release_url` preserva a página da release para os botões
+  "Ver atualização" / "Mais informações" — sem risco de baixar o `.exe` ao
+  abrir o navegador.
+
 ### Validação
 Backend: 557 passed. Desktop: 610 passed, 4 xfailed (1 flaky isolado passa).
-mypy 0, ruff/format limpos no backend.
+mypy 0, ruff/format limpos no backend. CI verde.
 
 ---
 

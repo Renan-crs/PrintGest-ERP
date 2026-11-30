@@ -269,10 +269,13 @@ if ($Assinar -ne "") {
 $hashSetup = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
 $manifesto = [ordered]@{
     versao = $versao
-    arquivo = "PrintGest-Setup-$versao.exe"
+    arquivo = "PrintGest-Setup-$versao$sufixo.exe"
     sha256 = $hashSetup
     data = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
-    url = "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v$versao"
+    # URL direta do asset: a pagina da tag devolve HTML e o SHA-256 nunca confere.
+    url = "https://github.com/Renan-crs/PrintGest-ERP/releases/download/v$versao/PrintGest-Setup-$versao$sufixo.exe"
+    # release_url abre no navegador ("Ver atualizacao"); url baixa o .exe.
+    release_url = "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v$versao"
     notas = @("Instalador unico (Servidor ou Estacao escolhidos no wizard) - sem UAC, dados do cliente preservados.")
 }
 $jsonManifesto = $manifesto | ConvertTo-Json -Depth 4

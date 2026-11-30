@@ -12,7 +12,9 @@ não depende de autenticação nem da API local.
 from __future__ import annotations
 
 import logging
+import os
 import re
+import threading
 from typing import Any
 
 import httpx
@@ -25,6 +27,31 @@ _VERSAO = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 logger = logging.getLogger("printgest.desktop")
+
+_LOCK_SSLKEYLOG = threading.Lock()
+
+
+def novo_cliente(timeout: float = 5.0) -> httpx.Client:
+    """Cria o cliente HTTP do GitHub sem herdar `SSLKEYLOGFILE` do ambiente.
+
+    O `ssl.create_default_context()` usado pelo httpx ao montar o contexto TLS
+    abre o arquivo apontado por `SSLKEYLOGFILE`. Em algumas máquinas essa
+    variável é injetada por software de segurança e aponta para
+    ``\\\\?\\Volume{...}\\virtual_file.log``, sem permissão de escrita para o
+    usuário comum: a construção do cliente falha com `PermissionError` antes
+    de qualquer requisição. O mesmo padrão já é usado pelo cliente da API
+    local em `core/api.py`.
+
+    A variável é restaurada logo após a construção (que é onde o contexto é
+    criado), preservando a configuração de TLS/proxy do restante do processo.
+    """
+    with _LOCK_SSLKEYLOG:
+        keylog = os.environ.pop("SSLKEYLOGFILE", None)
+        try:
+            return httpx.Client(timeout=timeout, follow_redirects=True)
+        finally:
+            if keylog is not None:
+                os.environ["SSLKEYLOGFILE"] = keylog
 
 
 def _tupla_versao(valor: str) -> tuple[int, int, int]:
@@ -61,8 +88,8 @@ def _manifesto_valido(dados: Any) -> bool:
 def carregar_manifesto(cliente: httpx.Client | None = None) -> dict | None:
     """Busca e valida o manifesto; nunca levanta exceção para a UI."""
     pertence_ao_chamador = cliente is None
-    cliente = cliente or httpx.Client(timeout=5.0, follow_redirects=True)
     try:
+        cliente = cliente or novo_cliente()
         resp = cliente.get(URL_MANIFESTO)
         if resp.status_code != 200:
             logger.info("Sem atualização: manifesto HTTP %s", resp.status_code)
@@ -72,11 +99,13 @@ def carregar_manifesto(cliente: httpx.Client | None = None) -> dict | None:
             logger.warning("Manifesto de atualização inválido; ignorado.")
             return None
         return dados
-    except (httpx.HTTPError, ValueError, TypeError) as exc:
+    except (httpx.HTTPError, ValueError, TypeError, OSError) as exc:
+        # `PermissionError` (SSLKEYLOGFILE) é subclass de OSError e acontecia
+        # na criação do client, fora do try — vazava para a tarefa em background.
         logger.info("Verificação de atualização indisponível: %s", type(exc).__name__)
         return None
     finally:
-        if pertence_ao_chamador:
+        if pertence_ao_chamador and cliente is not None:
             cliente.close()
 
 
@@ -95,6 +124,8 @@ def verificar(versao_atual: str, cliente: httpx.Client | None = None) -> dict | 
         "arquivo": manifesto["arquivo"],
         "sha256": manifesto["sha256"],
         "download_url": manifesto["url"],
+        # Página da release para o botão "Ver atualização" (a `url` baixa o .exe).
+        "release_url": str(manifesto.get("release_url") or manifesto["url"]),
         "revisoes": [str(n) for n in notas[:3]],
         "data": str(manifesto.get("data", "")),
     }

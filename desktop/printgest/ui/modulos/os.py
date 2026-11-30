@@ -1124,7 +1124,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             if not n:
                 QMessageBox.warning(dlg, "Cliente", "Informe o nome do cliente.")
                 return
-            payload = {"nome_razao": n, "tipo_pessoa": "PF"}
+            payload = {"nome_razao": n, "tipo_pessoa": "pf"}
             if doc.text().strip():
                 payload["cpf_cnpj"] = doc.text().strip()
             if tel.text().strip():
@@ -1546,7 +1546,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             return
         payload_cliente = {
             "nome_razao": nome,
-            "tipo_pessoa": "PF",
+            "tipo_pessoa": "pf",
         }
         telefone = limpo(self._telefone_cliente.valor())
         email = limpo(self._email_cliente.valor())

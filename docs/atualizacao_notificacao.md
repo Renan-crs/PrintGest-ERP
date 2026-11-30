@@ -18,12 +18,17 @@ suprimido em código — a única correção é adquirir certificado de code sig
      "arquivo": "PrintGest-Setup-0.5.35.exe",
      "sha256": "<64 hex>",
      "data": "2026-11-25",
-     "url": "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v0.5.35",
+     "url": "https://github.com/Renan-crs/PrintGest-ERP/releases/download/v0.5.35/PrintGest-Setup-0.5.35.exe",
+     "release_url": "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v0.5.35",
      "notas": ["Instalador servidor - sem UAC, dados do cliente preservados."]
    }
    ```
 
-   O arquivo é anexado como asset da release junto com o instalador.
+   O arquivo é anexado como asset da release junto com o instalador. A `url`
+   deve apontar para o **asset** (`/releases/download/...exe`), nunca para a
+   página da tag (`/releases/tag/...`): baixar o HTML da página gera falha de
+   SHA-256 na Fase 2. `arquivo` deve ser exatamente o nome publicado (incluindo
+   eventual sufixo de build).
 
 2. O desktop consulta a URL fixa
    `https://github.com/Renan-crs/PrintGest-ERP/releases/latest/download/latest.json`
