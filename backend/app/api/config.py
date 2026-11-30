@@ -8,6 +8,7 @@ confirmação por senha, com trilha de auditoria em `preco_reajuste_historico`).
 from fastapi import APIRouter, Depends, Query, status
 
 from app.deps import DbDep, FilialDep, UsuarioDep, require_nivel
+from app.models.core import Usuario
 from app.models.enums import NivelAcesso
 from app.schemas.common import ItemResponse, ListaResponse, MetaPaginacao
 from app.schemas.config import (
@@ -93,8 +94,31 @@ def historico(
     itens, total = config_service.listar_historico(
         db, filial_id=filial, limit=limit, offset=offset
     )
+    nomes = (
+        {
+            u.id: u.nome
+            for u in db.query(Usuario)
+            .filter(Usuario.id.in_(i.usuario_id for i in itens))
+            .all()
+        }
+        if itens
+        else {}
+    )
     return ListaResponse(
-        data=itens, meta=MetaPaginacao(total=total, limit=limit, offset=offset)
+        data=[
+            {
+                "id": i.id,
+                "usuario_id": i.usuario_id,
+                "usuario_nome": nomes.get(i.usuario_id),
+                "tipo_reajuste": i.tipo_reajuste,
+                "valor_reajuste": i.valor_reajuste,
+                "criterio": i.criterio,
+                "itens_afetados": i.itens_afetados,
+                "executado_em": i.executado_em,
+            }
+            for i in itens
+        ],
+        meta=MetaPaginacao(total=total, limit=limit, offset=offset),
     )
 
 

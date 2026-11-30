@@ -9,6 +9,19 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [Não publicado] — Reajuste de preços: 5 melhorias de UI/UX
+
+1. **Abas de Configurações**: de 3 fileiras (4+4+2, com linha órfã) para **2 fileiras de 5** com largura igual.
+2. **Card de parâmetros compacto**: 4 campos numa única linha, botões próximos e resumo vivo dos critérios no lugar do espaço vazio.
+3. **Defaults explícitos**: `Critério=Todos os produtos`, `Tipo=Percentual (%)`, placeholder do Valor coerente e categoria com item "Selecione a categoria" (antes aparecia vazia/desabilitada sem explicação).
+4. **Badge AUDITADO com tooltip** explicando senha obrigatória + trilha de auditoria.
+5. **Trilha em tabela densa** com Data, **Usuário**, Critério, Tipo, Valor e Itens; backend passa a devolver `usuario_nome`.
+
+### Validação
+Backend: 557 passed. Desktop: 614 passed, 4 xfailed. mypy 0, ruff/format limpos.
+
+---
+
 ## [0.5.55] - 2026-11-30 — Correção do instalador (erro `app` não inicializado)
 
 ### Instalador

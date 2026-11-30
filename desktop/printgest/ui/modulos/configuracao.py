@@ -41,6 +41,7 @@ from printgest.ui.formulario import (
     CampoTexto,
     CampoValor,
     dispor_campos,
+    em_volta,
     formatar_data_hora,
     formatar_moeda,
     formatar_percentual,
@@ -423,7 +424,10 @@ class PaginaReajuste(QWidget):
         QShortcut(QKeySequence("F8"), self, self._simular)
         QShortcut(QKeySequence("F9"), self, self._aplicar)
 
+        self._criterio.definir("todos")
+        self._tipo.definir("percentual")
         self._aplicar_modo_leitura()
+        self._tipo_mudou()
         self._criterio_mudou()
         self._carregar_categorias()
         self._carregar_historico()
@@ -438,7 +442,13 @@ class PaginaReajuste(QWidget):
         titulo = ElideLabel("Reajuste de Preços em Bloco")
         titulo.setObjectName("titulo")
         linha.addWidget(titulo, 1)
-        linha.addWidget(badge("AUDITADO", "primary"))
+        selo = badge("AUDITADO", "primary")
+        selo.setToolTip(
+            "A aplicação exige senha de administrador e registra cada reajuste "
+            "na trilha de auditoria."
+        )
+        selo.setAccessibleName("Reajuste auditado")
+        linha.addWidget(selo)
         return caixa
 
     def _painel_parametros(self) -> QWidget:
@@ -463,9 +473,17 @@ class PaginaReajuste(QWidget):
         self._criterio.widget.currentIndexChanged.connect(self._criterio_mudou)
         self._tipo.widget.currentIndexChanged.connect(self._tipo_mudou)
 
-        grade = grade_campos()
-        dispor_campos(grade, [self._criterio, self._categoria, self._tipo, self._valor])
+        # Uma única linha de 4 campos evita o card alto com vazio no meio.
+        grade = QHBoxLayout()
+        grade.setSpacing(16)
+        for campo in (self._criterio, self._categoria, self._tipo, self._valor):
+            grade.addWidget(em_volta(campo), 1)
         col.addLayout(grade)
+
+        self._resumo_criterios = QLabel("")
+        self._resumo_criterios.setObjectName("subtitulo")
+        self._resumo_criterios.setWordWrap(True)
+        col.addWidget(self._resumo_criterios)
 
         botoes = QHBoxLayout()
         botoes.setContentsMargins(0, 0, 0, 0)
@@ -488,11 +506,35 @@ class PaginaReajuste(QWidget):
         col.setContentsMargins(16, 12, 16, 12)
         col.setSpacing(6)
         col.addWidget(rotulo_secao("Últimos reajustes (trilha de auditoria)"))
-        self._historico = QLabel("Carregando…")
-        self._historico.setObjectName("subtitulo")
-        self._historico.setWordWrap(True)
+        self._historico = TabelaDensa(
+            [
+                "executado_em",
+                "usuario_nome",
+                "criterio",
+                "tipo_reajuste",
+                "valor_reajuste",
+                "itens_afetados",
+            ],
+            ["Data", "Usuário", "Critério", "Tipo", "Valor", "Itens"],
+            [3, 3, 3, 2, 2, 1],
+        )
+        self._historico.formata = self._formatar_historico
+        self._historico.estado_vazio("Carregando…")
+        self._historico.setMinimumHeight(120)
         col.addWidget(self._historico)
         return card
+
+    def _formatar_historico(self, dado: dict, chave: str) -> str:
+        if chave == "executado_em":
+            return formatar_data_hora(dado.get(chave))
+        if chave == "valor_reajuste":
+            if dado.get("tipo_reajuste") == "percentual":
+                return f"{formatar_percentual(dado.get(chave))}%"
+            return formatar_moeda(dado.get(chave))
+        if chave == "tipo_reajuste":
+            return "Percentual" if dado.get(chave) == "percentual" else "Valor fixo"
+        valor = dado.get(chave)
+        return "" if valor is None else str(valor)
 
     # ---------------------------------------------------------------- estado
 
@@ -506,16 +548,31 @@ class PaginaReajuste(QWidget):
             not self._modo_leitura and self._criterio.valor() == "categoria"
         )
 
+    def _atualizar_resumo_criterios(self) -> None:
+        criterio = (
+            "Todos os produtos"
+            if self._criterio.valor() == "todos"
+            else f"Por categoria: {self._categoria.widget.currentText()}"
+        )
+        tipo = (
+            "Percentual (%)"
+            if self._tipo.valor() == "percentual"
+            else "Valor fixo (R$)"
+        )
+        self._resumo_criterios.setText(f"Critérios: {criterio} · {tipo}")
+
     def _criterio_mudou(self) -> None:
         self._categoria.habilitar(
             not self._modo_leitura and self._criterio.valor() == "categoria"
         )
+        self._atualizar_resumo_criterios()
 
     def _tipo_mudou(self) -> None:
         if self._tipo.valor() == "percentual":
             self._valor.edicao.setPlaceholderText("Ex.: 10 (para 10%)")
         else:
             self._valor.edicao.setPlaceholderText("Ex.: 5,00 (por produto)")
+        self._atualizar_resumo_criterios()
 
     # ------------------------------------------------------------ categorias
 
@@ -529,7 +586,10 @@ class PaginaReajuste(QWidget):
     def _categorias_recebidas(self, saida: dict) -> None:
         dados = saida.get("data", [])
         self._categorias = [(r["id"], r["nome"]) for r in dados]
-        self._categoria.alterar_opcoes(self._categorias)
+        self._categoria.alterar_opcoes(
+            [(None, "Selecione a categoria"), *self._categorias]
+        )
+        self._atualizar_resumo_criterios()
 
     # --------------------------------------------------------------- payload
 
@@ -642,7 +702,7 @@ class PaginaReajuste(QWidget):
         tarefas.rodar(
             lambda: self._api.reajuste_historico(limit=5),
             on_ok=self._historico_recebido,
-            on_erro=lambda _msg: self._historico.setText(
+            on_erro=lambda _msg: self._historico.estado_vazio(
                 "Não foi possível carregar o histórico."
             ),
         )
@@ -650,19 +710,9 @@ class PaginaReajuste(QWidget):
     def _historico_recebido(self, saida: dict) -> None:
         linhas = saida.get("data", [])
         if not linhas:
-            self._historico.setText("Nenhum reajuste registrado ainda.")
+            self._historico.estado_vazio("Nenhum reajuste registrado ainda.")
             return
-        partes = []
-        for registro in linhas:
-            if registro.get("tipo_reajuste") == "percentual":
-                magnitude = f"{formatar_percentual(registro.get('valor_reajuste'))}%"
-            else:
-                magnitude = formatar_moeda(registro.get("valor_reajuste"))
-            partes.append(
-                f"{formatar_data_hora(registro.get('executado_em'))} · {magnitude} · "
-                f"{registro.get('itens_afetados')} item(ns) · {registro.get('criterio')}"
-            )
-        self._historico.setText("\n".join(partes))
+        self._historico.preencher(linhas)
 
     # -------------------------------------------------------------- formatação
 
@@ -962,8 +1012,9 @@ class PaginaConfiguracoes(QWidget):
             self._corpo_layout.addWidget(restrito)
 
     def _barra(self) -> QWidget:
-        # P3/1024px: 8 abas não cabiam numa linha e os rótulos eram cortados
-        # ("ados da Empres"). Título em cima + duas linhas de 4 botões.
+        # 10 abas em 3 fileiras (4+4+2) deixavam a última linha órfã e muito
+        # espaço vertical perdido. Duas linhas de 5 botões com largura igual
+        # aproveitam a largura e mantêm rótulos completos em 1024 px.
         caixa = QWidget()
         col = QVBoxLayout(caixa)
         col.setContentsMargins(20, 12, 20, 0)
@@ -972,10 +1023,10 @@ class PaginaConfiguracoes(QWidget):
         titulo.setObjectName("titulo")
         col.addWidget(titulo)
         self._botoes = []
-        for inicio in range(0, len(self._abas), 4):
+        for inicio in range(0, len(self._abas), 5):
             linha = QHBoxLayout()
             linha.setSpacing(8)
-            for indice in range(inicio, min(inicio + 4, len(self._abas))):
+            for indice in range(inicio, min(inicio + 5, len(self._abas))):
                 rotulo = self._abas[indice][0]
                 botao = QPushButton(rotulo)
                 botao.setObjectName("chaveRapida")
@@ -983,8 +1034,7 @@ class PaginaConfiguracoes(QWidget):
                 botao.setChecked(indice == 0)
                 botao.clicked.connect(lambda _=False, i=indice: self._trocar(i))
                 self._botoes.append(botao)
-                linha.addWidget(botao)
-            linha.addStretch(1)
+                linha.addWidget(botao, 1)  # largura igual entre as abas
             col.addLayout(linha)
         return caixa
 

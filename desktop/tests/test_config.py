@@ -21,7 +21,7 @@ from printgest.ui.modulos.configuracao import (
     PaginaReajuste,
     PaginaUsuarios,
 )
-from PySide6.QtWidgets import QInputDialog, QMessageBox
+from PySide6.QtWidgets import QInputDialog, QLabel, QMessageBox
 
 EMPRESA = {
     "id": 1,
@@ -69,6 +69,7 @@ def _reset() -> None:
                 {
                     "id": 7,
                     "usuario_id": 1,
+                    "usuario_nome": "Ana",
                     "tipo_reajuste": "percentual",
                     "valor_reajuste": "10.0000",
                     "criterio": "categoria:3",
@@ -170,6 +171,7 @@ def _handler(request: httpx.Request) -> httpx.Response:
             {
                 "id": 8,
                 "usuario_id": 1,
+                "usuario_nome": "Ana",
                 "tipo_reajuste": payload.get("tipo_reajuste"),
                 "valor_reajuste": payload.get("valor"),
                 "criterio": f"categoria:{payload.get('categoria_id')}",
@@ -449,11 +451,38 @@ def test_personalizacao_envia_somente_suas_chaves(app, pumpar):
     assert ESTADO["empresa"]["razao_social"] == "Printgest Gráfica LTDA"
 
 
+def test_configuracoes_abas_em_duas_linhas_de_cinco(app):
+    pagina = PaginaConfiguracoes(_api(), nivel="admin")
+    assert len(pagina._botoes) == 10
+    raiz = pagina.layout().itemAt(0).widget().layout()  # barra de abas
+    linhas = [
+        raiz.itemAt(i).layout()
+        for i in range(raiz.count())
+        if raiz.itemAt(i).layout() is not None
+    ]
+    # duas fileiras de 5 (antes eram 4+4+2, com linha órfã).
+    assert len(linhas) == 2
+    assert [linha.count() for linha in linhas] == [5, 5]
+
+
 # ------------------------------------------------------------------- reajuste
+def test_reajuste_valores_iniciais_e_resumo_de_criterios(app, pumpar):
+    pagina = PaginaReajuste(_api())
+    assert pagina._criterio.valor() == "todos"
+    assert pagina._tipo.valor() == "percentual"
+    assert pagina._valor.edicao.placeholderText() == "Ex.: 10 (para 10%)"
+    assert "Todos os produtos" in pagina._resumo_criterios.text()
+    assert "Percentual" in pagina._resumo_criterios.text()
+    barra_titulo = pagina.layout().itemAt(0).widget()
+    assert any(
+        "exige senha" in lbl.toolTip() for lbl in barra_titulo.findChildren(QLabel)
+    )
+
+
 def test_reajuste_simula_e_aplica_com_senha(app, pumpar, monkeypatch):
     monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("admin123", True))
     pagina = PaginaReajuste(_api())
-    pumpar(lambda: pagina._categoria.widget.count() == 2)
+    pumpar(lambda: pagina._categoria.widget.count() == 3)
 
     pagina._criterio.definir("categoria")
     pagina._categoria.definir(3)
@@ -480,7 +509,7 @@ def test_reajuste_simula_e_aplica_com_senha(app, pumpar, monkeypatch):
 
 def test_reajuste_simular_exige_valor(app, pumpar):
     pagina = PaginaReajuste(_api())
-    pumpar(lambda: pagina._categoria.widget.count() == 2)
+    pumpar(lambda: pagina._categoria.widget.count() == 3)
     pagina._simular()
     app.processEvents()
     assert ESTADO["ultimo_simular"] is None  # bloqueado antes de chamar a API
@@ -488,7 +517,7 @@ def test_reajuste_simular_exige_valor(app, pumpar):
 
 def test_reajuste_modo_leitura_bloqueia(app, pumpar):
     pagina = PaginaReajuste(_api(), modo_leitura=True)
-    pumpar(lambda: pagina._categoria.widget.count() == 2)
+    pumpar(lambda: pagina._categoria.widget.count() == 3)
     assert not pagina._btn_simular.isEnabled()
     assert not pagina._btn_aplicar.isEnabled()
     assert not pagina._valor.widget.isEnabled()
@@ -496,8 +525,13 @@ def test_reajuste_modo_leitura_bloqueia(app, pumpar):
 
 def test_reajuste_historico_mostra_trilha(app, pumpar):
     pagina = PaginaReajuste(_api())
-    pumpar(lambda: "10%" in pagina._historico.text())
-    assert "categoria:3" in pagina._historico.text()
+    pumpar(lambda: pagina._historico.rowCount() == 1)
+    assert pagina._historico.item(0, 0).text() == "01/02/2026 10:00"
+    assert pagina._historico.item(0, 1).text() == "Ana"
+    assert "categoria:3" in pagina._historico.item(0, 2).text()
+    assert pagina._historico.item(0, 3).text() == "Percentual"
+    assert "10%" in pagina._historico.item(0, 4).text()
+    assert pagina._historico.item(0, 5).text() == "4"
 
 
 # ------------------------------------------------------------------- usuários

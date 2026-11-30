@@ -160,6 +160,7 @@ class PrecoParametrosIn(BaseModel):
 class ReajusteHistoricoOut(ORMModel):
     id: int
     usuario_id: int
+    usuario_nome: str | None = None
     tipo_reajuste: str
     valor_reajuste: Decimal
     criterio: str
