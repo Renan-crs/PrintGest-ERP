@@ -142,9 +142,10 @@ def require_perfis(*niveis: NivelAcesso):
     return _check
 
 
-def get_filial_atual(usuario: UsuarioDep) -> int:
-    """Filial efetiva do usuário — MVP opera com filial 1 quando não definida."""
-    return usuario.filial_id or 1
+def get_filial_atual(usuario: UsuarioDep) -> int | None:
+    """Filial efetiva do usuário. Retorna None quando o usuário não pertence a 
+    nenhuma filial (usuário da matriz/gestor geral), permitindo ver todos os dados."""
+    return usuario.filial_id
 
 
 FilialDep = Annotated[int, Depends(get_filial_atual)]
