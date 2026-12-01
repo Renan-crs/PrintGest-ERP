@@ -41,7 +41,6 @@ from printgest.ui.formulario import (
     CampoTexto,
     CampoValor,
     dispor_campos,
-    em_volta,
     formatar_data_hora,
     formatar_moeda,
     formatar_percentual,
@@ -473,11 +472,10 @@ class PaginaReajuste(QWidget):
         self._criterio.widget.currentIndexChanged.connect(self._criterio_mudou)
         self._tipo.widget.currentIndexChanged.connect(self._tipo_mudou)
 
-        # Uma única linha de 4 campos evita o card alto com vazio no meio.
-        grade = QHBoxLayout()
-        grade.setSpacing(16)
-        for campo in (self._criterio, self._categoria, self._tipo, self._valor):
-            grade.addWidget(em_volta(campo), 1)
+        # Grade de 2 colunas iguais com rótulo acima do controle — evita sobreposição
+        # e mantém alinhamento consistente em qualquer largura de tela.
+        grade = grade_campos()
+        dispor_campos(grade, [self._criterio, self._categoria, self._tipo, self._valor])
         col.addLayout(grade)
 
         self._resumo_criterios = QLabel("")

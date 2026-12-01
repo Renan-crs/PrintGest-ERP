@@ -147,7 +147,7 @@ try {
 # .env da instalacao (chaves fixas impostas pelo build):
 $forcadas = @{
     "PRINTGEST_PG_EMBARCADO" = "false"
-    "PRINTGEST_API_HOST"     = "0.0.0.0"
+    "PRINTGEST_API_HOST"     = "127.0.0.1"
     "PRINTGEST_ENV"          = "local"
 }
 # DATABASE_URL deve vir antes das outras variaveis - valor já limpo
