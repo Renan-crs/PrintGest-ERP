@@ -7,6 +7,11 @@ funcionando exatamente como antes.
 
 O manifesto `latest.json` é um asset da última release, então a URL é fixa e
 não depende de autenticação nem da API local.
+
+TIPO_DE_RELAXE:
+- "release" (padrão): notifica normalmente.
+- "beta": NÃO notifica - versão beta é apenas para testes em ambiente controlado.
+- "alpha": NÃO notifica - versão alpha é apenas para testes em ambiente controlado.
 """
 
 from __future__ import annotations
@@ -25,6 +30,9 @@ URL_MANIFESTO = (
 _HOST_GITHUB = "github.com"
 _VERSAO = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+# Tipos de release que NÃO devem gerar notificação
+_TIPOS_NAO_NOTIFICAR = {"beta", "alpha"}
 
 logger = logging.getLogger("printgest.desktop")
 
@@ -110,12 +118,25 @@ def carregar_manifesto(cliente: httpx.Client | None = None) -> dict | None:
 
 
 def verificar(versao_atual: str, cliente: httpx.Client | None = None) -> dict | None:
-    """Devolve dados para o banner somente se houver versão mais nova."""
+    """Devolve dados para o banner somente se houver versão mais nova.
+    
+    NÃO notifica sobre releases beta ou alpha — esses tipos são apenas para
+    testes em ambiente controlado. Um beta só vira notificação quando for
+    promovido a release.
+    """
     manifesto = carregar_manifesto(cliente)
     if manifesto is None:
         return None
     if not versao_e_maior(versao_atual, manifesto["versao"]):
         return None
+    
+    # Não notifica sobre beta/alpha - apenas para testes controlados
+    tipo = str(manifesto.get("tipo", "release")).lower()
+    if tipo in _TIPOS_NAO_NOTIFICAR:
+        logger.info("Versao %s e %s - notificação suprimida para ambiente de testes", 
+                    manifesto["versao"], tipo)
+        return None
+    
     notas = manifesto.get("notas") or []
     if isinstance(notas, str):
         notas = [notas]
@@ -128,4 +149,5 @@ def verificar(versao_atual: str, cliente: httpx.Client | None = None) -> dict | 
         "release_url": str(manifesto.get("release_url") or manifesto["url"]),
         "revisoes": [str(n) for n in notas[:3]],
         "data": str(manifesto.get("data", "")),
+        "tipo": tipo,
     }

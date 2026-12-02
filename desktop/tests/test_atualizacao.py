@@ -244,3 +244,32 @@ def test_carregar_manifesto_absorve_permissionerror(monkeypatch):
 
     monkeypatch.setattr(atualizacao, "novo_cliente", quebra)
     assert atualizacao.carregar_manifesto() is None
+
+
+# --------------------------------------------------------- notificacao beta
+
+
+def test_beta_nao_notifica():
+    """Beta/alpha nunca devem gerar notificacao - apenas para testes controlados."""
+    for tipo in ("beta", "alpha", "BETA", "ALPHA"):
+        dados = dict(MANIFESTO, tipo=tipo.lower())
+        with _cliente(dados) as cliente:
+            assert atualizacao.verificar("0.5.34", cliente) is None, f"tipo={tipo}"
+
+
+def test_release_notifica_normamente():
+    """Release com tipo='release' ou sem tipo notifica normalmente."""
+    for dado in ({"tipo": "release"}, {}):
+        dados = dict(MANIFESTO, **dado)
+        with _cliente(dados) as cliente:
+            resultado = atualizacao.verificar("0.5.34", cliente)
+            assert resultado is not None
+            assert resultado["versao_nova"] == "0.5.35"
+            assert resultado.get("tipo") == "release"
+
+
+def test_beta_menor_que_atual_tambem_nao_notifica():
+    """Mesmo que beta seja maior, não notifica."""
+    dados = dict(MANIFESTO, versao="0.6.0", tipo="beta")
+    with _cliente(dados) as cliente:
+        assert atualizacao.verificar("0.5.34", cliente) is None
