@@ -16,11 +16,13 @@ from typing import Any, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.deps import RANK, DbDep, FilialDep, UsuarioDep
 from app.models.enums import NivelAcesso
 from app.schemas import ItemResponse, ListaResponse
 from app.schemas.common import MetaPaginacao
+from app.services import tenants
 from app.services.crud import atualizar, buscar_por_id, criar, desativar, listar
 
 ModelT = TypeVar("ModelT")
@@ -29,8 +31,17 @@ UpdateT = TypeVar("UpdateT", bound=BaseModel)
 OutT = TypeVar("OutT", bound=BaseModel)
 
 
-def _normalizar(filial_id: int, dados: dict[str, Any]) -> dict[str, Any]:
-    """Cadastros pertencem à filial efetiva do usuário — o cliente não escolhe a filial."""
+def _normalizar(
+    db: Session, filial_id: int | None, dados: dict[str, Any]
+) -> dict[str, Any]:
+    """Cadastros pertencem à filial efetiva do usuário — o cliente não escolhe a filial.
+
+    Usuário da **matriz**/gestor (`filial_id` nulo) grava na MATRIZ do próprio
+    inquilino: registro com filial NULL não pertence a ninguém e sumiria das
+    listas da empresa (e da fila de consolidação).
+    """
+    if filial_id is None:
+        filial_id = tenants.filial_matriz_do_tenant(db) or tenants.primeira_filial(db)
     dados["filial_id"] = filial_id
     return dados
 
@@ -180,7 +191,7 @@ def criar_router_crud(
                 criar(
                     db,
                     model,
-                    _normalizar(filial, body.model_dump()),
+                    _normalizar(db, filial, body.model_dump()),
                     ao_salvar=lambda sess, obj: _registrar_sync(sess, obj, "CRS"),
                 )
             )

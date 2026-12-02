@@ -32,7 +32,7 @@ from app.models.movimento import (
     PedidoCompraItem,
 )
 from app.schemas.movimento import OsCreate, OsItemIn, OsItemOut, OsOut, OsUpdate
-from app.services import adiantamento_service, custo_service, precificacao
+from app.services import adiantamento_service, custo_service, precificacao, tenants
 from app.services.precificacao_documento import (
     gerar_snapshot,
     resolver_preco_linha,
@@ -55,19 +55,24 @@ def _erro_integridade() -> HTTPException:
 
 
 def _exigir_cliente_liberado(
-    db: Session, *, filial_id: int, cliente_id: int | None
+    db: Session, *, filial_id: int | None, cliente_id: int | None
 ) -> None:
     """Gate operacional: cliente bloqueado não inicia novos pedidos.
 
     Cliente avulso (sem cadastro) não tem flag. O filtro por `filial_id`
-    impede que um flag de outro inquilino bloqueie este pedido.
+    impede que um flag de outro inquilino bloqueie este pedido — o gestor da
+    matriz (`filial_id` nulo) consulta todas as filiais do SEU inquilino
+    (`filial_id == None` em SQL nunca casaria e o bloqueio era ignorado).
     Venda de balcão NÃO passa por aqui — serviço rápido continua livre.
     """
     if not cliente_id:
         return
     cliente = (
         db.query(Cliente)
-        .filter(Cliente.id == cliente_id, Cliente.filial_id == filial_id)
+        .filter(
+            Cliente.id == cliente_id,
+            tenants.criterio_filial(db, Cliente.filial_id, filial_id),
+        )
         .first()
     )
     if cliente is not None and cliente.bloqueio_pedidos:

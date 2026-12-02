@@ -146,6 +146,41 @@ class TestMesmaEmpresa:
 # ------------------------------------------------------------ caso real + UI
 
 
+@pytest.fixture()
+def _restaurar_cnpj_e_papel(client):
+    """Restaura CNPJ/papel alterados pelos testes abaixo.
+
+    O bootstrap usa o CNPJ da empresa demo como fallback do inquilino: se o
+    teste deixa o CNPJ trocado, o bootstrap da suíte seguinte cria uma SEGUNDA
+    empresa demo (com outro admin) e a escolha de admin por `.first()` sem
+    ordem passa a ser aleatória — o dashboard lia a filial errada.
+    """
+    from app.db import SessionLocal
+    from app.models.core import Empresa, Filial
+
+    sessao = SessionLocal()
+    try:
+        cnpjs = {e.id: e.cnpj for e in sessao.query(Empresa).all()}
+        papeis = {f.id: f.papel for f in sessao.query(Filial).all()}
+    finally:
+        sessao.close()
+
+    yield
+
+    sessao = SessionLocal()
+    try:
+        for empresa in sessao.query(Empresa).all():
+            if empresa.id in cnpjs and empresa.cnpj != cnpjs[empresa.id]:
+                empresa.cnpj = cnpjs[empresa.id]
+        for filial in sessao.query(Filial).all():
+            if filial.id in papeis and filial.papel != papeis[filial.id]:
+                filial.papel = papeis[filial.id]
+        sessao.commit()
+    finally:
+        sessao.close()
+
+
+@pytest.mark.usefixtures("_restaurar_cnpj_e_papel")
 class TestCasoRealNaAPI:
     """O CNPJ 32667694000101 é MATRIZ em toda a aplicação — e o papel é outro eixo."""
 

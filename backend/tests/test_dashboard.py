@@ -123,7 +123,14 @@ def _criar_conta_receber(
     sessao = SessionLocal()
     try:
         filial_id = (
-            sessao.query(Usuario).filter(Usuario.login == "admin").first().filial_id
+            sessao.query(Usuario)
+            .filter(Usuario.login == "admin")
+            # Mesmo critério de `tenants.usuario_por_login` (ORDER BY id): com
+            # mais de um 'admin' no banco, `.first()` sem ordem podia escolher
+            # outro usuário — e a conta a receber caía na filial errada.
+            .order_by(Usuario.id.asc())
+            .first()
+            .filial_id
             or 1
         )
         conta = ContaReceber(

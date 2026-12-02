@@ -109,7 +109,14 @@ def criar_usuario(
     dados["senha_hash"] = hash_password(senha)
     # Multi-tenant: o usuário nasce NA filial do inquilino — o corpo do
     # request não escolhe filial (mesma regra da factory de cadastros).
-    dados["filial_id"] = filial
+    # O gestor da matriz (`filial_id` nulo) cria o usuário na MATRIZ do
+    # próprio inquilino: usuário sem filial não pertence a nenhuma empresa e
+    # não apareceria na gestão de usuários.
+    dados["filial_id"] = (
+        filial
+        if filial is not None
+        else tenants.filial_matriz_do_tenant(db) or tenants.primeira_filial(db)
+    )
     return ItemResponse(data=UsuarioOut.model_validate(criar(db, Usuario, dados)))
 
 

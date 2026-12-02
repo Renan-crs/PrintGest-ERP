@@ -13,15 +13,31 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import Base
+from app.services import tenants
 
 ModelT = TypeVar("ModelT", bound=Base)
+
+
+def _escopo_filial(db: Session, model: type[ModelT], filial_id: int | None) -> Any:
+    """Critério de escopo por filial/inquilino (D5: multiprovisão por filial).
+
+    * usuário de filial → apenas a filial dele;
+    * usuário da **matriz**/gestor (`filial_id` nulo) → **todas as filiais do
+      próprio inquilino** — nunca de outra empresa (o `None` sem filtro
+      vazaria dado entre inquilinos);
+    * single-tenant legado (sem inquilino) → sem filtro.
+    """
+    if not hasattr(model, "filial_id"):
+        return None
+    return tenants.criterio_filial(db, model.filial_id, filial_id)
 
 
 def _pagina(db: Session, model: type[ModelT], *, filial_id: int | None = None) -> Any:
     """Query base: apenas registros ativos da filial efetiva (D5: multiprovisão por filial)."""
     query = db.query(model)
-    if filial_id is not None and hasattr(model, "filial_id"):
-        query = query.filter(model.filial_id == filial_id)
+    escopo = _escopo_filial(db, model, filial_id)
+    if escopo is not None:
+        query = query.filter(escopo)
     if hasattr(model, "ativo"):
         query = query.filter(model.ativo.is_(True))
     return query
@@ -62,8 +78,9 @@ def buscar_por_id(
     filial_id: int | None = None,
 ) -> ModelT:
     query = db.query(model).filter(model.id == item_id)
-    if filial_id is not None and hasattr(model, "filial_id"):
-        query = query.filter(model.filial_id == filial_id)
+    escopo = _escopo_filial(db, model, filial_id)
+    if escopo is not None:
+        query = query.filter(escopo)
     item = query.first()
     if not item or (hasattr(item, "ativo") and not item.ativo):
         raise HTTPException(
