@@ -99,15 +99,12 @@ def test_admin_gerencia_usuarios(client, admin_token):
 
 
 def _id_admin(client, admin_token) -> int:
-    # `q=admin` + limite alto: o banco de teste é compartilhado entre execuções
-    # e o admin pode não estar na primeira página (50) depois de muitos testes.
-    resp = client.get(
-        "/v1/usuarios",
-        headers=auth(client, admin_token),
-        params={"q": "admin", "limit": 200},
-    )
-    assert resp.status_code == 200
-    return next(u["id"] for u in resp.json()["data"] if u["login"] == "admin")
+    # Usa o PRÓPRIO usuário autenticado: o banco de teste é compartilhado e pode
+    # existir mais de um login 'admin' (inquilinos distintos) — escolher o
+    # primeiro da lista fazia o teste agir sobre outro usuário e voltar 404.
+    resp = client.get("/v1/auth/me", headers=auth(client, admin_token))
+    assert resp.status_code == 200, resp.text
+    return resp.json()["data"]["id"]
 
 
 def test_admin_nao_pode_desativar_a_si_mesmo(client, admin_token):

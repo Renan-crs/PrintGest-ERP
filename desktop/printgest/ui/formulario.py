@@ -105,17 +105,23 @@ class CampoTexto(CampoForm):
         mascara="",
         caixa_alta: bool = False,
         apenas_digitos: bool = False,
+        cnpj: bool = False,
+        readonly: bool = False,
     ) -> None:
         super().__init__(rotulo)
         self._edicao = QLineEdit(valor)
         self._edicao.setMaxLength(maximo)
-        self._caixa_alta = caixa_alta
-        self._apenas_digitos = apenas_digitos
+        if readonly:
+            self._edicao.setReadOnly(True)
+        self._caixa_alta = caixa_alta or cnpj
+        self._cnpj = cnpj
+        # CNPJ usa a mesma folga de maxLength, mas aceita A-Z (alfanumérico).
+        self._apenas_digitos = apenas_digitos or cnpj
         self._maximo_digitos = maximo
         self._reformatando = False
         if mascara:
             self._edicao.setInputMask(mascara)
-        if apenas_digitos and not mascara:
+        if self._apenas_digitos and not mascara:
             # O maxLength conta TODOS os caracteres: colar "12.345.678/0001-99"
             # (18) truncaria antes de extrair os 14 dígitos. Libera folga para a
             # pontuação e limita os dígitos no `valor()`.
@@ -142,10 +148,15 @@ class CampoTexto(CampoForm):
         self._edicao.setCursorPosition(posicao)
 
     def _manter_digitos(self, texto: str) -> None:
-        """Descarta não dígitos ao digitar/colar (CNPJ, CEP sem máscara)."""
+        """Descarta pontuação ao digitar/colar (CNPJ, CEP sem máscara)."""
         if self._reformatando:
             return
-        filtrado = "".join(c for c in texto if c.isdigit())
+        if self._cnpj:
+            filtrado = "".join(
+                c for c in texto.upper() if ("0" <= c <= "9" or "A" <= c <= "Z")
+            )
+        else:
+            filtrado = "".join(c for c in texto if c.isdigit())
         if filtrado == texto:
             return
         self._reformatando = True
@@ -160,6 +171,12 @@ class CampoTexto(CampoForm):
             return ""
         if self._edicao.inputMask():
             texto = texto.replace("_", "")
+        if self._cnpj:
+            return "".join(
+                c
+                for c in texto.upper()
+                if ("0" <= c <= "9" or "A" <= c <= "Z")
+            )[: self._maximo_digitos]
         if self._apenas_digitos:
             return "".join(c for c in texto if c.isdigit())[: self._maximo_digitos]
         return texto

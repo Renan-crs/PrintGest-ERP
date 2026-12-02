@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from printgest.core import cnpj as cnpj_util
 from printgest.core.api import Api
 from printgest.core.notificacao import mensagem_segura
 from printgest.core.tarefas import rodar
@@ -549,16 +550,8 @@ class AtivacaoWindow(QMainWindow):
 
     @staticmethod
     def _formatar_cnpj(texto: str) -> str:
-        bruto = "".join(c for c in texto if c.isdigit())[:14]
-        if len(bruto) <= 2:
-            return bruto
-        if len(bruto) <= 5:
-            return f"{bruto[:2]}.{bruto[2:]}"
-        if len(bruto) <= 8:
-            return f"{bruto[:2]}.{bruto[2:5]}.{bruto[5:]}"
-        if len(bruto) <= 12:
-            return f"{bruto[:2]}.{bruto[2:5]}.{bruto[5:8]}/{bruto[8:]}"
-        return f"{bruto[:2]}.{bruto[2:5]}.{bruto[5:8]}/{bruto[8:12]}-{bruto[12:]}"
+        """Máscara pela regra central — preserve letras do CNPJ alfanumérico."""
+        return cnpj_util.formatar(texto)
 
     def _manter_cnpj_formatado(self, texto: str) -> None:
         formatado = self._formatar_cnpj(texto)
@@ -591,20 +584,11 @@ class AtivacaoWindow(QMainWindow):
 
     @staticmethod
     def _cnpj_valido(cnpj: str) -> bool:
-        """Dígito verificador do CNPJ (D4) — rejeita sequências repetidas."""
-        digitos = "".join(c for c in cnpj if c.isdigit())
-        if len(digitos) != 14 or len(set(digitos)) == 1:
+        """Dígito verificador (D4) pela regra central — sem duplicar módulo 11."""
+        normalizado = cnpj_util.normalizar(cnpj)
+        if len(set(normalizado)) == 1:
             return False
-        pesos = (5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)
-
-        def digito(base: str, pesos_base: tuple) -> str:
-            soma = sum(int(d) * p for d, p in zip(base, pesos_base))
-            resto = soma % 11
-            return "0" if resto < 2 else str(11 - resto)
-
-        d1 = digito(digitos[:12], pesos)
-        d2 = digito(digitos[:12] + d1, (6,) + pesos)
-        return digitos[12:] == d1 + d2
+        return cnpj_util.validar(normalizado)
 
     @staticmethod
     def _limpar_erro_campo(campo: QLineEdit, rotulo: QLabel) -> None:
@@ -623,7 +607,7 @@ class AtivacaoWindow(QMainWindow):
         campo.setFocus()
 
     def _validar_cnpj(self, silencioso_se_vazio: bool = False) -> bool:
-        digitos = "".join(c for c in self._campo_cnpj.text() if c.isdigit())
+        digitos = cnpj_util.normalizar(self._campo_cnpj.text())
         if not digitos:
             if silencioso_se_vazio:
                 self._limpar_erro_campo(self._campo_cnpj, self._erro_cnpj)
@@ -636,7 +620,7 @@ class AtivacaoWindow(QMainWindow):
             self._marcar_erro_campo(
                 self._campo_cnpj,
                 self._erro_cnpj,
-                "CNPJ inválido — confira os 14 dígitos.",
+                "CNPJ inválido — confira os 14 caracteres.",
             )
             return False
         self._limpar_erro_campo(self._campo_cnpj, self._erro_cnpj)
@@ -745,7 +729,7 @@ class AtivacaoWindow(QMainWindow):
                 return
             self._limpar_erro_campo(self._campo_codigo, self._erro_codigo)
             # Capturados na thread da UI: nada de tocar em widget fora dela.
-            cnpj = "".join(c for c in self._campo_cnpj.text() if c.isdigit())
+            cnpj = cnpj_util.normalizar(self._campo_cnpj.text())
             self._entrar_em_validacao()
 
             def chamada(cliente):

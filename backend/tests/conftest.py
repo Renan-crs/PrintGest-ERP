@@ -182,6 +182,10 @@ def caixa_admin(_banco_teste):
         admin = (
             db.query(Usuario)
             .filter(Usuario.login == settings.admin_inicial_login)
+            # Mesmo critério de `tenants.usuario_por_login` (ORDER BY id):
+            # com mais de um 'admin' no banco, `.first()` sem ordem podia
+            # escolher outro usuário e o caixa abria para a pessoa errada.
+            .order_by(Usuario.id.asc())
             .first()
         )
         caixa = financeiro_service.caixa_aberto(

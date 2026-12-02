@@ -21,7 +21,8 @@ ICONE = os.path.join(RAIZ, "desktop", "printgest", "ui", "assets", "printgest.ic
 
 a = Analysis(
     [os.path.join(BACKEND, "run_server.py")],
-    pathex=[BACKEND],
+    # RAIZ e `shared` entram para o módulo central de CNPJ ser empacotado.
+    pathex=[BACKEND, RAIZ],
     binaries=[],
     datas=[
         (os.path.join(BACKEND, "alembic.ini"), "."),
@@ -55,6 +56,8 @@ a = Analysis(
         # File/Form (e no startup, no registro das rotas).
         "python_multipart",
         "python_multipart.multipart",
+        "shared",
+        "shared.cnpj",
     ],
     hookspath=[],
     hooksconfig={},

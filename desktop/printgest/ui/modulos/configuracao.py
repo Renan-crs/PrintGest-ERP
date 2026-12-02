@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest.core import catalogos, tarefas
+from printgest.core import catalogos, cnpj as cnpj_util, tarefas
 from printgest.core.api import Api
 from printgest.core.rbac import pode_abrir
 from printgest.ui.formulario import (
@@ -240,8 +240,16 @@ class PaginaEmpresa(PaginaFicha):
     def _secoes(self):
         self._razao = CampoTexto("Razão social", maximo=200).obrigatorio()
         self._fantasia = CampoTexto("Nome fantasia", maximo=120)
-        # CHAR(14) no banco: a entrada aceita CNPJ colado formatado e sai só com dígitos.
-        self._cnpj = CampoTexto("CNPJ", maximo=14, apenas_digitos=True)
+        # CHAR(14) no banco: aceita CNPJ colado com máscara e preserva letras
+        # do alfanumérico. O tipo de estabelecimento vem do servidor e é
+        # INDEPENDENTE do papel da instalação (tela Filiais).
+        self._cnpj = CampoTexto("CNPJ", maximo=14, cnpj=True)
+        self._tipo_estabelecimento = CampoTexto(
+            "Tipo de estabelecimento (Receita)", readonly=True
+        )
+        self._fonte_tipo_estabelecimento = CampoTexto(
+            "Fonte da classificação", readonly=True
+        )
         self._ie = CampoTexto("Inscrição estadual", maximo=20)
         self._im = CampoTexto("Inscrição municipal", maximo=20)
         self._regime = CampoTexto("Regime tributário", maximo=60)
@@ -266,6 +274,8 @@ class PaginaEmpresa(PaginaFicha):
                     self._razao,
                     self._fantasia,
                     self._cnpj,
+                    self._tipo_estabelecimento,
+                    self._fonte_tipo_estabelecimento,
                     self._ie,
                     self._im,
                     self._regime,
@@ -292,6 +302,12 @@ class PaginaEmpresa(PaginaFicha):
         self._razao.definir(dado.get("razao_social"))
         self._fantasia.definir(dado.get("nome_fantasia"))
         self._cnpj.definir(dado.get("cnpj"))
+        self._tipo_estabelecimento.definir(
+            dado.get("tipo_estabelecimento") or "—"
+        )
+        self._fonte_tipo_estabelecimento.definir(
+            dado.get("fonte_tipo_estabelecimento") or "—"
+        )
         self._ie.definir(dado.get("inscricao_estadual"))
         self._im.definir(dado.get("inscricao_municipal"))
         self._regime.definir(dado.get("regime_tributario"))
@@ -312,8 +328,8 @@ class PaginaEmpresa(PaginaFicha):
         if not self._razao.valido():
             return ("Informe a razão social.", self._razao)
         cnpj = self._cnpj.valor()
-        if cnpj and len(cnpj) != 14:
-            return ("O CNPJ deve ter 14 dígitos.", self._cnpj)
+        if cnpj and not cnpj_util.formato_valido(cnpj):
+            return ("O CNPJ deve ter 14 caracteres (0-9/A-Z).", self._cnpj)
         return None
 
     def _payload(self) -> dict:

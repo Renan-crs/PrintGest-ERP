@@ -19,6 +19,10 @@ class FilialOut(ORMModel):
     papel: str | None = None
     ativa: bool
     criada_em: datetime | None = None
+    # Tipo de estabelecimento (Receita) — conceito INDEPENDENTE de `papel`,
+    # que é o papel da instalação (servidor matriz/filial).
+    tipo_estabelecimento: str | None = None
+    fonte_tipo_estabelecimento: str | None = None
 
 
 class FilialUpdate(BaseModel):

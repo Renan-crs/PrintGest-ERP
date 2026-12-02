@@ -11,7 +11,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from app.schemas.common import ORMModel
 
@@ -43,6 +43,25 @@ class EmpresaOut(ORMModel):
     certificado_path: str | None = None
     ativa: bool
 
+    @staticmethod
+    def _classificar(cnpj: str):
+        from app.core import cnpj as cnpj_util
+
+        # Tipo de estabelecimento (Receita) — NÃO é o papel da instalação.
+        return cnpj_util.classificar_estabelecimento(cnpj)
+
+    @computed_field
+    @property
+    def tipo_estabelecimento(self) -> str:
+        """MATRIZ ou FILIAL segundo a Receita (heurística 0001 por padrão)."""
+        return self._classificar(self.cnpj).tipo
+
+    @computed_field
+    @property
+    def fonte_tipo_estabelecimento(self) -> str:
+        """"receita" quando veio do cadastro; "inferido" pela ordem do CNPJ."""
+        return self._classificar(self.cnpj).fonte
+
 
 class EmpresaUpdate(BaseModel):
     """Atualização parcial dos Dados da Empresa / Personalização.
@@ -54,7 +73,9 @@ class EmpresaUpdate(BaseModel):
 
     razao_social: str | None = Field(default=None, min_length=1, max_length=200)
     nome_fantasia: str | None = Field(default=None, max_length=120)
-    cnpj: str | None = Field(default=None, min_length=14, max_length=14)
+    # Aceita máscara (18) e o normaliza no serviço para CHAR(14); letras A-Z
+    # do CNPJ alfanumérico também são válidas.
+    cnpj: str | None = Field(default=None, min_length=12, max_length=20)
     inscricao_estadual: str | None = Field(default=None, max_length=20)
     inscricao_municipal: str | None = Field(default=None, max_length=20)
     regime_tributario: str | None = Field(default=None, max_length=60)

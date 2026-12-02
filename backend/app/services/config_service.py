@@ -20,6 +20,7 @@ from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import cnpj as cnpj_util
 from app.core.security import verify_password
 from app.models.cadastros import Produto
 from app.models.config import PrecoReajusteHistorico
@@ -62,6 +63,9 @@ def atualizar_empresa(db: Session, *, filial_id: int, dados: dict) -> Empresa:
     for chave, valor in dados.items():
         if valor is None and chave in _CAMPOS_OBRIGATORIOS:
             continue
+        # CHAR(14): normalização central (sem máscara, com letras quando aplicável).
+        if chave == "cnpj" and valor is not None:
+            valor = cnpj_util.normalizar(valor)
         setattr(empresa, chave, valor)
     db.commit()
     db.refresh(empresa)

@@ -40,7 +40,6 @@ Pendências conhecidas do adaptador (fase M2 do plano):
 
 import datetime as dt
 import json
-import re
 import unicodedata
 import uuid
 
@@ -48,6 +47,7 @@ import httpx
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core import cnpj as cnpj_util
 from app.core import cofre, cofre_maquina
 from app.core.config import settings
 from app.models.licenca import Licenca
@@ -93,13 +93,10 @@ _MOTIVOS = {
     ),
 }
 
-_RE_CNPJ = re.compile(r"^\d{14}$")
-
-
 def _normalizar_cnpj(cnpj: str) -> str:
-    """Doc §7.2: CNPJ comparado só por alfanuméricos. `""` quando não tem 14."""
-    digitos = re.sub(r"[^0-9A-Za-z]", "", (cnpj or "")).upper()
-    return digitos if _RE_CNPJ.match(digitos) else ""
+    """Doc §7.2: regra única em `shared/cnpj` (aceita CNPJ alfanumérico)."""
+    normalizado = cnpj_util.normalizar(cnpj)
+    return normalizado if cnpj_util.formato_valido(normalizado) else ""
 
 
 def _normalizar_codigo(codigo: str) -> str:
@@ -623,7 +620,7 @@ def ativar(db: Session, *, cnpj: str, codigo_licenca: str) -> dict:
         # resolve o inquilino pelo CNPJ, sem `PRINTGEST_EMPRESA_CNPJ` no .env.
         cofre_maquina.salvar_tenant(numero)
         cnpj_tenant = numero
-    if "".join(c for c in cnpj_tenant if c.isdigit()) != numero:
+    if cnpj_util.normalizar(cnpj_tenant) != numero:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(

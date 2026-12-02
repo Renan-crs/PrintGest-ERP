@@ -15,6 +15,7 @@ operador define a dele na tela de primeiro acesso. Em dev/testes,
 
 from sqlalchemy.orm import Session
 
+from app.core import cnpj as cnpj_util
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db import SessionLocal
@@ -52,6 +53,8 @@ def garantir_empresa(db: Session, cnpj: str) -> tuple[Empresa, Filial]:
     Usada pelo bootstrap (inquilino do `.env`/cofre) e pela primeira ativação
     (CNPJ digitado na tela de ativação — instalador universal).
     """
+    # CHAR(14): a regra de normalização é a mesma de ativação/configuração.
+    cnpj = cnpj_util.normalizar(cnpj)
     empresa = db.query(Empresa).filter(Empresa.cnpj == cnpj).first()
     if not empresa:
         empresa = _criar_empresa(db, cnpj)

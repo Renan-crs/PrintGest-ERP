@@ -101,7 +101,10 @@ def salvar_tenant(cnpj: str) -> None:
     A primeira ativação grava o CNPJ aqui; o daemon passa a resolver o
     inquilino pelo cofre local quando não há `PRINTGEST_EMPRESA_CNPJ` no `.env`.
     Best-effort: falha de I/O não impede a ativação (o CNPJ segue no banco).
+    Normalização central: letras do CNPJ alfanumérico NÃO são descartadas.
     """
+    from app.core import cnpj as cnpj_util
+
     dados = ler()
-    dados["cnpj"] = "".join(c for c in cnpj if c.isdigit())
+    dados["cnpj"] = cnpj_util.normalizar(cnpj)
     guardar(dados)

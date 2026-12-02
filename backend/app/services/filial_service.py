@@ -19,11 +19,22 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core import cnpj as cnpj_util
 from app.models.core import Filial
 from app.models.plataforma import EventoSync
 
 PAPEL_MATRIZ = "MATRIZ"
 PAPEL_FILIAL = "FILIAL"
+
+
+def _tipo_de_estabelecimento(filial: Filial) -> dict:
+    """Receita (CNPJ) — NÃO confundir com `papel` (instalação)."""
+    cnpj = filial.cnpj or (filial.empresa.cnpj if filial.empresa else "")
+    classificacao = cnpj_util.classificar_estabelecimento(cnpj or "")
+    return {
+        "tipo_estabelecimento": classificacao.tipo,
+        "fonte_tipo_estabelecimento": classificacao.fonte,
+    }
 
 
 def _filial(db: Session, filial_id: int) -> Filial:
@@ -53,6 +64,7 @@ def listar(db: Session, *, filial_id: int) -> list[dict]:
             "ativa": f.ativa,
             "criada_em": f.created_at,
             "_local": f.id == filial_id,
+            **_tipo_de_estabelecimento(f),
         }
         for f in linhas
     ]
@@ -64,8 +76,9 @@ def atualizar(db: Session, *, filial_id: int, dados: dict, usuario_id: int) -> d
         papel = str(dados["papel"]).strip().upper()
         if papel not in (PAPEL_MATRIZ, PAPEL_FILIAL):
             raise HTTPException(400, "papel deve ser MATRIZ ou FILIAL.")
-        # A matriz é a conta principal do CNPJ: nunca pode ser rebaixada a
-        # filial, e a empresa não pode ter duas matrizes.
+        # PAPEL DA INSTALAÇÃO (não é o tipo de estabelecimento da Receita):
+        # o servidor que guarda os mestres não pode ser rebaixado e a empresa
+        # não pode ter duas matrizes. O CNPJ NÃO participa desta decisão.
         if filial.papel == PAPEL_MATRIZ and papel == PAPEL_FILIAL:
             raise HTTPException(400, "A matriz não pode ser rebaixada a filial.")
         if papel == PAPEL_MATRIZ and filial.papel != PAPEL_MATRIZ:
@@ -103,6 +116,7 @@ def atualizar(db: Session, *, filial_id: int, dados: dict, usuario_id: int) -> d
         "papel": filial.papel,
         "ativa": filial.ativa,
         "criada_em": filial.created_at,
+        **_tipo_de_estabelecimento(filial),
     }
 
 

@@ -77,8 +77,9 @@ class _PaginaSimples(QWidget):
 class PaginaFiliais(_PaginaSimples):
     TITULO = "Filiais"
     SUBTITULO = (
-        "Cada filial tem um servidor (instalação) e um papel definidos pela "
-        "licença. O papel MATRIZ é a origem dos cadastros mestres."
+        "Papel da INSTALAÇÃO (MATRIZ/FILIAL): define quem guarda os cadastros "
+        "mestres. Independente do tipo de estabelecimento da Receita, "
+        "exibido em Dados da Empresa."
     )
     CHAVES = ["id", "nome", "papel", "instalacao_id", "ativa"]
     COLUNAS = ["#", "Filial", "Papel", "Instalação", "Ativa"]

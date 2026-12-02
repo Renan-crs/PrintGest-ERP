@@ -15,6 +15,7 @@ esta instalação (daemon) serve é a `empresa` do CNPJ — nesta ordem:
 
 from sqlalchemy.orm import Session
 
+from app.core import cnpj as cnpj_util
 from app.core import cofre_maquina
 from app.core.config import settings
 from app.models.core import Empresa, Filial, Usuario
@@ -25,11 +26,11 @@ def cnpj_do_tenant() -> str:
 
     Ordem: `.env` → cofre local da máquina (1ª ativação) → legado.
     """
-    cnpj = (settings.empresa_cnpj or "").strip()
+    cnpj = cnpj_util.normalizar(settings.empresa_cnpj)
     if cnpj:
         return cnpj
     material = cofre_maquina.ler()
-    return str(material.get("cnpj") or "").strip() if material else ""
+    return cnpj_util.normalizar(material.get("cnpj")) if material else ""
 
 
 def _id_do_cnpj(db: Session, cnpj: str) -> int | None:

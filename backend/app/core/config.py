@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     empresa_cnpj: str = ""
     empresa_razao_social: str = ""
     empresa_filial_nome: str = "Matriz"
+    # PONTO DE EXTENSÃO (Receita Federal): identificador cadastral
+    # MATRIZ/FILIAL (1=matriz, 2=filial). Vazio = o sistema ainda não tem o
+    # dado cadastral e a classificação usa a heurística da ordem 0001,
+    # registrando a fonte como "inferido". NUNCA define o papel da instalação.
+    empresa_identificador_estabelecimento: str | None = None
     # Instalação nova: o admin nasce sem senha e o operador define a dele na
     # tela "Primeiro acesso" do login. Em dev/testes, desligue para manter a
     # senha de fábrica (`PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=false`).

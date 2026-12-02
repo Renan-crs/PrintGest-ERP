@@ -29,11 +29,12 @@ from PyInstaller.utils.hooks import collect_submodules
 
 # Todos os submódulos entram automaticamente, inclusive
 # `printgest.ui.widgets_atualizacao` (banner de atualização).
-hiddenimports = collect_submodules("printgest")
+# `shared/cnpj.py` é a regra única de CNPJ, usada também pelo desktop.
+hiddenimports = collect_submodules("printgest") + ["shared", "shared.cnpj"]
 
 a = Analysis(
     [os.path.join(DESKTOP, "main.py")],
-    pathex=[DESKTOP],
+    pathex=[DESKTOP, RAIZ],
     binaries=[],
     datas=[
         (

@@ -664,6 +664,35 @@ MUTANTES = [
         "tests/test_venda_balcao.py::test_sku_exato_adiciona_pelo_cache_sem_chamar_endpoint",
         pasta="desktop",
     ),
+    # --------------------------------------------------------- classificacao CNPJ
+    Mutante(
+        "classificacao_ignora_ordem_0001",
+        "shared/cnpj.py",
+        'return Classificacao(\n        MATRIZ if ordem == "0001" else FILIAL,\n        FONTE_INFERIDO,\n    )',
+        'return Classificacao(FILIAL, FONTE_INFERIDO)',
+        "tests/test_cnpj.py::TestClassificar.test_heuristica_da_ordem",
+    ),
+    Mutante(
+        "classificacao_ignora_dado_cadastral_receita",
+        "shared/cnpj.py",
+        "if dado_cadastral is not None:\n        dado = str(dado_cadastral).strip().upper()\n        if dado in {\"1\", MATRIZ}:\n            return Classificacao(MATRIZ, FONTE_RECEITA)\n        if dado in {\"2\", FILIAL}:\n            return Classificacao(FILIAL, FONTE_RECEITA)",
+        "if False:\n        return Classificacao(MATRIZ, FONTE_RECEITA)",
+        "tests/test_cnpj.py::TestClassificar.test_dado_cadastral_da_receita_prevalece",
+    ),
+    Mutante(
+        "validacao_ignora_dv_cnpj",
+        "shared/cnpj.py",
+        "return cnpj[12:] == f\"{d1}{d2}\"\n",
+        "return True\n",
+        "tests/test_cnpj.py::TestValidar.test_dv_errado",
+    ),
+    Mutante(
+        "mesma_empresa_ignora_raiz",
+        "shared/cnpj.py",
+        "raiz_a, raiz_b = partes(a).raiz, partes(b).raiz\n    return bool(raiz_a) and raiz_a == raiz_b",
+        "raiz_a, raiz_b = partes(a).raiz, partes(b).raiz\n    return True",
+        "tests/test_cnpj.py::TestMesmaEmpresa.test_raizes_diferentes",
+    ),
 ]
 
 
@@ -716,6 +745,8 @@ def main() -> int:
                 codigo = executar_teste(mutante)
             finally:
                 shutil.copy2(backup, caminho)
+            # returncode != 0: teste falhou -> DETECTOU mutação -> mutante MORTO
+            # returncode == 0: teste passou -> mutação NÃO detectada -> SOBREVIVENTE
             if codigo != 0:
                 mortos += 1
                 print(f"[MORTO]     {mutante.nome}")
