@@ -45,6 +45,7 @@ from app.schemas.estoque import (
     ReservaIn,
     ReservaOut,
 )
+from app.services import tenants
 
 _DIAS_JANELA = 30
 _LEAD_DIAS = Decimal("3.2")
@@ -71,7 +72,7 @@ def _buscar_produto(db: Session, filial_id: int, produto_id: int) -> Produto:
         db.query(Produto)
         .filter(
             Produto.id == produto_id,
-            Produto.filial_id == filial_id,
+            tenants.criterio_filial(db, Produto.filial_id, filial_id),
             Produto.ativo.is_(True),
         )
         .first()
@@ -105,7 +106,7 @@ def _rows_produtos(
 ) -> Any:
     """Linhas (Produto + categoria + saldo/reservado) dos insumos da filial."""
     filtros = [
-        Produto.filial_id == filial_id,
+        tenants.criterio_filial(db, Produto.filial_id, filial_id),
         Produto.ativo.is_(True),
         Produto.tipo == TipoProduto.PRODUTO,
         Produto.controla_estoque.is_(True),
@@ -139,7 +140,7 @@ def _rows_produtos(
             ProdutoEstoque,
             and_(
                 ProdutoEstoque.produto_id == Produto.id,
-                ProdutoEstoque.filial_id == filial_id,
+                tenants.criterio_filial(db, ProdutoEstoque.filial_id, filial_id),
             ),
         )
         .outerjoin(ProdutoCategoria, ProdutoCategoria.id == Produto.categoria_id)
@@ -293,7 +294,7 @@ def listar_kardex(
         db.query(MovimentoEstoque, Usuario.nome.label("operador_nome"))
         .outerjoin(Usuario, Usuario.id == MovimentoEstoque.usuario_id)
         .filter(
-            MovimentoEstoque.filial_id == filial_id,
+            tenants.criterio_filial(db, MovimentoEstoque.filial_id, filial_id),
             MovimentoEstoque.produto_id == produto_id,
         )
     )
@@ -326,19 +327,27 @@ def movimentar(
             detail="No ajuste, a quantidade deve ser o novo saldo físico (≥ 0).",
         )
     produto = _buscar_produto(db, filial_id, dados.produto_id)
+    # Filial EFETIVA da operação: o gestor/matriz movimenta o estoque da
+    # matriz do seu inquilino. O SELECT e o INSERT precisam da MESMA filial —
+    # ler o saldo de uma filial e gravar o kardex em outra desvia o kardex
+    # do saldo real (e o `.one()` pode casar duas linhas).
+    filial_efetiva = tenants.filial_de_gravacao(db, filial_id)
     # Upsert atômico: duas transações concorrentes poderiam ambas ver a linha
     # inexistente e colidir em UniqueConstraint(filial_id, produto_id) → 500.
     # ON CONFLICT DO NOTHING bloqueia até a outra transação commitar e então
     # a leitura com FOR UPDATE abaixo pega a linha já criada.
     db.execute(
         pg_insert(ProdutoEstoque)
-        .values(filial_id=filial_id, produto_id=dados.produto_id)
+        .values(
+            filial_id=filial_efetiva,
+            produto_id=dados.produto_id,
+        )
         .on_conflict_do_nothing()
     )
     est = (
         db.query(ProdutoEstoque)
         .filter(
-            ProdutoEstoque.filial_id == filial_id,
+            ProdutoEstoque.filial_id == filial_efetiva,
             ProdutoEstoque.produto_id == dados.produto_id,
         )
         .with_for_update()
@@ -367,7 +376,7 @@ def movimentar(
     est.saldo = novo
     est.atualizado_em = datetime.now(UTC)
     mov = MovimentoEstoque(
-        filial_id=filial_id,
+        filial_id=filial_efetiva,
         produto_id=dados.produto_id,
         tipo=dados.tipo,
         origem=OrigemMov.AJUSTE_MANUAL,
@@ -402,7 +411,7 @@ def reposicao(
             func.sum(func.abs(MovimentoEstoque.quantidade)).label("consumo"),
         )
         .filter(
-            MovimentoEstoque.filial_id == filial_id,
+            tenants.criterio_filial(db, MovimentoEstoque.filial_id, filial_id),
             MovimentoEstoque.tipo == TipoMovEstoque.SAIDA,
             MovimentoEstoque.criado_em >= corte,
         )
@@ -479,14 +488,19 @@ def completude(
 # ---------------------------------------------------------- apoio à transferência
 
 
-def filiais_para_transferencia(db: Session, filial_id: int) -> list[FilialOpcaoOut]:
-    """Filiais ativas (exceto a atual) para o seletor da tela de transferência."""
-    filiais = (
-        db.query(Filial)
-        .filter(Filial.ativa.is_(True), Filial.id != filial_id)
-        .order_by(Filial.nome.asc())
-        .all()
-    )
+def filiais_para_transferencia(db: Session, filial_id: int | None) -> list[FilialOpcaoOut]:
+    """Filiais ativas (exceto a atual) para o seletor da tela de transferência.
+
+    Somente filiais do **mesmo inquilino**: transferir estoque para a filial de
+    outra empresa do banco compartilhado não faz sentido (e vaza dado). Com
+    inquilino configurado e sem filiais, a lista fica VAZIA (nunca global).
+    """
+    consulta = db.query(Filial).filter(Filial.ativa.is_(True))
+    if tenants.inquilino_configurado():
+        consulta = consulta.filter(Filial.id.in_(tenants.filiais_do_tenant(db)))
+    if filial_id is not None:
+        consulta = consulta.filter(Filial.id != filial_id)
+    filiais = consulta.order_by(Filial.nome.asc()).all()
     return [
         FilialOpcaoOut(id=f.id, nome=f.nome, papel=str(f.papel) if f.papel else None)
         for f in filiais
@@ -509,7 +523,7 @@ def gerar_pedido_reposicao(
             db.query(Fornecedor)
             .filter(
                 Fornecedor.id == dados.fornecedor_id,
-                Fornecedor.filial_id == filial_id,
+                tenants.criterio_filial(db, Fornecedor.filial_id, filial_id),
                 Fornecedor.ativo.is_(True),
             )
             .first()
@@ -525,7 +539,7 @@ def gerar_pedido_reposicao(
 
     valor_total = Decimal("0.00")
     pedido = PedidoCompra(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         fornecedor_id=dados.fornecedor_id,
         status=StatusPedido.ABERTO,
         observacoes=dados.observacoes
@@ -568,17 +582,36 @@ def gerar_pedido_reposicao(
 # --------------------------------------------------------------- reserva
 
 
-def _posicao_bloqueada(db: Session, filial_id: int, produto_id: int) -> ProdutoEstoque:
-    """Cria a posição se faltar (upsert) e devolve com FOR UPDATE."""
+def _posicao_bloqueada(
+    db: Session,
+    filial_id: int,
+    produto_id: int,
+    *,
+    filial_efetiva: int | None = None,
+) -> ProdutoEstoque:
+    """Cria a posição se faltar (upsert) e devolve com FOR UPDATE.
+
+    INSERT e SELECT usam a MESMA filial efetiva: o gestor/matriz opera na
+    matriz do seu inquilino (ler de uma filial e gravar em outra desvia o
+    saldo do kardex).
+
+    `filial_efetiva` permite resolver a filial UMA vez por requisição (o
+    helper consulta o banco/cofre) e reaproveitá-la em todos os itens.
+    """
+    if filial_efetiva is None:
+        filial_efetiva = tenants.filial_de_gravacao(db, filial_id)
     db.execute(
         pg_insert(ProdutoEstoque)
-        .values(filial_id=filial_id, produto_id=produto_id)
+        .values(
+            filial_id=filial_efetiva,
+            produto_id=produto_id,
+        )
         .on_conflict_do_nothing()
     )
     return (
         db.query(ProdutoEstoque)
         .filter(
-            ProdutoEstoque.filial_id == filial_id,
+            ProdutoEstoque.filial_id == filial_efetiva,
             ProdutoEstoque.produto_id == produto_id,
         )
         .with_for_update()
@@ -652,7 +685,10 @@ def receber_pedido(
     """
     pedido = (
         db.query(PedidoCompra)
-        .filter(PedidoCompra.id == pedido_id, PedidoCompra.filial_id == filial_id)
+        .filter(
+            PedidoCompra.id == pedido_id,
+            tenants.criterio_filial(db, PedidoCompra.filial_id, filial_id),
+        )
         .with_for_update()
         .first()
     )
@@ -681,6 +717,12 @@ def receber_pedido(
             )
 
     total_recebido = Decimal("0.00")
+    # A entrada da mercadoria segue o PEDIDO (filial que comprou): para o
+    # usuário de filial é a própria filial (comportamento de sempre); para o
+    # gestor/matriz é a filial do pedido — e não a matriz. Resolvida UMA vez
+    # (fora do laço): `filial_de_gravacao` consulta o banco/cofre e o N+1
+    # crescia com o número de itens do pedido.
+    filial_efetiva = pedido.filial_id
     for entrada in dados.itens:
         item = itens_pedido[entrada.item_id]
         ja = _q(Decimal(item.quantidade_recebida or 0))
@@ -690,13 +732,15 @@ def receber_pedido(
         if qtd <= 0:
             continue
         if item.produto_id is not None:
-            est = _posicao_bloqueada(db, filial_id, item.produto_id)
+            est = _posicao_bloqueada(
+                db, filial_id, item.produto_id, filial_efetiva=filial_efetiva
+            )
             anterior = _q(Decimal(est.saldo))
             est.saldo = _q(anterior + qtd)
             est.atualizado_em = datetime.now(UTC)
             db.add(
                 MovimentoEstoque(
-                    filial_id=filial_id,
+                    filial_id=filial_efetiva,
                     produto_id=item.produto_id,
                     tipo=TipoMovEstoque.ENTRADA,
                     origem=OrigemMov.PEDIDO_COMPRA,

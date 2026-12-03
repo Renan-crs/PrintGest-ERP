@@ -14,8 +14,60 @@ gráficas**. O isolamento entre elas é **lógico, por inquilino**:
   `admin` do inquilino.
 - O **login** busca o usuário **dentro do inquilino** — o mesmo login `admin`
   pode existir em gráficas distintas, cada uma com a própria senha.
-- Toda listagem/escrita já é escopada por `filial_id` (`FilialDep`) → **gráfica
+- Toda listagem/escrita é escopada por `filial_id` (`FilialDep`) → **gráfica
   A nunca vê dados da gráfica B**.
+
+### Escopo por filial e por inquilino
+
+O escopo tem **dois níveis** (helpers em `backend/app/services/tenants.py`):
+
+| Situação | O que o usuário enxerga | Helper |
+| --- | --- | --- |
+| Usuário de **filial** (`filial_id` preenchido) | **só** a própria filial | `criterio_filial` → `coluna == filial_id` |
+| **Gestor/matriz** (`filial_id` NULO) | **todas as filiais do SEU inquilino** — nunca de outra empresa | `criterio_filial` → `coluna.in_(filiais do tenant)` |
+| Sem CNPJ configurado (dev/demo) | modo single-tenant legado: sem filtro | `criterio_filial` → `true()` |
+
+- **Leitura**: todo filtro por filial passa por
+  `tenants.criterio_filial(db, coluna, filial_id)` — nunca `coluna ==
+  filial_id` cru (essa comparação **nunca casa com NULL** e devolvia vazio
+  para a matriz).
+- **Escrita**: todo registro novo passa por
+  `tenants.filial_de_gravacao(db, filial_id)` — o gestor grava na **matriz do
+  próprio inquilino**. Se o inquilino tem CNPJ configurado mas **não tem
+  matriz**, a escrita é **recusada (409)** em vez de cair na filial de outra
+  empresa.
+- **Leitura + escrita na mesma linha** (saldo de estoque, consumo, venda):
+  usa-se `tenants.filial_efetiva` / `filial_de_gravacao` para que o saldo
+  **lido** seja exatamente o saldo **alterado** — misturar o escopo amplo
+  (listagem) com a filial de gravação desvia o kardex do saldo real.
+- **Registro derivado** (arte, aprovação, documento fiscal, consumo,
+  terceirizado, variação, título a receber, link público) nasce na filial do
+  **documento de origem** (a O.S., a venda, o produto): se nascesse na matriz
+  do gestor, a filial dona da origem não enxergaria o registro.
+- **Estorno/reversão** usa a filial do **documento estornado** (o estoque da
+  venda volta para a filial que vendeu — não para a matriz do operador).
+- **Gestor sem filial** (`usuario.filial_id IS NULL`) não pertence a nenhuma
+  filial: ele entra no login como gestor **apenas se o login for único**
+  entre as empresas (login ambíguo é recusado — seria fuga entre inquilinos).
+  Com CNPJ configurado e o inquilino **sem filiais**, o login **não** cai em
+  busca global: só o gestor único entra.
+- **Gestão de usuários**: o recorte usa as filiais do inquilino **mais o gestor
+  autenticado** (o `filial_id` NULO não pertence a nenhuma filial — contar os
+  gestores do banco inteiro faria o gestor do próprio inquilino sumir da
+  lista, porque cada empresa do Neon compartilhado tem o seu).
+- **Transferência entre filiais**: origem e destino precisam ser filiais da
+  **mesma empresa**; o gestor registra a saída na matriz e pode confirmar /
+  cancelar-transferências do seu próprio inquilino (antes recebia 403).
+- O **gerente do CNPJ do inquilino** vem do `.env` da instalação
+  (`PRINTGEST_EMPRESA_CNPJ`) ou do **cofre local da máquina**
+  (`licenca.dat`, gravado na ativação) — nessa ordem.
+
+> **Auditoria**: `python scripts/auditar_escopo_filial.py` lista funções de
+> serviço que ainda comparam `filial_id` cru (deve retornar **0**).
+> `python scripts/auditar_escopo_filial3.py` lista funções que **misturam**
+> escopo amplo de leitura com filial de gravação (sinal de divergência
+> read/write).
+
 - A **licença** é por inquilino (`licenca.empresa_id`): cada instalação ativa e
   revalida a própria licença no mesmo banco.
 - **Tela de ativação (Contrato B)**: pré-preenche o CNPJ instalado ("Instalado
@@ -63,3 +115,7 @@ pré-preenchido e pede o código da licença (como a chave de produto do Office)
   aplicativo. Quem tiver o `.env` consegue conectar direto no Postgres e ver
   tudo. Evolução recomendada: **RLS por inquilino no Neon** ou um banco por
   gráfica para clientes com exigência maior de segregação (LGPD).
+- **Dados gravados antes do escopo por inquilino** podem estar presos na filial
+  de outra empresa (o `filial_id` apontava para a filial que existia no
+  momento do cadastro). A correção é uma operação pontual de *reparenting*,
+  com backup e confirmação — ver `scripts/migracao_reparenting_tenant.sql`.

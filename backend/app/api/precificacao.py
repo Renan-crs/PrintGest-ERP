@@ -26,6 +26,7 @@ from app.schemas.precificacao import (
     TabelaPrecoCreate,
     TabelaPrecoOut,
 )
+from app.services import tenants
 from app.services.precificacao_variacao import (
     FaixaInvalidaError,
     FaixaPreco,
@@ -35,10 +36,13 @@ from app.services.precificacao_variacao import (
 router = APIRouter(prefix="/precificacao", tags=["precificação"])
 
 
-def _tabela_no_escopo(db: Session, tabela_id: int, filial_id: int) -> TabelaPreco:
+def _tabela_no_escopo(db: Session, tabela_id: int, filial_id: int | None) -> TabelaPreco:
     tabela = (
         db.query(TabelaPreco)
-        .filter(TabelaPreco.id == tabela_id, TabelaPreco.filial_id == filial_id)
+        .filter(
+            TabelaPreco.id == tabela_id,
+            tenants.criterio_filial(db, TabelaPreco.filial_id, filial_id),
+        )
         .first()
     )
     if tabela is None:
@@ -50,7 +54,7 @@ def _tabela_no_escopo(db: Session, tabela_id: int, filial_id: int) -> TabelaPrec
 
 
 def _regra_no_escopo(
-    db: Session, regra_id: int, filial_id: int
+    db: Session, regra_id: int, filial_id: int | None
 ) -> tuple[RegraPreco, TabelaPreco]:
     regra = db.query(RegraPreco).filter(RegraPreco.id == regra_id).first()
     if regra is None:
@@ -74,12 +78,15 @@ def _validar_faixas_da_regra(dados: RegraPrecoCreate) -> None:
 
 
 def _criar_regra(
-    db: Session, dados: RegraPrecoCreate, filial_id: int, usuario_id: int
+    db: Session, dados: RegraPrecoCreate, filial_id: int | None, usuario_id: int
 ) -> RegraPreco:
     _tabela_no_escopo(db, dados.tabela_preco_id, filial_id)
     produto = (
         db.query(Produto)
-        .filter(Produto.id == dados.produto_id, Produto.filial_id == filial_id)
+        .filter(
+            Produto.id == dados.produto_id,
+            tenants.criterio_filial(db, Produto.filial_id, filial_id),
+        )
         .first()
     )
     if produto is None:
@@ -111,7 +118,9 @@ def _criar_regra(
 def listar_tabelas(
     db: DbDep, filial: FilialDep, limit: int = 50, offset: int = 0
 ) -> ListaResponse[TabelaPrecoOut]:
-    query = db.query(TabelaPreco).filter(TabelaPreco.filial_id == filial)
+    query = db.query(TabelaPreco).filter(
+        tenants.criterio_filial(db, TabelaPreco.filial_id, filial)
+    )
     total = query.count()
     itens = (
         query.order_by(TabelaPreco.id.desc())
@@ -146,7 +155,7 @@ def criar_tabela(
     duplicata = (
         db.query(TabelaPreco)
         .filter(
-            TabelaPreco.filial_id == filial,
+            tenants.criterio_filial(db, TabelaPreco.filial_id, filial),
             TabelaPreco.cliente_id == body.cliente_id,
             TabelaPreco.padrao.is_(body.padrao),
         )
@@ -159,7 +168,7 @@ def criar_tabela(
         )
     tabela = TabelaPreco(
         uuid=str(uuid.uuid4()),
-        filial_id=filial,
+        filial_id=tenants.filial_de_gravacao(db, filial),
         cliente_id=body.cliente_id,
         nome=body.nome,
         padrao=body.padrao,
@@ -182,7 +191,7 @@ def listar_regras(
     query = (
         db.query(RegraPreco)
         .join(TabelaPreco, RegraPreco.tabela_preco_id == TabelaPreco.id)
-        .filter(TabelaPreco.filial_id == filial)
+        .filter(tenants.criterio_filial(db, TabelaPreco.filial_id, filial))
     )
     if tabela_preco_id is not None:
         query = query.filter(RegraPreco.tabela_preco_id == tabela_preco_id)

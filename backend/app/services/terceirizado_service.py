@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.enums import ConferenciaTerceirizado
 from app.models.movimento import OrdemServico, OrdemServicoItem, OsTerceirizado
+from app.services import tenants
 
 
 def registrar_envio(
@@ -41,9 +42,24 @@ def registrar_envio(
     if existente is not None:
         return existente
 
+    # A etapa fica na filial da PRÓPRIA O.S. (é a dona do item) — e a O.S.
+    # precisa estar no escopo do usuário.
+    os_obj = (
+        db.query(OrdemServico)
+        .filter(
+            OrdemServico.id == os_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+        )
+        .first()
+    )
+    if os_obj is None:
+        raise HTTPException(
+            status_code=404, detail="Ordem de serviço não encontrada."
+        )
+
     hoje = date.today()
     envio = OsTerceirizado(
-        filial_id=filial_id,
+        filial_id=os_obj.filial_id,
         os_id=os_id,
         item_id=item_id,
         cotacao_id=cotacao_id,
@@ -65,7 +81,7 @@ def _obter(db: Session, item_id: int, *, filial_id: int) -> OsTerceirizado:
         .join(OrdemServico)
         .filter(
             OsTerceirizado.item_id == item_id,
-            OrdemServico.filial_id == filial_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
         )
         .first()
     )
@@ -129,7 +145,7 @@ def atrasados(db: Session, *, filial_id: int) -> list[OsTerceirizado]:
         db.query(OsTerceirizado)
         .join(OrdemServico)
         .filter(
-            OrdemServico.filial_id == filial_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
             OsTerceirizado.data_retorno.is_(None),
             OsTerceirizado.previsao_retorno.isnot(None),
             OsTerceirizado.previsao_retorno < hoje,

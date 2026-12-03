@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.cadastros import Fornecedor
 from app.models.enums import NivelAcesso, TipoItemOs
 from app.models.movimento import OrdemServico, OrdemServicoItem, OrdemServicoItemCotacao
-from app.services import precificacao
+from app.services import precificacao, tenants
 
 _PODE_VER_CUSTO = (NivelAcesso.ADMIN, NivelAcesso.GERENTE)
 _CENTAVOS = Decimal("0.01")
@@ -46,7 +46,7 @@ def _obter_item(db: Session, item_id: int, *, filial_id: int) -> OrdemServicoIte
         .options(joinedload(OrdemServicoItem.cotacoes))
         .filter(
             OrdemServicoItem.id == item_id,
-            OrdemServico.filial_id == filial_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
         )
         .first()
     )

@@ -20,6 +20,7 @@ from app.models.enums import OrigemMov, TipoMovEstoque
 from app.models.movimento import OrdemServico, OrdemServicoItem
 from app.models.producao import OsItemConsumo
 from app.schemas.producao import BaixarConsumoIn
+from app.services import tenants
 from app.services.custo_service import (
     fichas_vigentes,
     quantidade_prevista,
@@ -59,7 +60,7 @@ def prever_consumo(db: Session, *, filial_id: int, item: OrdemServicoItem) -> in
         if atual is None:
             atual = OsItemConsumo(
                 uuid=str(uuid4()),
-                filial_id=filial_id,
+                filial_id=tenants.filial_de_gravacao(db, filial_id),
                 ordem_servico_item_id=item.id,
                 insumo_id=ficha.insumo_id,
             )
@@ -82,20 +83,24 @@ def baixar_consumo(
     body: BaixarConsumoIn,
 ) -> list[OsItemConsumo]:
     """Baixa o consumo real com UPDATE atômico; idempotente por `baixado_em`."""
-    item = (
-        db.query(OrdemServicoItem)
+    # A O.S. é a dona do consumo: consumo, estoque do insumo e kardex ficam
+    # na filial da O.S. (é a filial que produz). O gestor/matriz pode operar
+    # em O.S. de qualquer filial do SEU inquilino — mas o consumo segue a O.S.
+    linha = (
+        db.query(OrdemServicoItem, OrdemServico.filial_id)
         .join(OrdemServico, OrdemServicoItem.ordem_servico_id == OrdemServico.id)
         .filter(
             OrdemServicoItem.id == item_id,
             OrdemServico.id == os_id,
-            OrdemServico.filial_id == filial_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
         )
         .first()
     )
-    if item is None:
+    if linha is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Item de OS não encontrado."
         )
+    item, filial_efetiva = linha
 
     consumos = (
         db.query(OsItemConsumo)
@@ -135,7 +140,7 @@ def baixar_consumo(
             ),
             {
                 "qtd": quantidade,
-                "filial": filial_id,
+                "filial": filial_efetiva,
                 "produto": consumo.insumo_id,
             },
         )
@@ -152,13 +157,13 @@ def baixar_consumo(
                     "SELECT saldo FROM produto_estoque "
                     "WHERE filial_id = :filial AND produto_id = :produto"
                 ),
-                {"filial": filial_id, "produto": consumo.insumo_id},
+                {"filial": filial_efetiva, "produto": consumo.insumo_id},
             ).scalar_one()
         )
         saldo_anterior = saldo_final + quantidade
         db.add(
             MovimentoEstoque(
-                filial_id=filial_id,
+                filial_id=filial_efetiva,
                 produto_id=consumo.insumo_id,
                 tipo=TipoMovEstoque.SAIDA,
                 origem=OrigemMov.ORDEM_SERVICO,

@@ -41,7 +41,7 @@ from app.schemas.venda import (
     VendaItemOut,
     VendaOut,
 )
-from app.services import adiantamento_service, custo_service, filial_service
+from app.services import adiantamento_service, custo_service, filial_service, tenants
 from app.services.precificacao_documento import (
     gerar_snapshot,
     resolver_preco_linha,
@@ -225,11 +225,16 @@ def _para_out(venda: VendaBalcao, db: Session | None = None) -> VendaOut:
 def _baixar_estoque(
     db: Session,
     *,
-    filial_id: int,
     venda: VendaBalcao,
     usuario_id: int | None,
 ) -> None:
     """Registra o kardex (SAIDA/ENTRADA) e atualiza o saldo de cada item."""
+    # Filial do DOCUMENTO: o estoque baixado na venda é o da filial dela.
+    # Na venda nova, `venda.filial_id` é a filial efetiva do usuário (o
+    # gestor cria na matriz do seu inquilino); no CANCELAMENTO, o estorno
+    # precisa voltar para a filial onde a venda baixou o saldo — creditar a
+    # matriz deixaria a filial vendedora sem o estoque devolvido.
+    filial_efetiva = venda.filial_id
     for item in venda.itens:
         if item.produto_id is None:
             continue  # item avulso não movimenta estoque
@@ -240,7 +245,7 @@ def _baixar_estoque(
         est = (
             db.query(ProdutoEstoque)
             .filter(
-                ProdutoEstoque.filial_id == filial_id,
+                ProdutoEstoque.filial_id == filial_efetiva,
                 ProdutoEstoque.produto_id == item.produto_id,
             )
             .first()
@@ -267,7 +272,7 @@ def _baixar_estoque(
                 ),
                 {
                     "qtd": item.quantidade,
-                    "filial": filial_id,
+                    "filial": filial_efetiva,
                     "produto": item.produto_id,
                 },
             )
@@ -287,7 +292,7 @@ def _baixar_estoque(
                         "SELECT saldo FROM produto_estoque "
                         "WHERE filial_id = :filial AND produto_id = :produto"
                     ),
-                    {"filial": filial_id, "produto": item.produto_id},
+                    {"filial": filial_efetiva, "produto": item.produto_id},
                 ).scalar_one()
             )
             est.saldo = saldo_final
@@ -301,7 +306,7 @@ def _baixar_estoque(
                 ),
                 {
                     "qtd": item.quantidade,
-                    "filial": filial_id,
+                    "filial": filial_efetiva,
                     "produto": item.produto_id,
                 },
             )
@@ -312,7 +317,7 @@ def _baixar_estoque(
                         "SELECT saldo FROM produto_estoque "
                         "WHERE filial_id = :filial AND produto_id = :produto"
                     ),
-                    {"filial": filial_id, "produto": item.produto_id},
+                    {"filial": filial_efetiva, "produto": item.produto_id},
                 ).scalar_one()
             )
             est.saldo = saldo_final
@@ -320,7 +325,7 @@ def _baixar_estoque(
 
         db.add(
             MovimentoEstoque(
-                filial_id=filial_id,
+                filial_id=filial_efetiva,
                 produto_id=item.produto_id,
                 tipo=tipo,
                 origem=OrigemMov.VENDA_BALCAO,
@@ -363,7 +368,7 @@ def _registrar_no_caixa(
     caixa = (
         db.query(Caixa)
         .filter(
-            Caixa.filial_id == filial_id,
+            tenants.criterio_filial(db, Caixa.filial_id, filial_id),
             Caixa.usuario_id == usuario_id,
             Caixa.status == StatusCaixa.ABERTO,
         )
@@ -467,7 +472,7 @@ def criar(
         troco = _q(troco_informado)
 
     venda = VendaBalcao(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         status=StatusVenda.OK,
         cliente_id=dados.cliente_id,
         cliente_nome_avulso=cliente_nome_avulso,
@@ -523,7 +528,7 @@ def criar(
 
         # FIADO e boleto parcelado: o restante fica como título a receber.
         # Cartão/dinheiro recebem o valor na hora; parcelas são com o operador.
-        _baixar_estoque(db, filial_id=filial_id, venda=venda, usuario_id=usuario_id)
+        _baixar_estoque(db, venda=venda, usuario_id=usuario_id)
 
         if pagamentos:
             # Split: cada forma gera seu próprio movimento. FIADO/BOLETO viram
@@ -616,7 +621,10 @@ def buscar(db: Session, venda_id: int, *, filial_id: int) -> VendaBalcao:
             selectinload(VendaBalcao.itens),
             selectinload(VendaBalcao.pagamentos),
         )
-        .filter(VendaBalcao.id == venda_id, VendaBalcao.filial_id == filial_id)
+        .filter(
+            VendaBalcao.id == venda_id,
+            tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id),
+        )
         .first()
     )
     if not venda:
@@ -640,7 +648,9 @@ def listar(
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[VendaOut], int]:
-    base = db.query(VendaBalcao).filter(VendaBalcao.filial_id == filial_id)
+    base = db.query(VendaBalcao).filter(
+        tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id)
+    )
     if status_venda:
         base = base.filter(VendaBalcao.status == status_venda)
     if forma_pagamento:
@@ -696,11 +706,14 @@ def cancelar(
     venda.motivo_cancelamento = (motivo or "").strip() or None
     venda.cancelado_em = datetime.now(UTC)
     venda.cancelado_por = usuario_id
-    _baixar_estoque(db, filial_id=filial_id, venda=venda, usuario_id=usuario_id)
+    _baixar_estoque(db, venda=venda, usuario_id=usuario_id)
     _estornar_caixa(db, venda=venda, filial_id=filial_id)
     filial_service.registrar_evento(
         db,
-        filial_id=filial_id,
+        # O evento de sync acompanha a VENDA: o gestor/matriz cancela uma
+        # venda de filial irmã, e o evento precisa ficar na fila da filial
+        # dona do registro (na matriz, a consolidação da filial não veria).
+        filial_id=venda.filial_id,
         entidade="venda_balcao",
         entidade_id=venda.id,
         operacao="UPD",
@@ -723,7 +736,9 @@ def resumo(
     data_inicio: date | None = None,
     data_fim: date | None = None,
 ) -> dict:
-    base = db.query(VendaBalcao).filter(VendaBalcao.filial_id == filial_id)
+    base = db.query(VendaBalcao).filter(
+        tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id)
+    )
     if status_venda:
         base = base.filter(VendaBalcao.status == status_venda)
     if forma_pagamento:

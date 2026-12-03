@@ -152,8 +152,17 @@ def atualizar(
     *,
     filial_id: int | None = None,
     ao_salvar: Callable[[Session, ModelT], None] | None = None,
+    item: ModelT | None = None,
 ) -> ModelT:
-    item = buscar_por_id(db, model, item_id, filial_id=filial_id)
+    """Atualiza o registro.
+
+    `item` permite entregar o registro JÁ validado pelo chamador (escopo
+    próprio) — necessário quando o registro não é localizável pelo filtro
+    padrão de filial (o **gestor/matriz**, cujo `filial_id` é NULO: `IN (...)`
+    nunca casa com NULL).
+    """
+    if item is None:
+        item = buscar_por_id(db, model, item_id, filial_id=filial_id)
     if "filial_id" in dados:
         dados.pop("filial_id")
     for campo, valor in dados.items():
@@ -176,9 +185,15 @@ def desativar(
     *,
     filial_id: int | None = None,
     ao_salvar: Callable[[Session, ModelT], None] | None = None,
+    item: ModelT | None = None,
 ) -> None:
-    """Soft delete: seta `ativo=false` (auditoria preservada — padrão do schema)."""
-    item = buscar_por_id(db, model, item_id, filial_id=filial_id)
+    """Soft delete: seta `ativo=false` (auditoria preservada — padrão do schema).
+
+    `item` permite entregar o registro já validado pelo chamador (ver
+    `atualizar`).
+    """
+    if item is None:
+        item = buscar_por_id(db, model, item_id, filial_id=filial_id)
     if hasattr(item, "ativo"):
         item.ativo = False
     if ao_salvar is not None:

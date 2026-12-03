@@ -3,6 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from sqlalchemy import false as sa_false
 from sqlalchemy import or_
 
 from app.core.security import hash_password
@@ -23,24 +24,43 @@ router = APIRouter(
 )
 
 
-def _escopo(db: DbDep):
-    """Usuários do INQUILINO desta instalação (legado: todos)."""
+def _escopo(db: DbDep, usuario: Usuario | None = None):
+    """Usuários do INQUILINO desta instalação (legado: todos).
+
+    * inquilino com filiais → usuários dessas filiais;
+    * o **gestor/matriz** (`filial_id` NULO) não pertence a nenhuma filial:
+      entra **apenas o próprio usuário autenticado** (é o gestor desta
+      instalação). Contar gestores no banco inteiro faria o gestor do
+      próprio inquilino SUMIR da gestão em multi-tenant (cada empresa tem o
+      seu) — e o gestor de outra empresa nunca entra no recorte;
+    * inquilino SEM filiais (CNPJ configurado, empresa sem filial) → só o
+      próprio gestor — sem filtro, a listagem devolveria os usuários de
+      todas as empresas do banco compartilhado (vazamento);
+    * sem CNPJ (single-tenant legado) → todos (comportamento antigo).
+    """
     consulta = db.query(Usuario)
+    if not tenants.inquilino_configurado():
+        return consulta
+    condicoes = []
     filiais = tenants.filiais_do_tenant(db)
     if filiais:
-        consulta = consulta.filter(Usuario.filial_id.in_(filiais))
-    return consulta
+        condicoes.append(Usuario.filial_id.in_(filiais))
+    if usuario is not None and usuario.filial_id is None:
+        condicoes.append(Usuario.id == usuario.id)
+    if not condicoes:
+        return consulta.filter(sa_false())
+    return consulta.filter(or_(*condicoes))
 
 
-def _buscar_no_escopo(db: DbDep, item_id: int) -> Usuario:
+def _buscar_no_escopo(db: DbDep, item_id: int, usuario: Usuario | None = None) -> Usuario:
     """Busca por id dentro do inquilino; 404 se não pertencer a ele."""
-    usuario = _escopo(db).filter(Usuario.id == item_id).first()
-    if usuario is None:
+    alvo = _escopo(db, usuario).filter(Usuario.id == item_id).first()
+    if alvo is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Usuário não encontrado.",
         )
-    return usuario
+    return alvo
 
 
 def _garantir_nao_auto_lockout(
@@ -71,11 +91,12 @@ def _garantir_nao_auto_lockout(
 @router.get("")
 def lista(
     db: DbDep,
+    usuario: UsuarioDep,
     q: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> ListaResponse[UsuarioOut]:
-    query = _escopo(db)
+    query = _escopo(db, usuario)
     termo = (q or "").strip()
     if termo:
         query = query.filter(
@@ -96,8 +117,12 @@ def lista(
 
 
 @router.get("/{item_id}")
-def detalhe(item_id: int, db: DbDep) -> ItemResponse[UsuarioOut]:
-    return ItemResponse(data=UsuarioOut.model_validate(_buscar_no_escopo(db, item_id)))
+def detalhe(
+    item_id: int, db: DbDep, usuario: UsuarioDep
+) -> ItemResponse[UsuarioOut]:
+    return ItemResponse(
+        data=UsuarioOut.model_validate(_buscar_no_escopo(db, item_id, usuario))
+    )
 
 
 @router.post("")
@@ -111,12 +136,9 @@ def criar_usuario(
     # request não escolhe filial (mesma regra da factory de cadastros).
     # O gestor da matriz (`filial_id` nulo) cria o usuário na MATRIZ do
     # próprio inquilino: usuário sem filial não pertence a nenhuma empresa e
-    # não apareceria na gestão de usuários.
-    dados["filial_id"] = (
-        filial
-        if filial is not None
-        else tenants.filial_matriz_do_tenant(db) or tenants.primeira_filial(db)
-    )
+    # não apareceria na gestão de usuários. Sem matriz do inquilino, a
+    # gravação é recusada (409) em vez de cair na filial de outra empresa.
+    dados["filial_id"] = tenants.filial_de_gravacao(db, filial)
     return ItemResponse(data=UsuarioOut.model_validate(criar(db, Usuario, dados)))
 
 
@@ -129,7 +151,7 @@ def atualizar_usuario(
     authorization: Annotated[str | None, Header()] = None,
 ) -> ItemResponse[UsuarioOut]:
     _garantir_nao_auto_lockout(db, usuario, item_id, body)
-    _buscar_no_escopo(db, item_id)  # 404 se fora do inquilino
+    alvo = _buscar_no_escopo(db, item_id, usuario)  # 404 se fora do inquilino
     dados = body.model_dump(exclude_unset=True)
     # Trocar de filial moveria o usuário para outro inquilino — proibido.
     dados.pop("filial_id", None)
@@ -142,7 +164,9 @@ def atualizar_usuario(
         dados["falhas_login"] = 0
         dados["bloqueado_em"] = None
         dados["primeiro_acesso"] = False
-    atualizado = atualizar(db, Usuario, item_id, dados)
+    # O registro JÁ validado no escopo acima é entregue ao crud: o gestor
+    # (`filial_id` NULO) não é localizável por `IN (filiais do tenant)`.
+    atualizado = atualizar(db, Usuario, item_id, dados, item=alvo)
     if redefine_senha:
         # P13/P16: encerra as demais sessões do alvo, preservando a que executou
         # a operação (um admin resetando a própria senha não perde o acesso).
@@ -160,7 +184,7 @@ def desbloquear_usuario(
     Limpa apenas o estado de lockout (`falhas_login`/`bloqueado_em`); senha e
     primeiro acesso permanecem intactos. Restrito a ADMIN pelo router.
     """
-    alvo = _buscar_no_escopo(db, item_id)  # 404 se fora do inquilino
+    alvo = _buscar_no_escopo(db, item_id, usuario)  # 404 se fora do inquilino
     alvo.falhas_login = 0
     alvo.bloqueado_em = None
     db.commit()
@@ -175,5 +199,5 @@ def remover(item_id: int, db: DbDep, usuario: UsuarioDep) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Você não pode excluir o próprio usuário.",
         )
-    _buscar_no_escopo(db, item_id)  # 404 se fora do inquilino
-    desativar(db, Usuario, item_id)
+    alvo = _buscar_no_escopo(db, item_id, usuario)  # 404 se fora do inquilino
+    desativar(db, Usuario, item_id, item=alvo)

@@ -29,7 +29,7 @@ from app.schemas.movimento import (
     RefacaoIn,
     RepetirIn,
 )
-from app.services import cotacao_service, os_service
+from app.services import cotacao_service, os_service, tenants
 
 router = APIRouter(
     prefix="/os",
@@ -65,7 +65,9 @@ def listar(
     limite = min(max(limit, 1), 200)
     desloc = max(offset, 0)
     hoje = date.today()
-    base = db.query(OrdemServico).filter(OrdemServico.filial_id == filial)
+    base = db.query(OrdemServico).filter(
+        tenants.criterio_filial(db, OrdemServico.filial_id, filial)
+    )
     if status:
         base = base.filter(OrdemServico.status == status)
     if tipo:

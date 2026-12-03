@@ -26,19 +26,34 @@ from app.models.cadastros import Produto
 from app.models.config import PrecoReajusteHistorico
 from app.models.core import Empresa, Filial, Usuario
 from app.models.fiscal import IbsCbsAliquota
+from app.services import tenants
 
 _DUAS_CASAS = Decimal("0.01")
 _MAX_ITENS_PREVIA = 500
 
 
 # --------------------------------------------------------------------- empresa
-def empresa_atual(db: Session, *, filial_id: int) -> Empresa:
-    """Empresa da filial informada (fallback para a primeira empresa ativa)."""
-    filial = db.get(Filial, filial_id)
+def empresa_atual(db: Session, *, filial_id: int | None) -> Empresa:
+    """Empresa da filial informada — sempre a do **inquilino desta instalação**.
+
+    * filial válida → a empresa dela;
+    * filial inexistente (ou gestor/matriz) → a empresa do CNPJ do inquilino;
+    * sem CNPJ configurado (single-tenant legado) → a primeira empresa ativa.
+
+    O fallback global (primeira empresa ativa do banco) nunca é usado quando
+    há inquilino configurado: no Neon compartilhado ele devolveria o cadastro
+    fiscal de OUTRA empresa.
+    """
+    filial = db.get(Filial, filial_id) if filial_id is not None else None
     empresa = None
     if filial is not None and filial.empresa_id:
         empresa = db.get(Empresa, filial.empresa_id)
     if empresa is None:
+        empresa_id = tenants.empresa_id_do_tenant(db)
+        if empresa_id is not None:
+            empresa = db.get(Empresa, empresa_id)
+    if empresa is None and not tenants.inquilino_configurado():
+        # Single-tenant legado: primeira empresa ativa (comportamento antigo).
         empresa = (
             db.query(Empresa)
             .filter(Empresa.ativa.is_(True))
@@ -58,7 +73,7 @@ def empresa_atual(db: Session, *, filial_id: int) -> Empresa:
 _CAMPOS_OBRIGATORIOS = {"razao_social", "cnpj", "ambiente_fiscal", "ativa"}
 
 
-def atualizar_empresa(db: Session, *, filial_id: int, dados: dict) -> Empresa:
+def atualizar_empresa(db: Session, *, filial_id: int | None, dados: dict) -> Empresa:
     empresa = empresa_atual(db, filial_id=filial_id)
     for chave, valor in dados.items():
         if valor is None and chave in _CAMPOS_OBRIGATORIOS:
@@ -185,7 +200,9 @@ def _rotulo_criterio(criterio: str, categoria_id: int | None) -> str:
 def _produtos_da_selecao(
     db: Session, *, filial_id: int, criterio: str, categoria_id: int | None
 ) -> list[Produto]:
-    query = db.query(Produto).filter(Produto.filial_id == filial_id)
+    query = db.query(Produto).filter(
+        tenants.criterio_filial(db, Produto.filial_id, filial_id)
+    )
     if criterio == "categoria":
         query = query.filter(Produto.categoria_id == categoria_id)
     return query.order_by(Produto.nome.asc(), Produto.id.asc()).all()
@@ -291,7 +308,7 @@ def aplicar(
         )
 
     historico = PrecoReajusteHistorico(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         usuario_id=usuario.id,
         tipo_reajuste=tipo_reajuste,
         valor_reajuste=valor,
@@ -313,7 +330,7 @@ def listar_historico(
     db: Session, *, filial_id: int, limit: int = 20, offset: int = 0
 ) -> tuple[list[PrecoReajusteHistorico], int]:
     query = db.query(PrecoReajusteHistorico).filter(
-        PrecoReajusteHistorico.filial_id == filial_id
+        tenants.criterio_filial(db, PrecoReajusteHistorico.filial_id, filial_id)
     )
     total = query.count()
     itens = (

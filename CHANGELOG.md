@@ -9,6 +9,47 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.5.57] - 2026-12-03 — Isolamento por inquilino (multi-tenant) corrigido
+
+### Correção
+
+- **Clientes da matriz sumiam / vazavam entre gráficas**: o filtro de cadastros
+  só valia `filial_id` quando o usuário tinha filial. O usuário da **matriz**
+  (`filial_id` NULO) ficava **sem filtro** (via todas as empresas do banco
+  Neon compartilhado) e a comparação `filial_id == NULL` nunca casava (dados
+  vazios). Agora a matriz/gestor enxerga **todas as filiais do seu próprio
+  inquilino** — e **nunca** as de outra empresa.
+- **Escopo aplicado a todo o sistema**: O.S./orçamentos, vendas de balcão,
+  dashboard, estoque/kardex, financeiro, fiscal, precificação, produção,
+  projetos (Kanban), arte, agenda, backup, transferências e cadastros
+  auxiliares.
+- **Escrita na matriz**: registro criado pelo gestor passa a ser gravado na
+  filial **MATRIZ do seu inquilino** (antes podia ficar com filial NULA ou
+  cair na filial de outra empresa).
+- **Saldo de estoque do gestor**: o saldo lido e o alterado passam a ser o
+  mesmo (antes divergiam — o kardex não batia com o saldo).
+- **Registros derivados seguem o documento de origem** (arte, fiscal, consumo,
+  terceirizado, variação, título a receber, link público).
+- **Transferência de estoque**: destino precisa ser filial da **mesma
+  empresa**; o gestor consegue confirmar/cancelar as transferências do seu
+  inquilino (antes levava 403).
+- **Login e gestão de usuários fail-closed** quando o inquilino configurado
+  não tem filiais (antes caíam em busca global — vazamento).
+- **Estorno de venda pelo gestor**: volta para a filial da venda (antes
+  creditava a matriz e deixava a filial vendedora sem o estoque devolvido).
+- **Gestão de usuários em multi-tenant**: entra o gestor **autenticado** (e
+  só ele) — antes os gestores eram contados no banco inteiro e o do próprio
+  inquilino sumia da lista.
+- **Modo legado (sem CNPJ)**: o gestor volta a gerar variações e a usar o
+  Kanban (antes recebia 404).
+
+### Validação
+
+Backend: 726 passed. Desktop: 628 passed, 4 xfailed. ruff limpo; auditoria
+automática de escopo: 0 funções com filtro cru de filial.
+
+---
+
 ## [0.5.56] - 2026-11-30 — Correção: estação consegue se conectar ao servidor
 
 ### Instalador / Servidor

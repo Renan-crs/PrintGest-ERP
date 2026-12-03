@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cadastros import Produto, ProdutoEstoque
 from app.models.enums import TipoProduto
-from app.services import filial_service
+from app.services import filial_service, tenants
 
 
 def _slug(valor: str | None) -> str:
@@ -34,7 +34,13 @@ def gerar(
     db: Session, *, filial_id: int, dados, usuario_id: int | None = None
 ) -> list[Produto]:
     pai = db.get(Produto, dados.produto_pai_id)
-    if pai is None or pai.filial_id != filial_id:
+    # `filiais_permitidas` → `None` no modo single-tenant legado (sem
+    # restrição). A lista "ou [filial_id]" zeraria o filtro para o gestor
+    # legado (`[None]` não casa com nenhuma filial) e devolveria 404.
+    permitidas = tenants.filiais_permitidas(db, filial_id)
+    if pai is None or (
+        permitidas is not None and pai.filial_id not in permitidas
+    ):
         raise HTTPException(404, "Produto pai não encontrado nesta filial.")
     # Variação é produto acabado com estoque — serviço não pode ser pai.
     if pai.tipo != TipoProduto.PRODUTO:
@@ -65,7 +71,7 @@ def gerar(
                 duplicado = (
                     db.query(Produto.id)
                     .filter(
-                        Produto.filial_id == filial_id,
+                        tenants.criterio_filial(db, Produto.filial_id, filial_id),
                         Produto.codigo_barras == variacao.codigo_barras,
                     )
                     .first()
@@ -84,7 +90,10 @@ def gerar(
             sku = sufixo[:64]
             existe = (
                 db.query(Produto)
-                .filter(Produto.filial_id == filial_id, Produto.sku == sku)
+                .filter(
+                    tenants.criterio_filial(db, Produto.filial_id, filial_id),
+                    Produto.sku == sku,
+                )
                 .first()
             )
             if existe is not None:
@@ -95,7 +104,9 @@ def gerar(
                     if (
                         db.query(ProdutoEstoque.id)
                         .filter(
-                            ProdutoEstoque.filial_id == filial_id,
+                            tenants.criterio_filial(
+                                db, ProdutoEstoque.filial_id, filial_id
+                            ),
                             ProdutoEstoque.produto_id == existe.id,
                         )
                         .first()
@@ -103,13 +114,17 @@ def gerar(
                     ):
                         db.add(
                             ProdutoEstoque(
-                                filial_id=filial_id, produto_id=existe.id, saldo=0
+                                # A variação (e sua posição) fica na filial do
+                                # PRODUTO PAI — é o mesmo catálogo.
+                                filial_id=pai.filial_id,
+                                produto_id=existe.id,
+                                saldo=0,
                             )
                         )
                     # Reativação também replica (antes ficava sem evento).
                     filial_service.registrar_evento(
                         db,
-                        filial_id=filial_id,
+                        filial_id=existe.filial_id,
                         entidade="mestre:produto",
                         entidade_id=existe.id,
                         operacao="UPD",
@@ -131,13 +146,17 @@ def gerar(
                 codigo = f"{sku}-{uuid.uuid4().hex[:8]}"[:30]
                 if (
                     db.query(Produto.id)
-                    .filter(Produto.filial_id == filial_id, Produto.codigo == codigo)
+                    .filter(
+                        tenants.criterio_filial(db, Produto.filial_id, filial_id),
+                        Produto.codigo == codigo,
+                    )
                     .first()
                     is None
                 ):
                     break
             filha = Produto(
-                filial_id=filial_id,
+                # A variação nasce na filial do PRODUTO PAI (mesmo catálogo).
+                filial_id=pai.filial_id,
                 categoria_id=pai.categoria_id,
                 codigo=codigo,
                 sku=sku,
@@ -162,11 +181,20 @@ def gerar(
             )
             db.add(filha)
             db.flush()
-            db.add(ProdutoEstoque(filial_id=filial_id, produto_id=filha.id, saldo=0))
+            db.add(
+                ProdutoEstoque(
+                    filial_id=pai.filial_id,
+                    produto_id=filha.id,
+                    saldo=0,
+                )
+            )
             # Cada variante é um cadastro mestre (matriz → filiais).
             filial_service.registrar_evento(
                 db,
-                filial_id=filial_id,
+                # A variação nasce na filial do pai — o evento de sync
+                # acompanha o registro (na matriz, a consolidação da filial
+                # dona do produto não veria a variante).
+                filial_id=filha.filial_id,
                 entidade="mestre:produto",
                 entidade_id=filha.id,
                 operacao="CRS",
@@ -195,12 +223,15 @@ def propagar_preco(
 ) -> int:
     """Propaga preço/custo/mínimo do pai às variantes ativas (ação explícita)."""
     pai = db.get(Produto, pai_id)
-    if pai is None or pai.filial_id != filial_id:
+    permitidas = tenants.filiais_permitidas(db, filial_id)
+    if pai is None or (
+        permitidas is not None and pai.filial_id not in permitidas
+    ):
         raise HTTPException(404, "Produto pai não encontrado nesta filial.")
     filhas = (
         db.query(Produto)
         .filter(
-            Produto.filial_id == filial_id,
+            tenants.criterio_filial(db, Produto.filial_id, filial_id),
             Produto.produto_pai_id == pai_id,
             Produto.ativo.is_(True),
         )
@@ -212,7 +243,7 @@ def propagar_preco(
         filha.estoque_minimo = pai.estoque_minimo
         filial_service.registrar_evento(
             db,
-            filial_id=filial_id,
+            filial_id=filha.filial_id,
             entidade="mestre:produto",
             entidade_id=filha.id,
             operacao="UPD",
@@ -238,7 +269,7 @@ def buscar_por_sku(db: Session, *, filial_id: int, termo: str) -> Produto | None
     return (
         db.query(Produto)
         .filter(
-            Produto.filial_id == filial_id,
+            tenants.criterio_filial(db, Produto.filial_id, filial_id),
             Produto.ativo.is_(True),
             Produto.tipo == TipoProduto.PRODUTO,
             (

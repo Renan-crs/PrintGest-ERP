@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.models.cadastros import Cliente
 from app.models.enums import StatusAgenda
 from app.models.movimento import Agendamento, OrdemServico
+from app.services import tenants
 
 
 def _base(db: Session, filial_id: int):
@@ -25,7 +26,7 @@ def _base(db: Session, filial_id: int):
         )
         .outerjoin(OrdemServico, Agendamento.ordem_servico_id == OrdemServico.id)
         .outerjoin(Cliente, OrdemServico.cliente_id == Cliente.id)
-        .filter(Agendamento.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, Agendamento.filial_id, filial_id))
     )
 
 
@@ -39,7 +40,10 @@ def _item(ag: Agendamento, os_numero: int | None, cliente_nome: str | None) -> d
 def _buscar(db: Session, filial_id: int, item_id: int) -> Agendamento:
     ag = (
         db.query(Agendamento)
-        .filter(Agendamento.id == item_id, Agendamento.filial_id == filial_id)
+        .filter(
+            Agendamento.id == item_id,
+            tenants.criterio_filial(db, Agendamento.filial_id, filial_id),
+        )
         .first()
     )
     if ag is None:
@@ -96,7 +100,11 @@ def obter(db: Session, *, filial_id: int, item_id: int) -> dict:
 
 
 def criar(db: Session, *, filial_id: int, usuario_id: int, dados: dict) -> dict:
-    ag = Agendamento(**dados, filial_id=filial_id, usuario_id=usuario_id)
+    ag = Agendamento(
+        **dados,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
+        usuario_id=usuario_id,
+    )
     db.add(ag)
     db.commit()
     db.refresh(ag)

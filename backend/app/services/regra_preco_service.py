@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.models.precificacao import RegraPreco, TabelaPreco
 from app.schemas.precificacao import RegraPrecoIn
+from app.services import tenants
 
 ORIGEM_CLIENTE = "tabela_cliente"
 ORIGEM_FILIAL = "tabela_filial"
@@ -47,7 +48,7 @@ def _tabelas_candidatas(
         tabela = (
             db.query(TabelaPreco)
             .filter(
-                TabelaPreco.filial_id == filial_id,
+                tenants.criterio_filial(db, TabelaPreco.filial_id, filial_id),
                 TabelaPreco.cliente_id == cliente_id,
                 TabelaPreco.ativo.is_(True),
             )
@@ -59,7 +60,7 @@ def _tabelas_candidatas(
     tabela = (
         db.query(TabelaPreco)
         .filter(
-            TabelaPreco.filial_id == filial_id,
+            tenants.criterio_filial(db, TabelaPreco.filial_id, filial_id),
             TabelaPreco.cliente_id.is_(None),
             TabelaPreco.padrao.is_(False),
             TabelaPreco.ativo.is_(True),
@@ -72,7 +73,7 @@ def _tabelas_candidatas(
     tabela = (
         db.query(TabelaPreco)
         .filter(
-            TabelaPreco.filial_id == filial_id,
+            tenants.criterio_filial(db, TabelaPreco.filial_id, filial_id),
             TabelaPreco.padrao.is_(True),
             TabelaPreco.ativo.is_(True),
         )

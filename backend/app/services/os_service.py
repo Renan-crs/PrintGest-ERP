@@ -321,7 +321,10 @@ def buscar(db: Session, os_id: int, *, filial_id: int) -> OrdemServico:
             selectinload(OrdemServico.itens),
             selectinload(OrdemServico.itens).selectinload(OrdemServicoItem.cotacoes),
         )
-        .filter(OrdemServico.id == os_id, OrdemServico.filial_id == filial_id)
+        .filter(
+            OrdemServico.id == os_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+        )
         .first()
     )
     if not os_obj:
@@ -344,7 +347,7 @@ def criar(db: Session, *, filial_id: int, usuario_id: int, dados: OsCreate) -> O
     valor_itens, valor_total = _totais(itens, dados.desconto)
     _exigir_cliente_liberado(db, filial_id=filial_id, cliente_id=dados.cliente_id)
     os_obj = OrdemServico(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         tipo=dados.tipo,
         status=StatusOs.ABERTO,
         cliente_id=dados.cliente_id,
@@ -605,7 +608,10 @@ def converter_em_os(
     _exigir_cliente_liberado(db, filial_id=filial_id, cliente_id=orcamento.cliente_id)
 
     nova = OrdemServico(
-        filial_id=filial_id,
+        # A O.S. aprovada nasce na filial do PRÓPRIO orçamento: é ela que a
+        # produção vai executar. O gestor/matriz pode aprovar um orçamento de
+        # filial irmã, mas a O.S. precisa ficar com quem vai produzir.
+        filial_id=orcamento.filial_id,
         tipo=TipoOs.OS,
         status=StatusOs.ABERTO,
         orcamento_origem_id=orcamento.id,
@@ -719,7 +725,8 @@ def _gerar_pedidos_de_compra(
             default=None,
         )
         pedido = PedidoCompra(
-            filial_id=filial_id,
+            # O pedido de compra nasce na filial da O.S. que o originou.
+            filial_id=os_nova.filial_id,
             fornecedor_id=fornecedor_id,
             valor_total=valor_total,
             observacoes=f"Gerado da aprovação da O.S. #{os_nova.id} (item de fornecedor).",
@@ -870,7 +877,8 @@ def repetir_pedido(
         observacoes += f" {origem.observacoes}"
 
     novo = OrdemServico(
-        filial_id=filial_id,
+        # A repetição nasce na filial da O.S. de ORIGEM (mesma produção).
+        filial_id=origem.filial_id,
         tipo=novo_tipo,
         status=StatusOs.ABERTO,
         cliente_id=origem.cliente_id,
@@ -954,7 +962,8 @@ def criar_refacao(
         motivo_txt += f". {origem.observacoes}"
 
     nova = OrdemServico(
-        filial_id=filial_id,
+        # A refação nasce na filial da O.S. de ORIGEM (mesma produção).
+        filial_id=origem.filial_id,
         tipo=TipoOs.OS,
         status=StatusOs.ABERTO,
         cliente_id=origem.cliente_id,

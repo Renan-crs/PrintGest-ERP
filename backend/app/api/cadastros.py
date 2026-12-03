@@ -37,6 +37,7 @@ from app.schemas.cadastros import (
     ProdutoOut,
     ProdutoUpdate,
 )
+from app.services import tenants
 from app.services.auth_service import revogar_sessoes
 from app.services.crud import listar
 from app.services.funcionario_service import criar_com_usuario
@@ -110,7 +111,8 @@ def criar_funcionario(
 ) -> ItemResponse[FuncionarioOut]:
     """Cria funcionário com usuário de login (M3 §3.10 - primeiro acesso)."""
     dados = body.model_dump()
-    dados["filial_id"] = filial
+    # Gestor/matriz grava na filial MATRIZ do próprio inquilino.
+    dados["filial_id"] = tenants.filial_de_gravacao(db, filial)
     funcionario = criar_com_usuario(db, Funcionario, dados)
     return ItemResponse(data=FuncionarioOut.model_validate(funcionario))
 
@@ -137,7 +139,7 @@ def atualizar_funcionario(
         db.query(Funcionario)
         .filter(
             Funcionario.id == item_id,
-            Funcionario.filial_id == filial,
+            tenants.criterio_filial(db, Funcionario.filial_id, filial),
             Funcionario.ativo.is_(True),
         )
         .first()
@@ -159,7 +161,10 @@ def deletar_funcionario(
 ) -> None:
     item = (
         db.query(Funcionario)
-        .filter(Funcionario.id == item_id, Funcionario.filial_id == filial)
+        .filter(
+            Funcionario.id == item_id,
+            tenants.criterio_filial(db, Funcionario.filial_id, filial),
+        )
         .first()
     )
     if item:

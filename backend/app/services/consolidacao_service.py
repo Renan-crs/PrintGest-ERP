@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from app.core import cofre_sync
 from app.models.cadastros import Cliente, Fornecedor, Produto
 from app.models.consolidacao import SyncEstado
-from app.services import filial_service
+from app.services import filial_service, tenants
 
 _MESTRES = ("mestre:produto", "mestre:fornecedor")
 
@@ -51,7 +51,7 @@ def _cursor(db: Session, filial_id: int, entidade: str) -> int:
     linha = (
         db.query(SyncEstado)
         .filter(
-            SyncEstado.filial_id == filial_id,
+            tenants.criterio_filial(db, SyncEstado.filial_id, filial_id),
             SyncEstado.entidade == entidade,
         )
         .first()
@@ -63,13 +63,17 @@ def _salvar_cursor(db: Session, filial_id: int, entidade: str, versao: int) -> N
     linha = (
         db.query(SyncEstado)
         .filter(
-            SyncEstado.filial_id == filial_id,
+            tenants.criterio_filial(db, SyncEstado.filial_id, filial_id),
             SyncEstado.entidade == entidade,
         )
         .first()
     )
     if linha is None:
-        linha = SyncEstado(filial_id=filial_id, entidade=entidade, ultima_versao=versao)
+        linha = SyncEstado(
+            filial_id=tenants.filial_de_gravacao(db, filial_id),
+            entidade=entidade,
+            ultima_versao=versao,
+        )
         db.add(linha)
     else:
         linha.ultima_versao = max(int(linha.ultima_versao), versao)
@@ -128,11 +132,14 @@ def descer_mestres(db: Session, *, filial_id: int, conexao=None) -> dict:
                     coluna_chave = m.codigo if modelo is Produto else m.cpf_cnpj
                     existente = (
                         db.query(modelo)
-                        .filter(m.filial_id == filial_id, coluna_chave == chave)
+                        .filter(
+                            tenants.criterio_filial(db, m.filial_id, filial_id),
+                            coluna_chave == chave,
+                        )
                         .first()
                     )
                     if existente is None:
-                        novo = m(filial_id=filial_id)
+                        novo = m(filial_id=tenants.filial_de_gravacao(db, filial_id))
                         setattr(
                             novo,
                             "codigo" if modelo is Produto else "cpf_cnpj",
@@ -309,7 +316,7 @@ def descer_resolucoes(db: Session, *, filial_id: int, conexao=None) -> dict:
             existente = (
                 db.query(Cliente)
                 .filter(
-                    Cliente.filial_id == filial_id,
+                    tenants.criterio_filial(db, Cliente.filial_id, filial_id),
                     Cliente.cpf_cnpj == documento,
                     Cliente.ativo.is_(True),
                 )
@@ -321,7 +328,7 @@ def descer_resolucoes(db: Session, *, filial_id: int, conexao=None) -> dict:
             )[:2000]
             if existente is None:
                 escolhido_local = Cliente(
-                    filial_id=filial_id,
+                    filial_id=tenants.filial_de_gravacao(db, filial_id),
                     nome_razao=nome,
                     cpf_cnpj=str(documento)[:18],
                     tipo_pessoa=tipo,
@@ -341,7 +348,7 @@ def descer_resolucoes(db: Session, *, filial_id: int, conexao=None) -> dict:
             duplicatas = (
                 db.query(Cliente)
                 .filter(
-                    Cliente.filial_id == filial_id,
+                    tenants.criterio_filial(db, Cliente.filial_id, filial_id),
                     Cliente.cpf_cnpj == documento,
                     Cliente.ativo.is_(True),
                 )

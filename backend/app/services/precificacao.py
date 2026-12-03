@@ -27,6 +27,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy.orm import Session
 
 from app.models.config import PrecoParametro
+from app.services import tenants
 
 _CENTAVOS = Decimal("0.01")
 
@@ -160,7 +161,7 @@ def parametros(
     valores = dict(PARAMETROS_PADRAO)
     linhas = (
         db.query(PrecoParametro)
-        .filter(PrecoParametro.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, PrecoParametro.filial_id, filial_id))
         .filter(
             PrecoParametro.fornecedor_id.is_(None)
             if fornecedor_id is None
@@ -204,7 +205,7 @@ def definir_parametros(
         linha = (
             db.query(PrecoParametro)
             .filter(
-                PrecoParametro.filial_id == filial_id,
+                tenants.criterio_filial(db, PrecoParametro.filial_id, filial_id),
                 PrecoParametro.chave == chave,
                 PrecoParametro.fornecedor_id == fornecedor_id,
             )
@@ -212,7 +213,9 @@ def definir_parametros(
         )
         if linha is None:
             linha = PrecoParametro(
-                filial_id=filial_id, chave=chave, fornecedor_id=fornecedor_id
+                filial_id=tenants.filial_de_gravacao(db, filial_id),
+                chave=chave,
+                fornecedor_id=fornecedor_id,
             )
             db.add(linha)
         linha.valor = pct

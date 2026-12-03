@@ -27,15 +27,18 @@ from app.schemas.producao import (
     FichaConsumoIn,
     FichaConsumoOut,
 )
-from app.services import custo_service, producao_service
+from app.services import custo_service, producao_service, tenants
 
 router = APIRouter(prefix="/producao", tags=["produção"])
 
 
-def _produto_no_escopo(db: Session, produto_id: int, filial_id: int) -> Produto:
+def _produto_no_escopo(db: Session, produto_id: int, filial_id: int | None) -> Produto:
     produto = (
         db.query(Produto)
-        .filter(Produto.id == produto_id, Produto.filial_id == filial_id)
+        .filter(
+            Produto.id == produto_id,
+            tenants.criterio_filial(db, Produto.filial_id, filial_id),
+        )
         .first()
     )
     if produto is None:
@@ -49,7 +52,9 @@ def _produto_no_escopo(db: Session, produto_id: int, filial_id: int) -> Produto:
 def listar_fichas(
     db: DbDep, filial: FilialDep, produto_id: int | None = None
 ) -> ListaResponse[FichaConsumoOut]:
-    query = db.query(FichaConsumo).filter(FichaConsumo.filial_id == filial)
+    query = db.query(FichaConsumo).filter(
+        tenants.criterio_filial(db, FichaConsumo.filial_id, filial)
+    )
     if produto_id is not None:
         query = query.filter(FichaConsumo.produto_id == produto_id)
     itens = query.order_by(FichaConsumo.id.desc()).limit(200).all()
@@ -90,7 +95,10 @@ def criar_ficha(
         )
     ficha = FichaConsumo(
         uuid=str(uuid.uuid4()),
-        filial_id=filial,
+        # A ficha de consumo pertence ao PRODUTO que está sendo produzido
+        # (mesma filial do catálogo): o gestor/matriz não pode criar a ficha
+        # na matriz e deixar o produto (e sua filial) sem a receita.
+        filial_id=produto.filial_id,
         produto_id=produto.id,
         insumo_id=insumo.id,
         quantidade_por_unidade=body.quantidade_por_unidade,
@@ -115,7 +123,10 @@ def encerrar_ficha(
 ) -> ItemResponse[FichaConsumoOut]:
     ficha = (
         db.query(FichaConsumo)
-        .filter(FichaConsumo.id == ficha_id, FichaConsumo.filial_id == filial)
+        .filter(
+            FichaConsumo.id == ficha_id,
+            tenants.criterio_filial(db, FichaConsumo.filial_id, filial),
+        )
         .first()
     )
     if ficha is None:
@@ -155,7 +166,7 @@ def consumo_do_item(
     itens = (
         db.query(OsItemConsumo)
         .filter(
-            OsItemConsumo.filial_id == filial,
+            tenants.criterio_filial(db, OsItemConsumo.filial_id, filial),
             OsItemConsumo.ordem_servico_item_id == item_id,
         )
         .all()

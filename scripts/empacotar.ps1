@@ -19,7 +19,13 @@ param(
     # Mantido por compatibilidade com scripts antigos: o valor NAO altera o
     # pacote — sempre e gerado o instalador unico.
     [ValidateSet("unico", "servidor", "estacao")]
-    [string]$Modo = "unico"
+    [string]$Modo = "unico",
+    # Tag do GitHub Release onde o instalador sera publicado (vai no manifesto
+    # `latest.json`, que e o que o desktop usa para BAIXAR o .exe).
+    # Padrao: "v<versao do app>". Informe a tag real quando ela NAO acompanha
+    # a versao do app (ex.: tags v0.5.57/v0.5.58/v0.5.59 ja existem no repo
+    # -> usar -Tag v0.5.60 para a versao do app 0.5.57).
+    [string]$Tag = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,6 +46,7 @@ foreach ($ferramenta in @($pyDesktop, $pyApi, $iscc)) { if (-not (Test-Path $fer
 # Versao do pacote sai do proprio desktop (fonte unica da verdade).
 $versao = (Select-String -Path (Join-Path $raiz "desktop\printgest\__init__.py") `
     -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
+if ($Tag -eq "") { $Tag = "v$versao" }
 if ($Modo -ne "unico") {
     Write-Host "[i] -Modo $Modo ignorado: este script gera sempre o instalador unico."
 }
@@ -269,13 +276,16 @@ if ($Assinar -ne "") {
 $hashSetup = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
 $manifesto = [ordered]@{
     versao = $versao
+    # "release" = notifica o desktop; "beta"/"alpha" NAO notificam (ambiente
+    # controlado). O desktop so avisa quando o manifesto e mais novo.
+    tipo = "release"
     arquivo = "PrintGest-Setup-$versao$sufixo.exe"
     sha256 = $hashSetup
     data = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
     # URL direta do asset: a pagina da tag devolve HTML e o SHA-256 nunca confere.
-    url = "https://github.com/Renan-crs/PrintGest-ERP/releases/download/v$versao/PrintGest-Setup-$versao$sufixo.exe"
+    url = "https://github.com/Renan-crs/PrintGest-ERP/releases/download/$Tag/PrintGest-Setup-$versao$sufixo.exe"
     # release_url abre no navegador ("Ver atualizacao"); url baixa o .exe.
-    release_url = "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/v$versao"
+    release_url = "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/$Tag"
     notas = @("Instalador unico (Servidor ou Estacao escolhidos no wizard) - sem UAC, dados do cliente preservados.")
 }
 $jsonManifesto = $manifesto | ConvertTo-Json -Depth 4

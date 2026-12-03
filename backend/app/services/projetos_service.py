@@ -48,6 +48,7 @@ from app.models.projetos import (
     Quadro,
     QuadroLista,
 )
+from app.services import tenants
 
 # Precisão das colunas `posicao` (Numeric(24, 12)) — arredonda antes de comparar.
 _PRECISAO = Decimal("0.000000000001")
@@ -102,13 +103,17 @@ def _condicao_visivel(db: Session, usuario: Usuario):
 
 
 def _buscar_cartao(
-    db: Session, usuario: Usuario, cartao_id: int, filial_id: int
+    db: Session, usuario: Usuario, cartao_id: int, filial_id: int | None
 ) -> Cartao:
+    # Mesmo escopo da listagem: o cartão precisa estar no QUADRO visível
+    # (filial do quadro exibido), não apenas em qualquer filial do inquilino.
     cartao = (
         db.query(Cartao)
+        .join(QuadroLista, Cartao.lista_id == QuadroLista.id)
+        .join(Quadro, QuadroLista.quadro_id == Quadro.id)
         .filter(
             Cartao.id == cartao_id,
-            Cartao.filial_id == filial_id,
+            Quadro.filial_id == tenants.filial_efetiva(db, filial_id),
             _condicao_visivel(db, usuario),
         )
         .first()
@@ -125,16 +130,60 @@ def _e_gestor(usuario: Usuario) -> bool:
 # --------------------------------------------------------------------- quadro
 
 
-def obter_quadro(db: Session, filial_id: int) -> Quadro:
+def obter_quadro(db: Session, filial_id: int | None) -> Quadro:
     """Quadro da filial, criando-o com as listas-seed na primeira consulta.
 
     A semente é idempotente e necessária para o quadro renderizar; como a
     migração do módulo é aditiva, ela roda sob um GET (o modo de leitura da
     licença só bloqueia escritas de negócio, não a estrutura do quadro).
+
+    Gestor/matriz (`filial_id` NULO): o quadro é o da **matriz do próprio
+    inquilino** — nunca um quadro sorteado entre as filiais (sem ordem, o
+    `.first()` podia devolver outro quadro a cada chamada). A mesma filial
+    efetiva é usada na listagem de cartões (`listar_cartoes`), para a contagem
+    do quadro e a lista coincidirem.
     """
-    quadro = db.query(Quadro).filter(Quadro.filial_id == filial_id).first()
+    if filial_id is None:
+        ids: list[int] = []
+        matriz = tenants.filial_matriz_do_tenant(db)
+        if matriz is not None:
+            ids = [matriz]
+        elif not tenants.inquilino_configurado():
+            # Single-tenant legado: a primeira filial do banco (o gestor
+            # legado não tem matriz — `filial_efetiva` resolve a mesma).
+            primeira = tenants.primeira_filial(db)
+            ids = [primeira] if primeira else []
+        else:
+            ids = tenants.escopo_filiais(db, filial_id) or []
+        quadro = (
+            db.query(Quadro)
+            .filter(Quadro.filial_id.in_(ids))
+            .order_by(Quadro.id.asc())
+            .first()
+            if ids
+            else None
+        )
+    else:
+        quadro = (
+            db.query(Quadro)
+            .filter(tenants.criterio_filial(db, Quadro.filial_id, filial_id))
+            .order_by(Quadro.id.asc())
+            .first()
+        )
     if quadro is None:
-        quadro = Quadro(filial_id=filial_id, nome="Projetos")
+        # A semente precisa de uma filial: sem matriz do inquilino não há onde
+        # criar o quadro. Numa LEITURA isso vira 404 (o quadro não existe),
+        # não 409 — um GET não pode falhar por causa de um cadastro de escrita.
+        matriz = tenants.filial_efetiva(db, filial_id)
+        if matriz is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=(
+                    "Quadro não encontrado — nenhuma filial da matriz deste "
+                    "inquilino está cadastrada."
+                ),
+            )
+        quadro = Quadro(filial_id=matriz, nome="Projetos")
         db.add(quadro)
         db.flush()
         for indice, (nome, tipo, status_os) in enumerate(_LISTAS_SEED, start=1):
@@ -419,10 +468,19 @@ def listar_cartoes(
     limit: int = 500,
     offset: int = 0,
 ) -> tuple[list[dict], int]:
-    base = db.query(Cartao).filter(
-        Cartao.filial_id == filial_id,
-        Cartao.arquivado.is_(arquivado),
-        _condicao_visivel(db, usuario),
+    # Os cartões pertencem ao QUADRO exibido (um quadro por filial): o
+    # filtro acompanha a filial do quadro — senão o gestor (cujo escopo de
+    # leitura é o inquilino inteiro) veria cartões de filiais irmãs que não
+    # aparecem na contagem do quadro.
+    base = (
+        db.query(Cartao)
+        .join(QuadroLista, Cartao.lista_id == QuadroLista.id)
+        .join(Quadro, QuadroLista.quadro_id == Quadro.id)
+        .filter(
+            Quadro.filial_id == tenants.filial_efetiva(db, filial_id),
+            Cartao.arquivado.is_(arquivado),
+            _condicao_visivel(db, usuario),
+        )
     )
     if lista_id is not None:
         base = base.filter(Cartao.lista_id == lista_id)
@@ -469,7 +527,7 @@ def criar_cartao(db: Session, *, usuario: Usuario, filial_id: int, dados: dict) 
         )
     posicoes = _posicoes_cartao(db, lista.id)
     cartao = Cartao(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         lista_id=lista.id,
         posicao=_posicao_para_indice(posicoes, len(posicoes)),
         titulo=dados["titulo"],
@@ -807,7 +865,7 @@ def _etiqueta_dict(etiqueta: Etiqueta) -> dict:
 def listar_etiquetas(db: Session, filial_id: int) -> list[dict]:
     linhas = (
         db.query(Etiqueta)
-        .filter(Etiqueta.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, Etiqueta.filial_id, filial_id))
         .order_by(Etiqueta.criado_em.asc(), Etiqueta.id.asc())
         .all()
     )
@@ -816,7 +874,9 @@ def listar_etiquetas(db: Session, filial_id: int) -> list[dict]:
 
 def criar_etiqueta(db: Session, *, filial_id: int, dados: dict) -> dict:
     etiqueta = Etiqueta(
-        filial_id=filial_id, nome=dados.get("nome") or None, cor=dados["cor"]
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
+        nome=dados.get("nome") or None,
+        cor=dados["cor"],
     )
     db.add(etiqueta)
     db.commit()
@@ -827,7 +887,10 @@ def criar_etiqueta(db: Session, *, filial_id: int, dados: dict) -> dict:
 def _buscar_etiqueta(db: Session, filial_id: int, etiqueta_id: int) -> Etiqueta:
     etiqueta = (
         db.query(Etiqueta)
-        .filter(Etiqueta.id == etiqueta_id, Etiqueta.filial_id == filial_id)
+        .filter(
+            Etiqueta.id == etiqueta_id,
+            tenants.criterio_filial(db, Etiqueta.filial_id, filial_id),
+        )
         .first()
     )
     if etiqueta is None:

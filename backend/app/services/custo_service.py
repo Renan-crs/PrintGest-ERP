@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cadastros import Produto
 from app.models.producao import FichaConsumo
+from app.services import tenants
 
 _CENTAVOS = Decimal("0.01")
 _QUATRO = Decimal("0.0001")
@@ -83,7 +84,7 @@ def fichas_vigentes(
     return (
         db.query(FichaConsumo)
         .filter(
-            FichaConsumo.filial_id == filial_id,
+            tenants.criterio_filial(db, FichaConsumo.filial_id, filial_id),
             FichaConsumo.produto_id == produto_id,
             FichaConsumo.ativo.is_(True),
             FichaConsumo.vigencia_inicio <= agora,
@@ -104,10 +105,16 @@ def calcular_custo_no_banco(
     if not fichas:
         return Decimal("0.0000"), [], []
     ids = {f.insumo_id for f in fichas}
+    # Escopo resolvido UMA vez (fora do loop): `filiais_permitidas` consulta o
+    # banco/cofre — chamá-lo por insumo virava N+1 no cálculo de custo.
+    # `None` = modo single-tenant legado (sem restrição de filial).
+    permitidos = tenants.filiais_permitidas(db, filial_id)
     custos: dict[int, Decimal] = {}
     for insumo_id in ids:
         insumo = db.get(Produto, insumo_id)
-        if insumo is not None and insumo.filial_id == filial_id:
+        if insumo is not None and (
+            permitidos is None or insumo.filial_id in permitidos
+        ):
             custos[insumo_id] = _decimal(insumo.preco_custo or 0)
     return calcular_custo_unitario(fichas, custos)
 
@@ -125,10 +132,15 @@ def custo_e_margem(
     fichas = fichas_vigentes(db, filial_id=filial_id, produto_id=produto_id)
     if not fichas:
         return None, None
+    # Escopo resolvido UMA vez (fora do loop) — evita N+1 no banco.
+    # `None` = modo single-tenant legado (sem restrição de filial).
+    permitidos = tenants.filiais_permitidas(db, filial_id)
     custos: dict[int, Decimal] = {}
     for insumo_id in {f.insumo_id for f in fichas}:
         insumo = db.get(Produto, insumo_id)
-        if insumo is not None and insumo.filial_id == filial_id:
+        if insumo is not None and (
+            permitidos is None or insumo.filial_id in permitidos
+        ):
             custos[insumo_id] = _decimal(insumo.preco_custo or 0)
     custo, _, _ = calcular_custo_unitario(fichas, custos)
     return custo, calcular_margem_bruta(preco_unitario, custo)

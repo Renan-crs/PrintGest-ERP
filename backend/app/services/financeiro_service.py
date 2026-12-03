@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.models.cadastros import Cliente, Fornecedor
 from app.models.enums import StatusCaixa, StatusConta, TipoMovCaixa
 from app.models.financeiro import Caixa, ContaPagar, ContaReceber, MovimentoCaixa
+from app.services import tenants
 
 _TWO = Decimal("0.01")
 _ENTRADAS = (TipoMovCaixa.ENTRADA, TipoMovCaixa.SUPRIMENTO)
@@ -35,7 +36,7 @@ def caixa_aberto(db: Session, *, filial_id: int, usuario_id: int) -> Caixa | Non
     return (
         db.query(Caixa)
         .filter(
-            Caixa.filial_id == filial_id,
+            tenants.criterio_filial(db, Caixa.filial_id, filial_id),
             Caixa.usuario_id == usuario_id,
             Caixa.status == StatusCaixa.ABERTO,
         )
@@ -80,7 +81,7 @@ def abrir_caixa(db: Session, *, filial_id: int, usuario_id: int, dados) -> Caixa
             detail="Já existe um caixa aberto para este usuário. Feche-o antes de abrir outro.",
         )
     caixa = Caixa(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         usuario_id=usuario_id,
         status=StatusCaixa.ABERTO,
         valor_abertura=_q(dados.valor_abertura),
@@ -106,7 +107,8 @@ def _obter_caixa(
     db: Session, caixa_id: int, filial_id: int, usuario_id: int | None = None
 ) -> Caixa:
     consulta = db.query(Caixa).filter(
-        Caixa.id == caixa_id, Caixa.filial_id == filial_id
+        Caixa.id == caixa_id,
+        tenants.criterio_filial(db, Caixa.filial_id, filial_id),
     )
     # Caixa é por usuário: ninguém mexe no caixa de outro operador da filial.
     if usuario_id is not None:
@@ -214,7 +216,7 @@ def _contas_receber_query(db: Session, filial_id: int):
     return (
         db.query(ContaReceber, Cliente.nome_razao)
         .outerjoin(Cliente, ContaReceber.cliente_id == Cliente.id)
-        .filter(ContaReceber.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, ContaReceber.filial_id, filial_id))
     )
 
 
@@ -265,7 +267,7 @@ def listar_contas_pagar(
     query = (
         db.query(ContaPagar, Fornecedor.nome_razao)
         .outerjoin(Fornecedor, ContaPagar.fornecedor_id == Fornecedor.id)
-        .filter(ContaPagar.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, ContaPagar.filial_id, filial_id))
     )
     if status_conta is not None:
         query = query.filter(ContaPagar.status == status_conta)
@@ -295,7 +297,10 @@ def listar_contas_pagar(
 def _obter_conta(db: Session, model, item_id: int, filial_id: int):
     conta = (
         db.query(model)
-        .filter(model.id == item_id, model.filial_id == filial_id)
+        .filter(
+            model.id == item_id,
+            tenants.criterio_filial(db, model.filial_id, filial_id),
+        )
         .first()
     )
     if conta is None:

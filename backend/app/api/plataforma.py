@@ -33,6 +33,7 @@ from app.services import (
     estacao_service,
     filial_service,
     sync_service,
+    tenants,
 )
 
 router = APIRouter(prefix="/plataforma", tags=["plataforma"])
@@ -61,7 +62,7 @@ def atualizar_filial(
     usuario: UsuarioDep,
     _=admin,
 ):
-    if item_id != filial:
+    if item_id != tenants.filial_de_gravacao(db, filial):
         # Papel/instalação são da instalação local; não alterar outra filial.
         from fastapi import HTTPException
 

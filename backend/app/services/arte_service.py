@@ -26,6 +26,7 @@ from app.models.movimento import (
     LinkPublico,
     OrdemServico,
 )
+from app.services import tenants
 
 # Extensões permitidas (§3.5: "extensões executáveis bloqueadas")
 _EXTENSOES_BLOQUEADAS = {
@@ -81,7 +82,10 @@ def enviar_versao(
     """Faz upload de uma nova versão da arte (v1, v2… — auto-incremento)."""
     os_obj = (
         db.query(OrdemServico)
-        .filter(OrdemServico.id == os_id, OrdemServico.filial_id == filial_id)
+        .filter(
+            OrdemServico.id == os_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+        )
         .first()
     )
     if not os_obj:
@@ -108,7 +112,11 @@ def enviar_versao(
     destino.write_bytes(conteudo)
 
     versao = ArteVersao(
-        filial_id=filial_id,
+        # A versão da arte fica na filial da PRÓPRIA O.S. (é a dona do
+        # arquivo): o gestor/matriz pode enviar arte de uma O.S. de filial
+        # irmã, mas a versão precisa nascer junto — na matriz, a filial da
+        # O.S. não enxergaria a versão (filtro por filial).
+        filial_id=os_obj.filial_id,
         os_id=os_id,
         versao=proxima,
         nome_arquivo=nome_arquivo,  # safe filename for display
@@ -155,7 +163,10 @@ def listar_versoes(db: Session, *, os_id: int, filial_id: int) -> list[ArteVersa
     return (
         db.query(ArteVersao)
         .join(OrdemServico)
-        .filter(ArteVersao.os_id == os_id, OrdemServico.filial_id == filial_id)
+        .filter(
+            ArteVersao.os_id == os_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+        )
         .order_by(ArteVersao.versao.desc())
         .all()
     )
@@ -174,7 +185,10 @@ def registrar_decisao(
     """Registra a decisão do cliente sobre uma versão (aprovada / ajuste)."""
     versao = (
         db.query(ArteVersao)
-        .filter(ArteVersao.id == versao_id, ArteVersao.filial_id == filial_id)
+        .filter(
+            ArteVersao.id == versao_id,
+            tenants.criterio_filial(db, ArteVersao.filial_id, filial_id),
+        )
         .first()
     )
     if not versao:
@@ -187,7 +201,8 @@ def registrar_decisao(
         )
 
     aprovacao = ArteAprovacao(
-        filial_id=filial_id,
+        # A decisão fica na filial da VERSÃO (mesma filial da O.S.).
+        filial_id=versao.filial_id,
         versao_id=versao_id,
         decisao=decisao.value,
         comentarios=comentarios,
@@ -244,10 +259,28 @@ def gerar_link(
 
     O relay hospedado (D-03) resolve o token; aqui ficam o token e a
     expiração. Uso único: quando `usado=True`, o token morre.
+
+    O link nasce na filial da PRÓPRIA O.S. (é a dona do arquivo): o
+    gestor/matriz pode gerar prova de uma O.S. de filial irmã, mas o link
+    precisa ficar junto da O.S. — e a O.S. precisa existir no escopo do
+    usuário (sem isso, dava para gerar link para O.S. de outra empresa).
     """
+    os_obj = (
+        db.query(OrdemServico)
+        .filter(
+            OrdemServico.id == os_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+        )
+        .first()
+    )
+    if os_obj is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ordem de serviço não encontrada.",
+        )
     token = secrets.token_urlsafe(32)
     link = LinkPublico(
-        filial_id=filial_id,
+        filial_id=os_obj.filial_id,
         os_id=os_id,
         token=token,
         tipo=tipo.value,

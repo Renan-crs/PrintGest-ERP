@@ -39,7 +39,7 @@ from app.schemas.dashboard import (
     DashboardResumoOut,
     DashboardVendaDiaOut,
 )
-from app.services import estoque_service, financeiro_service
+from app.services import estoque_service, financeiro_service, tenants
 
 _NAO_ENTREGUE = (StatusOs.ENTREGUE, StatusOs.CANCELADO, StatusOs.CONVERTIDO)
 
@@ -52,7 +52,7 @@ def _contar_os(db: Session, filial_id: int, status: StatusOs) -> int:
     return (
         db.query(func.count(OrdemServico.id))
         .filter(
-            OrdemServico.filial_id == filial_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
             OrdemServico.tipo == TipoOs.OS,
             OrdemServico.status == status,
         )
@@ -66,7 +66,7 @@ def _contar_orcamentos_aguardando_aprovacao(db: Session, filial_id: int) -> int:
     return (
         db.query(func.count(OrdemServico.id))
         .filter(
-            OrdemServico.filial_id == filial_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
             OrdemServico.tipo == TipoOs.ORCAMENTO,
             OrdemServico.status == StatusOs.AGUARDANDO_APROVACAO,
         )
@@ -80,7 +80,7 @@ def _artes_aguardando_cliente(db: Session, filial_id: int, agora: datetime) -> i
     return (
         db.query(func.count(LinkPublico.id))
         .filter(
-            LinkPublico.filial_id == filial_id,
+            tenants.criterio_filial(db, LinkPublico.filial_id, filial_id),
             LinkPublico.tipo == TipoLinkPublico.PROVA,
             LinkPublico.usado.is_(False),
             LinkPublico.expira_em > agora,
@@ -94,7 +94,7 @@ def _somar_saldo_pagar(
     db: Session, filial_id: int, *, no_dia: date | None = None
 ) -> Decimal:
     filtros = [
-        ContaPagar.filial_id == filial_id,
+        tenants.criterio_filial(db, ContaPagar.filial_id, filial_id),
         ContaPagar.status == StatusConta.ABERTA,
     ]
     if no_dia is not None:
@@ -117,7 +117,7 @@ def _nfce_rejeitadas(db: Session, filial_id: int) -> int:
     return (
         db.query(func.count(DocumentoFiscal.id))
         .filter(
-            DocumentoFiscal.filial_id == filial_id,
+            tenants.criterio_filial(db, DocumentoFiscal.filial_id, filial_id),
             DocumentoFiscal.modelo == ModeloFiscal.NFCE,
             DocumentoFiscal.status == StatusFiscal.REJEITADO,
         )
@@ -130,7 +130,7 @@ def _contar_os_atrasadas(db: Session, filial_id: int, hoje: date) -> int:
     return (
         db.query(func.count(OrdemServico.id))
         .filter(
-            OrdemServico.filial_id == filial_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
             OrdemServico.tipo == TipoOs.OS,
             OrdemServico.data_previsao_entrega.is_not(None),
             OrdemServico.data_previsao_entrega < hoje,
@@ -148,7 +148,7 @@ def _vendas_no_dia(db: Session, filial_id: int, dia: date) -> tuple[int, Decimal
             func.coalesce(func.sum(VendaBalcao.valor_total), 0),
         )
         .filter(
-            VendaBalcao.filial_id == filial_id,
+            tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id),
             VendaBalcao.status == StatusVenda.OK,
             VendaBalcao.data_venda == dia,
         )
@@ -168,7 +168,7 @@ def _vendas_ultimos_dias(
             func.coalesce(func.sum(VendaBalcao.valor_total), 0),
         )
         .filter(
-            VendaBalcao.filial_id == filial_id,
+            tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id),
             VendaBalcao.status == StatusVenda.OK,
             VendaBalcao.data_venda >= inicio,
             VendaBalcao.data_venda <= hoje,
@@ -197,7 +197,7 @@ def _somar_saldo_receber(
     (atrasado). Sem filtro, soma todo o saldo em aberto da filial.
     """
     filtros = [
-        ContaReceber.filial_id == filial_id,
+        tenants.criterio_filial(db, ContaReceber.filial_id, filial_id),
         ContaReceber.status == StatusConta.ABERTA,
     ]
     if no_dia is not None:
@@ -236,7 +236,7 @@ def _previsto_por_dia(
             ),
         )
         .filter(
-            ContaReceber.filial_id == filial_id,
+            tenants.criterio_filial(db, ContaReceber.filial_id, filial_id),
             ContaReceber.status == StatusConta.ABERTA,
             ContaReceber.vencimento >= hoje,
             ContaReceber.vencimento <= fim,
@@ -259,7 +259,7 @@ def _entregas_do_dia(
         db.query(OrdemServico)
         .options(joinedload(OrdemServico.cliente), selectinload(OrdemServico.itens))
         .filter(
-            OrdemServico.filial_id == filial_id,
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
             OrdemServico.tipo == TipoOs.OS,
             OrdemServico.data_previsao_entrega.is_not(None),
             OrdemServico.data_previsao_entrega <= hoje,

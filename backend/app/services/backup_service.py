@@ -23,21 +23,33 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.plataforma import BackupConfig, TermoBackup
+from app.services import tenants
 
 _TERMO_VERSAO = "1.0"
 
 
 def _config(db: Session, filial_id: int, criar: bool = True) -> BackupConfig | None:
-    cfg = db.query(BackupConfig).filter(BackupConfig.filial_id == filial_id).first()
+    cfg = (
+        db.query(BackupConfig)
+        .filter(tenants.criterio_filial(db, BackupConfig.filial_id, filial_id))
+        .first()
+    )
     if cfg is None and criar:
-        cfg = BackupConfig(filial_id=filial_id, horario="02:00", retencao_dias=14)
+        cfg = BackupConfig(
+            filial_id=tenants.filial_de_gravacao(db, filial_id),
+            horario="02:00",
+            retencao_dias=14,
+        )
         db.add(cfg)
         db.flush()
     return cfg
 
 
 def obter(db: Session, *, filial_id: int) -> dict:
-    cfg = _config(db, filial_id)
+    # Leitura pura: NÃO cria a config (a semente é da escrita `configurar`).
+    # Criar no GET levantaria 409 num inquilino sem matriz — um GET não pode
+    # falhar por causa de um cadastro de escrita ausente.
+    cfg = _config(db, filial_id, criar=False)
     if cfg is None:
         return {}
     return {
@@ -81,7 +93,7 @@ def configurar(db: Session, *, filial_id: int, dados: dict) -> dict:
 def termo(db: Session, *, filial_id: int) -> dict:
     atual = (
         db.query(TermoBackup)
-        .filter(TermoBackup.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, TermoBackup.filial_id, filial_id))
         .order_by(TermoBackup.aceito_em.desc(), TermoBackup.id.desc())
         .first()
     )
@@ -107,7 +119,7 @@ def aceitar_termo(
     if aceito is False:
         # RF-LG-02: desativar — auditoria registra a retratação.
         registro = TermoBackup(
-            filial_id=filial_id,
+            filial_id=tenants.filial_de_gravacao(db, filial_id),
             versao=versao,
             aceito=False,
             usuario_id=usuario_id,
@@ -120,7 +132,7 @@ def aceitar_termo(
     assert cfg is not None  # criar=True
     cfg.neon_espelho = True
     registro = TermoBackup(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         versao=versao or _TERMO_VERSAO,
         aceito=True,
         usuario_id=usuario_id,

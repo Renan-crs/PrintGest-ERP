@@ -21,9 +21,36 @@ from sqlalchemy.orm import Session
 from app.models.cadastros import Cliente
 from app.models.enums import StatusCaixa, StatusConta, TipoMovCaixa
 from app.models.financeiro import Caixa, ContaReceber, MovimentoCaixa
+from app.models.movimento import OrdemServico, VendaBalcao
+from app.services import tenants
 
 _TWO = Decimal("0.01")
 _CEM = Decimal(100)
+
+
+def _filial_da_origem(
+    db: Session,
+    *,
+    filial_id: int | None,
+    ordem_servico_id: int | None,
+    venda_balcao_id: int | None,
+) -> int:
+    """Filial do título a receber: a da O.S./venda de ORIGEM.
+
+    O lançamento financeiro acompanha o documento que o originou — o
+    gestor/matriz que approve um orçamento de filial irmã não pode deixar o
+    título a receber na matriz (a filial da venda não o enxergaria).
+    Sem origem (avulso), vale a filial efetiva do usuário.
+    """
+    if ordem_servico_id:
+        os_obj = db.get(OrdemServico, ordem_servico_id)
+        if os_obj is not None:
+            return os_obj.filial_id
+    if venda_balcao_id:
+        venda = db.get(VendaBalcao, venda_balcao_id)
+        if venda is not None:
+            return venda.filial_id
+    return tenants.filial_de_gravacao(db, filial_id)
 
 
 def _q(valor: Decimal) -> Decimal:
@@ -91,8 +118,14 @@ def exigir_e_registrar(
         )
 
     descricao = f"Adiantamento — {documento} ({rotulo})"
-    conta = ContaReceber(
+    filial_origem = _filial_da_origem(
+        db,
         filial_id=filial_id,
+        ordem_servico_id=ordem_servico_id,
+        venda_balcao_id=venda_balcao_id,
+    )
+    conta = ContaReceber(
+        filial_id=filial_origem,
         cliente_id=cliente.id,
         ordem_servico_id=ordem_servico_id,
         venda_balcao_id=venda_balcao_id,
@@ -110,7 +143,7 @@ def exigir_e_registrar(
     caixa = (
         db.query(Caixa)
         .filter(
-            Caixa.filial_id == filial_id,
+            tenants.criterio_filial(db, Caixa.filial_id, filial_id),
             Caixa.usuario_id == usuario_id,
             Caixa.status == StatusCaixa.ABERTO,
         )
@@ -151,6 +184,12 @@ def registrar_saldo_devedor(
     total = _q(Decimal(valor or 0))
     if total <= 0:
         return []
+    filial_origem = _filial_da_origem(
+        db,
+        filial_id=filial_id,
+        ordem_servico_id=ordem_servico_id,
+        venda_balcao_id=venda_balcao_id,
+    )
     quantidade = max(int(parcelas or 1), 1)
     parcela_base = _q(total / quantidade)
     contas: list[ContaReceber] = []
@@ -162,7 +201,7 @@ def registrar_saldo_devedor(
             else parcela_base
         )
         conta = ContaReceber(
-            filial_id=filial_id,
+            filial_id=filial_origem,
             cliente_id=cliente_id,
             venda_balcao_id=venda_balcao_id,
             ordem_servico_id=ordem_servico_id,

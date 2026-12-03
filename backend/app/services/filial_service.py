@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.core import cnpj as cnpj_util
 from app.models.core import Filial
 from app.models.plataforma import EventoSync
+from app.services import tenants
 
 PAPEL_MATRIZ = "MATRIZ"
 PAPEL_FILIAL = "FILIAL"
@@ -44,12 +45,31 @@ def _filial(db: Session, filial_id: int) -> Filial:
     return filial
 
 
-def listar(db: Session, *, filial_id: int) -> list[dict]:
-    """Filiais da MESMA empresa do tenant (nunca de outra empresa)."""
-    atual = _filial(db, filial_id)
+def listar(db: Session, *, filial_id: int | None) -> list[dict]:
+    """Filiais do MESMO inquilino (nunca de outra empresa).
+
+    A instalação serve UM inquilino: com CNPJ configurado, a lista é a das
+    filiais da empresa desse CNPJ — mesmo que o usuário venha de outra filial.
+    Sem CNPJ (single-tenant legado), é a lista da empresa da filial atual.
+
+    Gestor/matriz (`filial_id` NULO): a referência é a MATRIZ do próprio
+    inquilino (sem matriz, a lista fica vazia — nunca a de outra empresa).
+    """
+    if tenants.inquilino_configurado():
+        empresa_id = tenants.empresa_id_do_tenant(db)
+        if empresa_id is None:
+            return []
+        atual_id = (
+            filial_id if filial_id is not None else tenants.filial_matriz_do_tenant(db)
+        )
+    else:
+        atual_id = tenants.filial_de_gravacao(db, filial_id)
+        if atual_id is None:
+            return []
+        empresa_id = _filial(db, atual_id).empresa_id
     linhas = (
         db.query(Filial)
-        .filter(Filial.empresa_id == atual.empresa_id)
+        .filter(Filial.empresa_id == empresa_id)
         .order_by(Filial.id)
         .all()
     )
@@ -63,7 +83,7 @@ def listar(db: Session, *, filial_id: int) -> list[dict]:
             "papel": f.papel,
             "ativa": f.ativa,
             "criada_em": f.created_at,
-            "_local": f.id == filial_id,
+            "_local": f.id == atual_id,
             **_tipo_de_estabelecimento(f),
         }
         for f in linhas
@@ -133,7 +153,7 @@ def vincular_instalacao(
 def _proximo_seq(db: Session, filial_id: int) -> int:
     atual = (
         db.query(func.coalesce(func.max(EventoSync.seq), 0))
-        .filter(EventoSync.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, EventoSync.filial_id, filial_id))
         .scalar()
     )
     return int(atual or 0) + 1
@@ -160,7 +180,7 @@ def registrar_evento(
         return existente
     evento = EventoSync(
         uuid=chave,
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         entidade=entidade,
         entidade_id=entidade_id,
         operacao=operacao,
@@ -180,7 +200,9 @@ def eventos(
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[EventoSync], int]:
-    query = db.query(EventoSync).filter(EventoSync.filial_id == filial_id)
+    query = db.query(EventoSync).filter(
+        tenants.criterio_filial(db, EventoSync.filial_id, filial_id)
+    )
     if pendentes is True:
         query = query.filter(EventoSync.enviado_em.is_(None))
     elif pendentes is False:
@@ -199,7 +221,7 @@ def marcar_enviados(db: Session, *, filial_id: int, uuids: list[str]) -> int:
     n = (
         db.query(EventoSync)
         .filter(
-            EventoSync.filial_id == filial_id,
+            tenants.criterio_filial(db, EventoSync.filial_id, filial_id),
             EventoSync.uuid.in_(uuids),
             EventoSync.enviado_em.is_(None),
         )
@@ -213,13 +235,13 @@ def defasagem(db: Session, *, filial_id: int) -> dict:
     """Último evento enviado — usado no painel de saúde."""
     ultimo = (
         db.query(func.max(EventoSync.enviado_em))
-        .filter(EventoSync.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, EventoSync.filial_id, filial_id))
         .scalar()
     )
     pendentes = (
         db.query(func.count(EventoSync.id))
         .filter(
-            EventoSync.filial_id == filial_id,
+            tenants.criterio_filial(db, EventoSync.filial_id, filial_id),
             EventoSync.enviado_em.is_(None),
         )
         .scalar()

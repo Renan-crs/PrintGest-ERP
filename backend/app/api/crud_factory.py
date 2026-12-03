@@ -39,10 +39,12 @@ def _normalizar(
     Usuário da **matriz**/gestor (`filial_id` nulo) grava na MATRIZ do próprio
     inquilino: registro com filial NULL não pertence a ninguém e sumiria das
     listas da empresa (e da fila de consolidação).
+
+    Sem matriz do inquilino (CNPJ configurado, mas empresa sem filiais), a
+    gravação é RECUSADA (409) — o fallback "primeira filial do banco" gravaria
+    na filial de outra empresa do banco compartilhado.
     """
-    if filial_id is None:
-        filial_id = tenants.filial_matriz_do_tenant(db) or tenants.primeira_filial(db)
-    dados["filial_id"] = filial_id
+    dados["filial_id"] = tenants.filial_de_gravacao(db, filial_id)
     return dados
 
 

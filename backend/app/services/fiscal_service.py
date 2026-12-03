@@ -29,7 +29,7 @@ from app.models.core import Empresa, Filial
 from app.models.enums import ModeloFiscal, StatusFiscal, StatusVenda
 from app.models.fiscal import DocumentoFiscal, FiscalEvento
 from app.models.movimento import OrdemServico, VendaBalcao
-from app.services import config_service
+from app.services import config_service, tenants
 from app.services.fiscal_gateway import FiscalGateway, GatewayNaoConfigurado
 
 _STATUS_PENDENTES = (
@@ -100,7 +100,7 @@ def _base(db: Session, filial_id: int):
     return (
         db.query(DocumentoFiscal, Cliente.nome_razao)
         .outerjoin(Cliente, DocumentoFiscal.cliente_id == Cliente.id)
-        .filter(DocumentoFiscal.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, DocumentoFiscal.filial_id, filial_id))
     )
 
 
@@ -164,7 +164,10 @@ def obter_documento(db: Session, *, item_id: int, filial_id: int) -> dict:
 def _doc(db: Session, *, item_id: int, filial_id: int) -> DocumentoFiscal:
     doc = (
         db.query(DocumentoFiscal)
-        .filter(DocumentoFiscal.id == item_id, DocumentoFiscal.filial_id == filial_id)
+        .filter(
+            DocumentoFiscal.id == item_id,
+            tenants.criterio_filial(db, DocumentoFiscal.filial_id, filial_id),
+        )
         .first()
     )
     if doc is None:
@@ -194,7 +197,7 @@ def _gateway(db, filial_id: int) -> FiscalGateway:
             integracao = (
                 db.query(Integracao)
                 .filter(
-                    Integracao.filial_id == filial_id,
+                    tenants.criterio_filial(db, Integracao.filial_id, filial_id),
                     Integracao.tipo == TipoIntegracao.FISCAL,
                     Integracao.ativo.is_(True),
                 )
@@ -205,13 +208,31 @@ def _gateway(db, filial_id: int) -> FiscalGateway:
     return FiscalGateway(integracao=integracao, db=db, filial_id=filial_id)
 
 
+def _filial_do_gateway(db, filial_id: int | None) -> int:
+    """Filial efetiva do gateway fiscal.
+
+    O gestor/matriz (`filial_id` NULO) usava a filial **0** — e a integração
+    fiscal da matriz (única forma de o gateway achar a credencial no cofre)
+    ficava invisível. Agora ele resolve a matriz do próprio inquilino.
+    """
+    if filial_id is not None:
+        return filial_id
+    if db is None:
+        return 0
+    try:
+        return tenants.filial_de_gravacao(db, None) or 0
+    except HTTPException:
+        return 0
+
+
 def gateway_configurado(db=None, filial_id: int | None = None) -> bool:
-    return _gateway(db, filial_id or 0).configurado
+    return _gateway(db, _filial_do_gateway(db, filial_id)).configurado
 
 
 def gateway_disponivel(db=None, filial_id: int | None = None) -> bool:
-    gateway = _gateway(db, filial_id or 0)
-    chave = (filial_id or 0, gateway.base_url)
+    efetiva = _filial_do_gateway(db, filial_id)
+    gateway = _gateway(db, efetiva)
+    chave = (efetiva, gateway.base_url)
     agora = time.monotonic()
     entrada = _DISPONIBILIDADE.get(chave)
     if entrada and agora - entrada[0] < _CACHE_DISPONIBILIDADE_SEGUNDOS:
@@ -222,7 +243,7 @@ def gateway_disponivel(db=None, filial_id: int | None = None) -> bool:
 
 
 def gateway_info(db=None, filial_id: int | None = None) -> dict:
-    gateway = _gateway(db, filial_id or 0)
+    gateway = _gateway(db, _filial_do_gateway(db, filial_id))
     configurado = gateway.configurado
     if not configurado:
         disponivel = False
@@ -255,7 +276,7 @@ def resumo(db: Session, *, filial_id: int) -> dict:
         for chave, total in db.query(
             DocumentoFiscal.status, func.count(DocumentoFiscal.id)
         )
-        .filter(DocumentoFiscal.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, DocumentoFiscal.filial_id, filial_id))
         .group_by(DocumentoFiscal.status)
         .all()
     }
@@ -264,7 +285,7 @@ def resumo(db: Session, *, filial_id: int) -> dict:
         for chave, total in db.query(
             DocumentoFiscal.modelo, func.count(DocumentoFiscal.id)
         )
-        .filter(DocumentoFiscal.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, DocumentoFiscal.filial_id, filial_id))
         .group_by(DocumentoFiscal.modelo)
         .all()
     }
@@ -273,7 +294,7 @@ def resumo(db: Session, *, filial_id: int) -> dict:
     em_contingencia = (
         db.query(func.count(DocumentoFiscal.id))
         .filter(
-            DocumentoFiscal.filial_id == filial_id,
+            tenants.criterio_filial(db, DocumentoFiscal.filial_id, filial_id),
             DocumentoFiscal.contingencia.is_(True),
         )
         .scalar()
@@ -306,7 +327,7 @@ def registrar_evento(
     criado_por: int | None = None,
 ) -> FiscalEvento:
     evento = FiscalEvento(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         documento_fiscal_id=documento_id,
         tipo=tipo,
         mensagem=(mensagem or "")[:2000] or None,
@@ -325,7 +346,7 @@ def listar_eventos(
         db.query(FiscalEvento)
         .filter(
             FiscalEvento.documento_fiscal_id == documento_id,
-            FiscalEvento.filial_id == filial_id,
+            tenants.criterio_filial(db, FiscalEvento.filial_id, filial_id),
         )
         .order_by(FiscalEvento.created_at.asc(), FiscalEvento.id.asc())
         .all()
@@ -516,7 +537,7 @@ def emitir(
     Idempotente para documentos já autorizados/processando: devolve o existente
     em vez de transmitir duas vezes a mesma origem.
     """
-    gateway = _gateway(db, filial_id)
+    gateway = _gateway(db, _filial_do_gateway(db, filial_id))
     if not gateway.configurado:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -536,7 +557,7 @@ def emitir(
     existente = (
         db.query(DocumentoFiscal)
         .filter(
-            DocumentoFiscal.filial_id == filial_id,
+            tenants.criterio_filial(db, DocumentoFiscal.filial_id, filial_id),
             DocumentoFiscal.modelo == modelo,
             getattr(DocumentoFiscal, chave_origem) == origem_id,
             DocumentoFiscal.status.in_(
@@ -554,7 +575,8 @@ def emitir(
         venda = (
             db.query(VendaBalcao)
             .filter(
-                VendaBalcao.id == venda_balcao_id, VendaBalcao.filial_id == filial_id
+                VendaBalcao.id == venda_balcao_id,
+                tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id),
             )
             .first()
         )
@@ -573,7 +595,7 @@ def emitir(
             db.query(OrdemServico)
             .filter(
                 OrdemServico.id == ordem_servico_id,
-                OrdemServico.filial_id == filial_id,
+                tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
             )
             .first()
         )
@@ -583,8 +605,13 @@ def emitir(
         valor = ordem.valor_total
         cliente_id = ordem.cliente_id
 
+    # O documento fiscal (e seus eventos) fica na filial da ORIGEM (a venda
+    # ou a O.S.): o gestor/matriz emite sobre um documento de outra filial do
+    # mesmo inquilino, mas o fiscal precisa nascer junto com a origem — não
+    # na matriz, o que quebraria o vínculo e o filtro por filial.
+    filial_doc = venda.filial_id if venda is not None else ordem.filial_id
     doc = DocumentoFiscal(
-        filial_id=filial_id,
+        filial_id=filial_doc,
         modelo=modelo,
         gateway=gateway.__class__.__name__,
         gateway_id=None,
@@ -601,14 +628,14 @@ def emitir(
     # Snapshot local das alíquotas vigentes (mesmo com envio desligado).
     doc.ibs_cbs_snapshot = payload.get("ibs_cbs") or _ibs_cbs_snapshot(
         db,
-        filial_id=filial_id,
+        filial_id=filial_doc,
         data=venda.data_venda if venda is not None else None,
     )
     db.add(doc)
     db.flush()
     registrar_evento(
         db,
-        filial_id=filial_id,
+        filial_id=filial_doc,
         documento_id=doc.id,
         tipo="emissao_iniciada",
         mensagem=f"Payload montado para {modelo.value}.",
@@ -630,7 +657,7 @@ def emitir(
         doc.status = resultado.status or StatusFiscal.PROCESSANDO
         registrar_evento(
             db,
-            filial_id=filial_id,
+            filial_id=filial_doc,
             documento_id=doc.id,
             tipo="emitido",
             mensagem=_mascarar_texto(
@@ -645,7 +672,7 @@ def emitir(
         )
         registrar_evento(
             db,
-            filial_id=filial_id,
+            filial_id=filial_doc,
             documento_id=doc.id,
             tipo="emissao_falhou",
             mensagem=_mascarar_texto(
@@ -671,7 +698,7 @@ def consultar(
             status.HTTP_409_CONFLICT,
             detail="Documento ainda não foi enviado ao gateway (sem ID de referência).",
         )
-    gateway = _gateway(db, filial_id)  # integração/cofre da filial deste documento
+    gateway = _gateway(db, doc.filial_id)  # integração/cofre da filial deste documento
     if not gateway.configurado:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -686,7 +713,7 @@ def consultar(
             doc.status = resultado.status
     registrar_evento(
         db,
-        filial_id=filial_id,
+        filial_id=doc.filial_id,
         documento_id=doc.id,
         tipo="consulta",
         mensagem=_mascarar_texto(
@@ -722,7 +749,7 @@ def cancelar(
             status.HTTP_409_CONFLICT,
             detail="Documento sem ID de referência no gateway.",
         )
-    gateway = _gateway(db, filial_id)
+    gateway = _gateway(db, doc.filial_id)
     if not gateway.configurado:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -737,7 +764,7 @@ def cancelar(
         doc.motivo_cancelamento = motivo
     registrar_evento(
         db,
-        filial_id=filial_id,
+        filial_id=doc.filial_id,
         documento_id=doc.id,
         tipo="cancelamento" if resultado.ok else "cancelamento_falhou",
         mensagem=_mascarar_texto(

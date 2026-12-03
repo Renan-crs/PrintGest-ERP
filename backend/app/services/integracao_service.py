@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core import cofre_integracoes
 from app.models.enums import TipoIntegracao
 from app.models.integracao import Integracao, IntegracaoEvento
+from app.services import tenants
 
 _SEGREDOS = re.compile(
     r"(authorization|api[_-]?key|token|secret|senha|password|certificado)",
@@ -36,7 +37,7 @@ def _erro_integridade() -> HTTPException:
 def listar(db: Session, *, filial_id: int) -> dict:
     itens = (
         db.query(Integracao)
-        .filter(Integracao.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, Integracao.filial_id, filial_id))
         .order_by(Integracao.tipo, Integracao.id)
         .all()
     )
@@ -51,7 +52,10 @@ def listar(db: Session, *, filial_id: int) -> dict:
 def obter(db: Session, *, item_id: int, filial_id: int) -> Integracao:
     item = (
         db.query(Integracao)
-        .filter(Integracao.id == item_id, Integracao.filial_id == filial_id)
+        .filter(
+            Integracao.id == item_id,
+            tenants.criterio_filial(db, Integracao.filial_id, filial_id),
+        )
         .first()
     )
     if item is None:
@@ -85,7 +89,7 @@ def registrar_evento(
     criado_por: int | None = None,
 ) -> IntegracaoEvento:
     evento = IntegracaoEvento(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         integracao_id=integracao_id,
         tipo=tipo,
         mensagem=(mensagem or "")[:2000] or None,
@@ -115,7 +119,7 @@ def eventos(db: Session, *, item_id: int, filial_id: int) -> list[IntegracaoEven
         db.query(IntegracaoEvento)
         .filter(
             IntegracaoEvento.integracao_id == item_id,
-            IntegracaoEvento.filial_id == filial_id,
+            tenants.criterio_filial(db, IntegracaoEvento.filial_id, filial_id),
         )
         .order_by(IntegracaoEvento.created_at, IntegracaoEvento.id)
         .all()
@@ -131,7 +135,11 @@ def criar(
 ) -> dict:
     segredo = dados.pop("credencial", None)
     certificado = dados.pop("certificado", None)
-    item = Integracao(filial_id=filial_id, criado_por=usuario_id, **dados)
+    item = Integracao(
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
+        criado_por=usuario_id,
+        **dados,
+    )
     db.add(item)
     try:
         db.flush()  # id para as chaves do cofre
@@ -142,9 +150,9 @@ def criar(
         raise
 
     if segredo:
-        cofre_integracoes.definir(filial_id, item.id, "credencial", segredo)
+        cofre_integracoes.definir(item.filial_id, item.id, "credencial", segredo)
     if certificado:
-        cofre_integracoes.definir(filial_id, item.id, "certificado", certificado)
+        cofre_integracoes.definir(item.filial_id, item.id, "certificado", certificado)
     _sincronizar_mascaras(db, item)
     registrar_evento(
         db,
@@ -173,13 +181,13 @@ def atualizar(
         if valor is not None:
             setattr(item, chave, valor)
     if segredo is not None:
-        cofre_integracoes.definir(filial_id, item.id, "credencial", segredo)
+        cofre_integracoes.definir(item.filial_id, item.id, "credencial", segredo)
     if certificado is not None:
-        cofre_integracoes.definir(filial_id, item.id, "certificado", certificado)
+        cofre_integracoes.definir(item.filial_id, item.id, "certificado", certificado)
     if remover_credencial:
-        cofre_integracoes.definir(filial_id, item.id, "credencial", None)
+        cofre_integracoes.definir(item.filial_id, item.id, "credencial", None)
     if remover_certificado:
-        cofre_integracoes.definir(filial_id, item.id, "certificado", None)
+        cofre_integracoes.definir(item.filial_id, item.id, "certificado", None)
     _sincronizar_mascaras(db, item)
     registrar_evento(
         db,
@@ -197,7 +205,7 @@ def atualizar(
 
 def excluir(db: Session, *, item_id: int, filial_id: int, usuario_id: int) -> None:
     item = obter(db, item_id=item_id, filial_id=filial_id)
-    cofre_integracoes.remover_integracao(filial_id, item.id)
+    cofre_integracoes.remover_integracao(item.filial_id, item.id)
     # Mantém a auditoria (eventos passam a ter integracao_id = NULL) antes
     # de apagar o registro — o FK não permite exclusão com eventos ligados.
     db.query(IntegracaoEvento).filter(IntegracaoEvento.integracao_id == item.id).update(
@@ -225,7 +233,7 @@ def testar(
     item = obter(db, item_id=item_id, filial_id=filial_id)
     if not item.base_url:
         raise HTTPException(400, "Informe a URL base da integração antes de testar.")
-    segredo = cofre_integracoes.obter(filial_id, item.id, "credencial")
+    segredo = cofre_integracoes.obter(item.filial_id, item.id, "credencial")
     if not segredo and item.tem_certificado is False:
         raise HTTPException(
             400,
@@ -279,7 +287,7 @@ def usar_credencial(db: Session, *, filial_id: int, tipo: TipoIntegracao) -> str
     item = (
         db.query(Integracao)
         .filter(
-            Integracao.filial_id == filial_id,
+            tenants.criterio_filial(db, Integracao.filial_id, filial_id),
             Integracao.tipo == tipo,
             Integracao.ativo.is_(True),
         )
@@ -287,4 +295,4 @@ def usar_credencial(db: Session, *, filial_id: int, tipo: TipoIntegracao) -> str
     )
     if item is None:
         return ""
-    return cofre_integracoes.obter(filial_id, item.id, "credencial")
+    return cofre_integracoes.obter(item.filial_id, item.id, "credencial")

@@ -14,7 +14,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models.plataforma import Estacao
-from app.services import licensa_service
+from app.services import licensa_service, tenants
 
 DIAS_ATIVA = 7
 LIMITE_PADRAO = 5
@@ -40,7 +40,7 @@ def ativas(db: Session, *, filial_id: int) -> list[Estacao]:
     return (
         db.query(Estacao)
         .filter(
-            Estacao.filial_id == filial_id,
+            tenants.criterio_filial(db, Estacao.filial_id, filial_id),
             Estacao.ultimo_acesso >= corte,
         )
         .order_by(Estacao.ultimo_acesso.desc())
@@ -53,7 +53,10 @@ def registrar(db: Session, *, filial_id: int, nome: str, fingerprint: str) -> Es
     fp = fingerprint.strip().lower()[:64]
     atual = (
         db.query(Estacao)
-        .filter(Estacao.filial_id == filial_id, Estacao.fingerprint == fp)
+        .filter(
+            tenants.criterio_filial(db, Estacao.filial_id, filial_id),
+            Estacao.fingerprint == fp,
+        )
         .first()
     )
     agora = datetime.now(UTC)
@@ -77,7 +80,7 @@ def registrar(db: Session, *, filial_id: int, nome: str, fingerprint: str) -> Es
             },
         )
     estacao = Estacao(
-        filial_id=filial_id,
+        filial_id=tenants.filial_de_gravacao(db, filial_id),
         nome=nome.strip()[:120] or "Estação",
         fingerprint=fp,
         ultimo_acesso=agora,
@@ -92,7 +95,7 @@ def listar(db: Session, *, filial_id: int) -> dict:
     corte = datetime.now(UTC) - timedelta(days=DIAS_ATIVA)
     linhas = (
         db.query(Estacao)
-        .filter(Estacao.filial_id == filial_id)
+        .filter(tenants.criterio_filial(db, Estacao.filial_id, filial_id))
         .order_by(Estacao.ultimo_acesso.desc())
         .all()
     )
@@ -125,7 +128,10 @@ def listar(db: Session, *, filial_id: int) -> dict:
 def remover(db: Session, *, item_id: int, filial_id: int) -> None:
     estacao = (
         db.query(Estacao)
-        .filter(Estacao.id == item_id, Estacao.filial_id == filial_id)
+        .filter(
+            Estacao.id == item_id,
+            tenants.criterio_filial(db, Estacao.filial_id, filial_id),
+        )
         .first()
     )
     if estacao is None:
