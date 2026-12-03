@@ -16,8 +16,13 @@
 --   filial 5    → empresa 2 = Gráfica Kurosaki        (01941569000114)  [destino]
 --   filial 4    → empresa 3 = Gráfica 32667694000101  (32667694000101)  [destino]
 --
--- ESTE ARQUIVO NÃO FOI EXECUTADO. Exige confirmação explícita do usuário.
--- Rodar SEMPRE depois de criar o branch de backup (passo 0).
+-- ESTE ARQUIVO FOI EXECUTADO em 2026-12-03 (Passos 0, 1 e 2), com
+-- autorização explícita do usuário.
+--   Branch de backup: br-lingering-silence-b57ooptt
+--                     ("backup-pre-reparenting-2026-12-03", snapshot do
+--                      production em LSN 0/43C4BA0) — ponto de retorno.
+--   Passo 3 (cadastros órfãos) NÃO foi executado: aguarda decisão de
+--   negócio (ver anotações abaixo).
 -- =====================================================================
 
 
@@ -151,10 +156,28 @@ COMMIT;
 
 
 -- ---------------------------------------------------------------------
--- VERIFICAÇÃO FINAL (após aplicar)
+-- VERIFICAÇÃO FINAL (após aplicar) — RESULTADO OBTIDO EM 2026-12-03
 -- ---------------------------------------------------------------------
---   -- Nenhum cliente pode ficar em filial de outra empresa:
---   SELECT c.id, c.nome_razao, f.empresa_id, e.cnpj
+--   Clientes (8/8 na empresa correta):
+--     1,2,3,5,6,7,8 -> filial 5 (Kurosaki, 01941569000114)
+--     4 ("teste")   -> filial 4 (Gráfica 32667694000101, 32667694000101)
+--   Documentos:
+--     O.S. 1,2,3,4,9 -> filial 4 ; O.S. 5,6,7,8 -> filial 5
+--     Vendas 1,2,3,4,5,10 -> filial 5
+--   Derivados: os_terceirizado 1 na filial 4 + 1 na filial 5 (OK).
+--     os_item_consumo / arte_versao / arte_aprovacao / link_publico: vazios.
+--     cartao 1,2: sem `ordem_servico_id` (não vinculados) -> seguiram na
+--     filial 3 (demo) — correto, não têm documento de origem.
+--
+--   O que FICOU nas filiais da demo (filiais 1,2,3) — PASSO 3 pendente:
+--     f1: 1 produto, 1 funcionario, 1 quadro, 2 usuarios, 1 caixa
+--     f2: 6 produtos, 2 fornecedores, 1 quadro, 3 usuarios, 7 caixas,
+--         24 eventos_sync, 4 vendas avulsas (7, 8, 9, 11)
+--     f3: 1 produto, 1 fornecedor, 1 quadro, 1 usuario, 3 caixas,
+--         5 eventos_sync, 2 cartoes, 2 vendas avulsas (6, 12)
+--
+--   Consulta de conferência (reutilizável):
+--   SELECT c.id, c.nome_razao, c.filial_id, f.empresa_id, e.cnpj
 --     FROM cliente c JOIN filial f ON f.id = c.filial_id
 --     JOIN empresa e ON e.id = f.empresa_id ORDER BY c.id;
 --
@@ -162,8 +185,3 @@ COMMIT;
 --   SELECT f.id AS filial, count(c.id) AS clientes
 --     FROM filial f LEFT JOIN cliente c ON c.filial_id = f.id
 --    WHERE f.id IN (4,5) GROUP BY f.id;
---
---   -- Nenhum registro de negócio órfão nas filiais da demo:
---   SELECT 'cliente' t, count(*) FROM cliente WHERE filial_id IN (1,2,3)
---   UNION ALL SELECT 'ordem_servico', count(*) FROM ordem_servico WHERE filial_id IN (1,2,3)
---   UNION ALL SELECT 'venda_balcao', count(*) FROM venda_balcao WHERE filial_id IN (1,2,3);
