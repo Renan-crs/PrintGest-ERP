@@ -19,7 +19,7 @@ import logging
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import true
+from sqlalchemy import func, true
 from sqlalchemy.orm import Session
 
 from app.core import cnpj as cnpj_util
@@ -157,7 +157,27 @@ def filial_matriz_do_tenant(db: Session) -> int | None:
 
 
 def primeira_filial(db: Session) -> int | None:
-    """Id da primeira filial do banco (modo single-tenant legado)."""
+    """Id da primeira filial do banco (modo single-tenant legado).
+
+    **Fallback GLOBAL** — só é seguro quando o banco é de UMA única empresa
+    (instalação local/dev). Num banco compartilhado, o CNPJ do inquilino vem
+    do `.env` da instalação ou do cofre local (`cnpj_do_tenant`) e este
+    fallback nunca é usado; a ativação da licença grava o CNPJ no cofre
+    (`cofre_maquina.salvar_tenant`), e sem licença o app fica em modo
+    leitura (nenhuma escrita). Ainda assim, se o banco tiver mais de uma
+    empresa, o fallback avisa no log — escrever na filial de outra empresa
+    seria vazamento entre inquilinos.
+    """
+    global _FALLBACK_AVISADO
+    empresas = db.query(func.count(Empresa.id)).scalar() or 0
+    if empresas > 1 and not _FALLBACK_AVISADO:
+        _FALLBACK_AVISADO = True
+        logger.warning(
+            "Fallback de filial GLOBAL em uso com %d empresas no banco — "
+            "configure o CNPJ do inquilino (PRINTGEST_EMPRESA_CNPJ ou cofre "
+            "local) para não operar na filial de outra empresa.",
+            empresas,
+        )
     return db.query(Filial.id).order_by(Filial.id).first()
 
 

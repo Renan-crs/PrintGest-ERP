@@ -18,7 +18,7 @@ from app.models.enums import (
 from app.models.movimento import VendaBalcao
 from app.schemas.common import ItemResponse, ListaResponse, MetaPaginacao
 from app.schemas.venda import VendaCancelIn, VendaCreate, VendaOut, VendaResumoOut
-from app.services import financeiro_service, venda_service
+from app.services import financeiro_service, tenants, venda_service
 
 router = APIRouter(
     prefix="/vendas",
@@ -70,8 +70,16 @@ def criar(
 ) -> ItemResponse[VendaOut]:
     # M0 (PRD v3.0 §2): o PDV não opera com caixa fechado — o vendedor logado
     # precisa do próprio caixa aberto antes de registrar vendas.
+    #
+    # O caixa precisa estar na filial **onde a venda vai nascer** (a matriz do
+    # inquilino, para o gestor/matriz): o venda_service usa o caixa da
+    # filial da venda. Checar pelo escopo amplo do gestor aceitaria uma venda
+    # na matriz com o dinheiro entrando no caixa de uma filial irmã.
+    filial_efetiva = tenants.filial_de_gravacao(db, filial)
     if (
-        financeiro_service.caixa_aberto(db, filial_id=filial, usuario_id=usuario.id)
+        financeiro_service.caixa_aberto(
+            db, filial_id=filial_efetiva, usuario_id=usuario.id
+        )
         is None
     ):
         raise HTTPException(

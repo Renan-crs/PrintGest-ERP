@@ -46,6 +46,14 @@ O escopo tem **dois níveis** (helpers em `backend/app/services/tenants.py`):
   do gestor, a filial dona da origem não enxergaria o registro.
 - **Estorno/reversão** usa a filial do **documento estornado** (o estoque da
   venda volta para a filial que vendeu — não para a matriz do operador).
+- **Caixa da venda**: o caixa usado é o da **filial da venda** (a matriz, para
+  o gestor) e a checagem de "caixa aberto" na API usa a mesma filial — senão a
+  venda nasceria na matriz com o dinheiro entrando no caixa de uma filial
+  irmã.
+- **Consumo de produção**: a previsão de insumos e a baixa de estoque seguem
+  a **filial da O.S.** (as duas juntas) — o consumo previsto na matriz e a
+  baixa na filial da O.S. deixavam o registro do mesmo documento em filiais
+  diferentes.
 - **Gestor sem filial** (`usuario.filial_id IS NULL`) não pertence a nenhuma
   filial: ele entra no login como gestor **apenas se o login for único**
   entre as empresas (login ambíguo é recusado — seria fuga entre inquilinos).

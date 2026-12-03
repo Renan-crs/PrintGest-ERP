@@ -58,10 +58,25 @@
 - **Modo legado (sem CNPJ)**: o gestor voltou a gerar variações de produto e a
   usar o Kanban (o filtro comparava a filial com `[None]` e devolvia 404 em
   tudo).
+- **Consumo de produção na filial da O.S.**: a previsão de insumos nascia na
+  matriz (quando o gestor aprovava a O.S.) e a baixa saía na filial da O.S. —
+  dois registros do mesmo documento em filiais diferentes, e a filial da O.S.
+  não enxergava o consumo que ela mesma baixa. Agora ambos seguem a O.S.
+- **Caixa da venda na filial da venda**: o gestor vendia na matriz e o dinheiro
+  podia entrar no caixa de uma filial irmã (e o estorno voltava para o caixa
+  errado). Agora o caixa é o da filial onde a venda nasce — a checagem de
+  "caixa aberto" usa a mesma filial.
+- **Fallback de filial global**: quando a instalação opera sem CNPJ de
+  inquilino (modo legado), o sistema avisa no log se o banco tiver mais de uma
+  empresa — o fallback global só é seguro em base mono-empresa.
+- **Gestão de usuários pelo gestor**: o gestor cria usuário na **matriz** do
+  seu inquilino, administra a própria conta (PUT/desbloquear) e desativa
+  usuários das filiais do seu inquilino — sem conseguir tocar em outro
+  inquilino nem se auto-desativar.
 
 ### Testes de validação
 
-- 726 testes backend passando (21 novos em `test_escopo_tenant.py`)
+- 729 testes backend passando (24 novos em `test_escopo_tenant.py`)
 - 628 testes desktop passando, 4 xfailed
 - ruff limpo; auditoria automática de escopo: 0 funções com filtro cru de filial
 

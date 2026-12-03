@@ -33,12 +33,21 @@ def prever_consumo(db: Session, *, filial_id: int, item: OrdemServicoItem) -> in
     Linhas já baixadas nunca são alteradas. Retorna quantas linhas foram
     gravadas. Item sem produto ou sem ficha não gera nada — o legado segue
     intacto (itens avulsos, cotações de terceirizado).
+
+    O consumo nasce na filial da **O.S.** (dona do item): é nela que
+    `baixar_consumo` baixa o estoque do insumo e grava o kardex — se a
+    previsão ficasse na matriz (gestor), a filial da O.S. não enxergaria o
+    consumo que ela mesma vai baixar.
     """
     if item.produto_id is None:
         return 0
     fichas = fichas_vigentes(db, filial_id=filial_id, produto_id=item.produto_id)
     if not fichas:
         return 0
+
+    filial_os = item.os.filial_id if item.os is not None else None
+    if filial_os is None:
+        filial_os = tenants.filial_de_gravacao(db, filial_id)
 
     gravadas = 0
     for ficha in fichas:
@@ -60,7 +69,7 @@ def prever_consumo(db: Session, *, filial_id: int, item: OrdemServicoItem) -> in
         if atual is None:
             atual = OsItemConsumo(
                 uuid=str(uuid4()),
-                filial_id=tenants.filial_de_gravacao(db, filial_id),
+                filial_id=filial_os,
                 ordem_servico_item_id=item.id,
                 insumo_id=ficha.insumo_id,
             )

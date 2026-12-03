@@ -42,10 +42,20 @@ de cada tag está indicado para rastreabilidade.
   inquilino sumia da lista.
 - **Modo legado (sem CNPJ)**: o gestor volta a gerar variações e a usar o
   Kanban (antes recebia 404).
+- **Consumo de produção** na filial da O.S. (antes a previsão ia para a
+  matriz e a baixa saía na filial da O.S. — dois registros do mesmo documento
+  em filiais diferentes).
+- **Caixa da venda** na filial da venda (antes o gestor podia vender na
+  matriz e lançar o dinheiro no caixa de uma filial irmã).
+- **Fallback de filial global** avisa no log quando o banco tem mais de uma
+  empresa (o fallback só é seguro em base mono-empresa).
+- **Gestão de usuários pelo gestor**: cria na matriz, administra a própria
+  conta e desativa usuários das filiais do seu inquilino (sem tocar em outro
+  inquilino nem se auto-desativar).
 
 ### Validação
 
-Backend: 726 passed. Desktop: 628 passed, 4 xfailed. ruff limpo; auditoria
+Backend: 729 passed. Desktop: 628 passed, 4 xfailed. ruff limpo; auditoria
 automática de escopo: 0 funções com filtro cru de filial.
 
 ---

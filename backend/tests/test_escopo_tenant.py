@@ -815,6 +815,120 @@ def test_estorno_de_venda_pelo_gestor_volta_para_a_filial_da_venda(
         db.close()
 
 
+def test_gestor_cria_usuario_na_matriz_e_gerencia_o_proprio_gestor(
+    client, cenario, monkeypatch
+):
+    """O gestor cria usuário na MATRIZ e administra a própria conta.
+
+    Cobre o caminho do `crud.atualizar/desativar` com `item=`: o gestor
+    (`filial_id` NULO) não é localizável por `IN (filiais do tenant)`, então
+    o registro precisa ser entregue já validado pelo escopo.
+    """
+    monkeypatch.setattr(settings, "empresa_cnpj", cenario["cnpj_a"])
+    token = _login(client, "gestor.a")
+
+    # 1) Criar usuário pela matriz → nasce na matriz do inquilino.
+    resp = client.post(
+        "/v1/usuarios",
+        headers=_auth(token),
+        json={
+            "nome": "Novo pela matriz",
+            "login": "novo.pela.matriz",
+            "senha": "senha-teste-escopo",
+            "nivel_acesso": "operador",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    criado = resp.json()["data"]
+    assert criado["filial_id"] == cenario["a_matriz"]
+
+    # 2) O gestor gerencia o PRÓPRIO usuário (o `item=` do crud).
+    resp = client.put(
+        f"/v1/usuarios/{cenario['gestor_a']}",
+        headers=_auth(token),
+        json={"nome": "Gestor A renomeado"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"]["nome"] == "Gestor A renomeado"
+
+    resp = client.post(
+        f"/v1/usuarios/{cenario['gestor_a']}/desbloquear", headers=_auth(token)
+    )
+    assert resp.status_code == 200, resp.text
+
+    # 3) O gestor desativa um usuário de filial do SEU inquilino.
+    resp = client.delete(
+        f"/v1/usuarios/{cenario['user_a_filial']}", headers=_auth(token)
+    )
+    assert resp.status_code == 204, resp.text
+
+    # 4) Não pode desativar a si mesmo (anti-lockout).
+    resp = client.delete(f"/v1/usuarios/{cenario['gestor_a']}", headers=_auth(token))
+    assert resp.status_code == 400, resp.text
+
+    # 5) Não administra usuário de OUTRO inquilino.
+    resp = client.delete(f"/v1/usuarios/{cenario['gestor_b']}", headers=_auth(token))
+    assert resp.status_code == 404, resp.text
+
+
+def test_criar_usuario_sem_matriz_do_inquilino_e_recusado(client, monkeypatch):
+    """Inquilino configurado SEM matriz: criar usuário é recusado (409).
+
+    Gravar na filial de OUTRA empresa seria vazamento entre inquilinos.
+    """
+    from app.db import SessionLocal
+
+    db = SessionLocal()
+    cnpj = _cnpj_unico()
+    empresa = Empresa(razao_social="Empresa sem matriz", cnpj=cnpj)
+    db.add(empresa)
+    db.flush()
+    empresa_id = empresa.id
+    gestor = _usuario(db, "gestor.sem.matriz.usuarios", None)
+    db.commit()
+    try:
+        monkeypatch.setattr(settings, "empresa_cnpj", cnpj)
+        token = _login(client, "gestor.sem.matriz.usuarios")
+        resp = client.post(
+            "/v1/usuarios",
+            headers=_auth(token),
+            json={
+                "nome": "Não pode nascer",
+                "login": "nao.pode.nascer",
+                "senha": "senha-teste-escopo",
+            },
+        )
+        assert resp.status_code == 409, resp.text
+    finally:
+        db.query(UsuarioSessao).filter(UsuarioSessao.usuario_id == gestor).delete(
+            synchronize_session=False
+        )
+        db.query(Usuario).filter(Usuario.id == gestor).delete(
+            synchronize_session=False
+        )
+        db.query(Empresa).filter(Empresa.id == empresa_id).delete(
+            synchronize_session=False
+        )
+        db.commit()
+        db.close()
+
+
+def test_admin_de_filial_nao_enxerga_o_gestor(client, cenario, monkeypatch):
+    """O admin de FILIAL não vê o gestor (matriz) na gestão de usuários.
+
+    O gestor (`filial_id` NULO) não pertence a nenhuma filial: entra no
+    recorte apenas quando é o próprio usuário autenticado.
+    """
+    monkeypatch.setattr(settings, "empresa_cnpj", cenario["cnpj_a"])
+    token = _login(client, "user.a.filial")
+
+    resp = client.get("/v1/usuarios", headers=_auth(token))
+    assert resp.status_code == 200, resp.text
+    logins = {u["login"] for u in resp.json()["data"]}
+    assert "gestor.a" not in logins
+    assert "user.a.filial" in logins
+
+
 def test_gestor_legado_gera_variacao_sem_404(client, cenario, monkeypatch):
     """Modo legado (sem CNPJ): o gestor gera variação do produto pai.
 

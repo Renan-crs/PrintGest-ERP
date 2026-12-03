@@ -349,7 +349,6 @@ def _baixar_estoque(
 def _registrar_no_caixa(
     db: Session,
     *,
-    filial_id: int,
     usuario_id: int,
     venda: VendaBalcao,
     valor: Decimal | None = None,
@@ -360,6 +359,12 @@ def _registrar_no_caixa(
     FIADO não entra no caixa (a conta fica a receber). Quando existe
     sinal/adiantamento, esse valor já entrou como movimento próprio — aqui
     entra apenas a diferença, para não contar o mesmo dinheiro duas vezes.
+
+    O caixa é o da **filial da venda**: a venda nasce na filial efetiva do
+    usuário (a matriz, para o gestor/matriz) e o caixa é aberto na mesma
+    filial. Filtrar pelo escopo amplo do gestor poderia escolher o caixa de
+    uma filial irmã — a venda ficaria na matriz e o dinheiro em outro lugar
+    (e o estorno voltaria para o caixa errado).
     """
     entrada = _q(valor if valor is not None else venda.valor_total)
     forma_efetiva = forma or venda.forma_pagamento
@@ -368,7 +373,7 @@ def _registrar_no_caixa(
     caixa = (
         db.query(Caixa)
         .filter(
-            tenants.criterio_filial(db, Caixa.filial_id, filial_id),
+            Caixa.filial_id == venda.filial_id,
             Caixa.usuario_id == usuario_id,
             Caixa.status == StatusCaixa.ABERTO,
         )
@@ -557,7 +562,6 @@ def criar(
                 restante -= valor_caixa
                 _registrar_no_caixa(
                     db,
-                    filial_id=filial_id,
                     usuario_id=usuario_id,
                     venda=venda,
                     valor=valor_caixa,
@@ -579,7 +583,6 @@ def criar(
                 recebido_agora = Decimal("0.00")
             _registrar_no_caixa(
                 db,
-                filial_id=filial_id,
                 usuario_id=usuario_id,
                 venda=venda,
                 valor=recebido_agora,
