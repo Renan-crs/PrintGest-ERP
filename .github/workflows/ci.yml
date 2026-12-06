@@ -105,3 +105,6 @@ jobs:
       run: |
         cd desktop
         python -c "import printgest; print(f'Version: {printgest.__version__}')"
+
+    - name: Validate installer rules (abort on failed update / LEIA-ME)
+      run: powershell -ExecutionPolicy Bypass -File scripts\validar_regra_instalador.ps1

@@ -3,6 +3,10 @@
   Valida a regra crítica do instalador (PRD v3.3): encerrar a API antes de
   atualizar e NUNCA apagar dados do cliente. Roda sem Inno Setup — checa o
   texto-fonte do PrintGest.iss e falha se alguma protegia sumir.
+
+  Quando o ISCC (Inno Setup 6) está na máquina, compila também o trecho
+  [Code] do instalador: erro de Pascal Script passa a ser detectado aqui,
+  e não só no build do pacote.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\validar_regra_instalador.ps1
 #>
@@ -14,6 +18,12 @@ $falhas = @()
 
 function Exigir([string]$descricao, [string]$padrao) {
   if ($conteudo -notmatch $padrao) {
+    $script:falhas += $descricao
+  }
+}
+
+function ExigirNo([string]$texto, [string]$descricao, [string]$padrao) {
+  if ($texto -notmatch $padrao) {
     $script:falhas += $descricao
   }
 }
@@ -47,6 +57,34 @@ Exigir 'modo silencioso nao e inferido do estado instalado' 'ModoEstacaoInstalad
 Exigir 'template de credenciais nao e removido do disco' 'DeleteFile\(Template\)'
 Exigir 'template de credenciais do servidor ausente do pacote' 'config-servidor\.txt'
 
+# 7) R09 — a atualizacao ABORTA quando o processo antigo nao pode ser
+#    encerrado (taskkill com "Access denied") ou quando a porta do daemon
+#    continua ocupada. Sem isso, o novo PrintGestAPI.exe subia com
+#    "Address already in use" e a maquina ficava sem API apos a atualizacao.
+Exigir 'EncerrarProcesso nao devolve sucesso/falha' 'function EncerrarProcesso\(const Nome: string\): Boolean;'
+Exigir 'AguardarPortaLiberada nao devolve sucesso/falha' 'function AguardarPortaLiberada\(const Porta: Integer\): Boolean;'
+
+$mPrepare = [regex]::Match($conteudo, '(?sm)function PrepareToInstall.*?^end;')
+$prepare = if ($mPrepare.Success) { $mPrepare.Value } else { '' }
+if (-not $mPrepare.Success) {
+  $falhas += 'nao foi possivel localizar o corpo de PrepareToInstall'
+}
+ExigirNo $prepare 'falha do taskkill do desktop nao aborta a instalacao' 'if not EncerrarProcesso\(''PrintGest\.exe''\)'
+ExigirNo $prepare 'falha do taskkill da API nao aborta a instalacao' 'if not EncerrarProcesso\(''PrintGestAPI\.exe''\)'
+ExigirNo $prepare 'porta ocupada nao aborta a instalacao' 'if not AguardarPortaLiberada\('
+ExigirNo $prepare 'PrepareToInstall nao devolve mensagem de erro ao usuario' "Result := '"
+
+# O DESKTOP tem de ser encerrado ANTES da API: enquanto ele estiver vivo,
+# o watchdog interno (QTimer de 30 s) reanimaria o daemon recem-encerrado e
+# a porta voltaria a ficar ocupada.
+$posDesktop = $prepare.IndexOf("EncerrarProcesso('PrintGest.exe')")
+$posApi = $prepare.IndexOf("EncerrarProcesso('PrintGestAPI.exe')")
+if ($posDesktop -lt 0 -or $posApi -lt 0) {
+  $falhas += 'PrepareToInstall nao encerra o desktop e a API'
+} elseif ($posDesktop -gt $posApi) {
+  $falhas += 'o desktop deve ser encerrado ANTES da API (o watchdog reanimaria o daemon)'
+}
+
 $empacotar = Get-Content (Join-Path $PSScriptRoot '..\scripts\empacotar.ps1') -Raw
 if ($empacotar -match 'DModoEstacao') {
   $falhas += 'empacotar.ps1 ainda gera o instalador Estacao separado'
@@ -54,8 +92,64 @@ if ($empacotar -match 'DModoEstacao') {
 if ($empacotar -notmatch 'config-servidor\.txt') {
   $falhas += 'empacotar.ps1 nao gera o template de credenciais do servidor'
 }
-if ($empacotar -notmatch 'PrintGest-Setup-\$versao\.exe') {
+if ($empacotar -notmatch 'PrintGest-Setup-\$versao(\$sufixo)?\.exe') {
   $falhas += 'manifesto nao aponta para o instalador unico'
+}
+
+# 8) R02b — o LEIA-ME acompanha o TEMPLATE realmente embutido: o manual
+#    anunciava sempre a senha de fabrica "admin123", mas o template efetivo
+#    exige definicao de senha no primeiro acesso (o usuario ficava sem
+#    caminho de login).
+if ($empacotar -notmatch 'Ler-Chave\s+\(Get-Content\s+\$envBase\)\s+"PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO"') {
+  $falhas += 'empacotar.ps1 nao le PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO do template (LEIA-ME pode divergir)'
+}
+if ($empacotar -notmatch '\$blocoAdmin') {
+  $falhas += 'empacotar.ps1 nao gera o bloco do admin a partir do template'
+}
+$mLeia = [regex]::Match($empacotar, '(?s)\$leiaMe = @".*?"@')
+if ($mLeia.Success -and $mLeia.Value -match 'admin123') {
+  $falhas += 'LEIA-ME ainda traz a senha de fabrica hard-coded (deve vir do template)'
+}
+
+# 9) O [Code] do instalador COMPILA (quando o Inno Setup esta disponivel).
+#    Sem este check, um erro de Pascal Script (ou de preprocessor) so
+#    apareceria no build do instalador - ou pior, numa release.
+$iscc = @(
+  (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+  'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+  'C:\Program Files\Inno Setup 6\ISCC.exe'
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($iscc) {
+  $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('printgest_code_' + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+  try {
+    $cabecalho = @"
+[Setup]
+AppName=Validador
+AppVersion=0.0.1
+DefaultDirName={tmp}\validador
+OutputDir={tmp}\validador_out
+OutputBaseFilename=Validador
+DisableProgramGroupPage=yes
+
+"@
+    $define = [regex]::Match($conteudo, '(?s)#ifndef VersaoApp.*?#endif').Value
+    $codigo = $conteudo.Substring($conteudo.IndexOf('[Code]'))
+    $issTmp = Join-Path $tmp 'codigo.iss'
+    # UTF-8 sem BOM: o mesmo encoding do PrintGest.iss original.
+    [System.IO.File]::WriteAllText(
+      $issTmp, $cabecalho + $define + "`r`n" + $codigo,
+      (New-Object System.Text.UTF8Encoding($false))
+    )
+    $saida = & $iscc $issTmp "/O$tmp\out\" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+      $falhas += "o [Code] do instalador nao compila (ISCC): $($saida -join ' ')"
+    }
+  } finally {
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+  }
+} else {
+  Write-Host '[i] Inno Setup (ISCC) nao encontrado: checagem de compilacao do [Code] foi pulada.'
 }
 
 if ($falhas.Count -gt 0) {
@@ -64,4 +158,4 @@ if ($falhas.Count -gt 0) {
   exit 1
 }
 
-Write-Host 'OK: instalador encerra API antes de atualizar e preserva dados do cliente.' -ForegroundColor Green
+Write-Host 'OK: instalador encerra API antes de atualizar, ABORTA se o encerramento falhar e preserva dados do cliente.' -ForegroundColor Green
