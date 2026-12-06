@@ -27,8 +27,11 @@ jobs:
       with:
         python-version: '3.11'
 
-    - name: Validar versão (arquivos + changelog + tag)
-      run: python scripts/validar_versao.py --exigir-tag
+    - name: Validar versão (arquivos + changelog)
+      # Sem `--exigir-tag` aqui: num push para a main (ou num PR) a tag da
+      # versão ainda NÃO existe -- exigir a tag aqui deixaria o CI vermelho a
+      # cada commit. A exigência da tag vale no push da tag (etapa seguinte).
+      run: python scripts/validar_versao.py
 
     - name: Validar a tag publicada
       if: startsWith(github.ref, 'refs/tags/v')

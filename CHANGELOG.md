@@ -112,9 +112,14 @@ API e liberação de porta). Correções de baixo risco, todas com teste:
 
 ### Validação
 
-Backend: 729 passed. Desktop: 650 passed, 4 xfailed (17 testes novos do
-Product Tour + 9 do versionamento + 9 do inquilino). ruff limpo.
-`scripts/validar_versao.py` ok.
+Backend: **774 passed**. Desktop: **661 passed, 4 xfailed**. `ruff check .` e
+`ruff format --check .` limpos em `backend/`. `scripts/validar_versao.py` ok.
+O `[Code]` do instalador compila no Inno Setup 6 (`ISCC`).
+
+Testes novos nesta versão: 9 do inquilino (`test_tenants.py`), 32 do
+versionamento (`test_versionamento.py`), 17 do Product Tour (`test_tour.py`),
+15 da conexão Servidor ↔ Estação (`test_conexao_servidor.py`,
+`test_run_server_host.py` e o teste de logout em `test_tela_principal.py`).
 
 ---
 
