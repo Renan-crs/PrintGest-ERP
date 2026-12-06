@@ -241,36 +241,72 @@ guardião achava a porta livre e subia um segundo processo.
 
 ---
 
-### R09 — Instalador: `taskkill` sem conferência + porta ocupada 🟡 **parcial**
+### R09 — Instalador: `taskkill` sem conferência + porta ocupada 🔴 alta
 
-> **Correção parcial — não fecha o caminho de falha original.**
+> **Corrigido por completo em 2026-12-06** (a versão anterior desta seção
+> descrevia uma correção *parcial*).
 
-**Causa:** `EncerrarProcesso` (`installer/PrintGest.iss:110`) capturava o
+**Causa:** `EncerrarProcesso` (`installer/PrintGest.iss:116`) capturava o
 código de saída do `taskkill` e **nunca o verificava**. Uma falha de permissão
 ("Access denied") passava despercebida. Além disso, **não havia espera** pela
 liberação da porta: o novo `PrintGestAPI.exe` subia com `Address already in
 use` e a máquina ficava sem API após a atualização.
 
-**O que foi corrigido:**
-- `EncerrarProcesso` (`:110`) agora **registra o código de saída** no log
-  (código 128 = "processo não encontrado" → não é falha).
-- `PortaDoDaemon` (`:132`) lê `PRINTGEST_API_PORT` do `.env` do servidor.
-- `PortaEmUso` (`:169`) usa `netstat -ano` para detectar `LISTENING`.
-- `AguardarPortaLiberada` (`:217`) espera até 10 s (20 × 500 ms) antes de
-  trocar os binários.
+**Correção:**
+- `EncerrarProcesso` (`:116`) agora é uma **`function` que devolve
+  sucesso/falha**: `True` quando o processo foi encerrado (ou não estava em
+  execução — código 128), `False` quando o `taskkill` falhou.
+- `PortaDoDaemon` (`:146`) lê `PRINTGEST_API_PORT` do `.env` do servidor.
+- `PortaEmUso` (`:183`) usa `netstat -ano` para detectar `LISTENING`.
+- `AguardarPortaLiberada` (`:233`) espera até 10 s (20 × 500 ms) e **devolve
+  `False`** se a porta continuar ocupada.
+- `PrepareToInstall` (`:255`) **aborta a instalação** com uma mensagem
+  explícita ao usuário quando o encerramento falha ou quando a porta continua
+  ocupada — o Inno Setup exibe o texto e não troca os binários.
 
-**O que NÃO foi corrigido:** `PrepareToInstall` (`:231`) **não aborta** a
-instalação. Se o `taskkill` falhar com "Access denied", o instalador espera
-10 s, **registra que a porta continua ocupada** e **prossegue** para a
-substituição dos binários. `PrepareToInstall` sempre retorna `Result := ''`
-(sucesso).
+**Bônus de robustez — ordem de encerramento:** o **desktop é encerrado
+primeiro** (`PrintGest.exe`), **depois a API** (`PrintGestAPI.exe`). Enquanto
+o desktop estiver vivo, o watchdog interno (`QTimer` de 30 s,
+`desktop/printgest/ui/tela_principal.py:1882-1885`) reanimaria o daemon
+recém-encerrado e a porta voltaria a ficar ocupada — a espera de 10 s não
+bastaria e a atualização abortaria com um falso positivo.
 
-**Falta:** abortar a instalação quando o processo não foi encerrado ou a porta
-continua ocupada após a espera.
+**Detalhe de compilação:** as quebras de linha das mensagens de erro ficaram
+numa constante `LinhaDupla` (`:108`) porque o preprocessor do Inno Setup
+trata qualquer **linha iniciada por `#`** como uma diretiva — `#13#10` no
+início da linha quebrava a compilação.
 
-**Validação:** o bloco `[Code]` compila no Inno Setup 6.7.3 (`ISCC`).
-**Teste:** não há teste automatizado (Pascal Script no Inno Setup) — apenas a
-compilação foi validada. Ver a lacuna na seção 7.
+**Validação:**
+- o bloco `[Code]` compila no Inno Setup 6.7.3 (`ISCC`);
+- as premissas do `[Code]` foram verificadas **empiricamente** com os comandos
+  reais do Windows: `taskkill` devolve **128** para processo inexistente,
+  **0** para processo encerrado e **1** para *Access denied* (PID 4); o
+  `netstat -ano` lista a porta em `LISTENING` quando há bind, e uma conexão
+  `ESTABLISHED` **não** é confundida com porta ocupada;
+- `scripts/validar_regra_instalador.ps1` ganhou checks de regressão para
+  R09/R02b (verificação estática + **compilação do `[Code]`** quando o ISCC
+  está disponível) e roda no CI (job **Build Installers**).
+
+---
+
+### R02b — LEIA-ME do instalador inconsistente com o template 🟡 média
+
+**Causa:** o LEIA-ME gerado por `scripts/empacotar.ps1` anunciava **sempre**
+a senha de fábrica `admin123`, mas o template efetivo (`installer/env.instalacao`)
+traz `PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=true` — o administrador nasce
+**sem senha** e define a própria no primeiro acesso
+(`backend/app/bootstrap.py:91-103`). O usuário final recebia uma instrução
+errada no manual do instalador.
+
+**Correção:** `scripts/empacotar.ps1` passa a **derivar o texto do template
+realmente embutido**: o bloco do login do administrador é montado a partir de
+`PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO` lido do `.env` base
+(`env.instalacao` → `true`; `env.instalacao.neon` → `false`;
+`env.instalacao.example` → `true`).
+
+**Validação:** o texto final foi conferido nos **3 templates** — com `true`
+o manual diz que o sistema pede a senha na primeira tela (sem senha de
+fábrica); com `false` (ou ausente) diz a senha de fábrica `admin123`.
 
 ---
 
@@ -445,11 +481,13 @@ acesso, ativação de licença e a documentação da API.
 Nenhum item desta seção foi alterado. Todos precisam de uma decisão explícita
 antes de qualquer mudança.
 
+> **R02b foi corrigido** (ver seção 3) e saiu desta lista. O **R02** que
+> permanece é o `PRINTGEST_ENV=local` no build, não o texto do manual.
+
 | # | Achado | Evidência | Impacto |
 |---|---|---|---|
 | **R01** | **Credencial do Neon (`neondb_owner`) embutida no pacote do servidor** | `installer/env.instalacao` (gitignored) → copiada para `{app}\PrintGestAPI\.env` pelo `scripts/empacotar.ps1` | A credencial de **owner** do banco compartilhado vai para a máquina do cliente. Deveria ser uma role com menos privilégios (`neondb_authenticator` / `neondb_readwrite`) criada por instalação. |
 | **R02** | **`PRINTGEST_ENV=local` neutraliza toda a `validar_producao()`** | `backend/app/core/config.py:159-190` — `if self.env.lower() in {"dev","local","test"}: return`. O build grava `PRINTGEST_ENV=local` (`scripts/empacotar.ps1:158`) | O check de senha de fábrica e de credencial de banco **nunca roda** numa instalação empacotada. **Qualificação:** o `installer/env.instalacao` atual traz `PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=true` (`installer/env.instalacao:42`), então o admin nasce **sem senha** e define a própria no primeiro acesso (`backend/app/bootstrap.py:91-103`). O `admin123` só é efetivo se o template tiver `PRIMEIRO_ACESSO=false` — como o fallback `installer/env.instalacao.neon:47`. |
-| **R02b** | **LEIA-ME inconsistente com o template** | `scripts/empacotar.ps1:190` anuncia "senha de fabrica `admin123`", mas o `env.instalacao` efetivo exige primeiro acesso | O usuário final recebe uma instrução errada no manual do instalador. Correção trivial (texto), mas **não** aplicada por ser fora do escopo desta série. |
 | **R03** | **`PRINTGEST_ENV` default = `dev`** | `backend/app/core/config.py:7` | Instalar **sem** o script de build (ou com um `.env` próprio incompleto) deixa o sistema em `dev` — que também desliga `validar_producao()`. O instalador oficial fuerza `local`, mas o default do código é permissivo. |
 | **R04** | **`/v1/auth/primeiro-acesso` é público** | `backend/app/api/auth.py:40` + `backend/app/services/auth_service.py:94-101` | A rota que **define a senha** de um usuário não exige token. Quem souber o login de uma conta em primeiro acesso define a senha. No modo leitura ela é bloqueada (423), mas fora dele fica aberta. Precisa de token de convite / confirmação de posse do login. |
 | **R05** | **Rotas de licença públicas** | `backend/app/api/licenca.py:27,32,44` | `GET /v1/licenca` expõe CNPJ, razão social, plano, estado e contrato (a chave é mascarada). `POST /ativar` ativa sem autenticação (mas valida contra o RedGest). `POST /renovar` força revalidação online. Motivação original: a ativação precede o login. |
@@ -479,8 +517,8 @@ O `mypy` acusou o bug da `Row` (BUG-01) — a dívida de tipagem pagou por ela.
 | Lacuna | Onde | Observação |
 |---|---|---|
 | Teste **integrado** estação ↔ servidor | — | Todos os testes usam `httpx.MockTransport`. Não há teste que suba o backend de verdade e conecte um `Api` real pela rede. |
-| `Address already in use` na atualização | — | `AguardarPortaLiberada` não tem teste automatizado (Pascal Script no Inno Setup). Só a **compilação** do `[Code]` foi validada. |
-| `taskkill` com falha de permissão | — | Idem — o caminho `Codigo <> 0` só foi validado por leitura, e **não aborta** a instalação (ver R09). |
+| `Address already in use` na atualização | — | **Fechado (R09):** `AguardarPortaLiberada` devolve sucesso/falha e `PrepareToInstall` **aborta** a instalação. As premissas (`netstat -ano` + `LISTENING`) foram verificadas empiricamente; a regressão está coberta por `scripts/validar_regra_instalador.ps1` (estático + compilação do `[Code]`). Falta o teste **end-to-end** do instalador real. |
+| `taskkill` com falha de permissão | — | **Fechado (R09):** os códigos do `taskkill` (128 = inexistente, 0 = encerrado, 1 = *Access denied*) foram medidos com o comando real, e o caminho de falha agora **aborta** a instalação. Falta o teste **end-to-end** do instalador real. |
 | Concorrência de 2 desktops na mesma estação | — | Não coberto (o `QSettings` sharing + 2 processos). |
 | Re-registro de estação | — | Coberto **no backend** (`test_escopo_tenant.py`), mas **não** no desktop — porque o cliente nunca chama (F02). |
 | TLS / HTTPS | — | Não coberto — não existe no fluxo empacotado (R11). |
@@ -494,15 +532,18 @@ O `mypy` acusou o bug da `Row` (BUG-01) — a dívida de tipagem pagou por ela.
 
 | Severidade | Corrigidos | Não corrigidos / decisão |
 |---|---|---|
-| 🔴 alta | **4** (F01, R06-dev, BUG-01, BUG-02) | **4** (R11, R12, R01, R02) |
-| 🟡 média | **3** (F05, F06, R13) + **1 parcial** (R09) | **4** (F02, F04, R10, R04/R05/R08) |
+| 🔴 alta | **5** (F01, R09, R06-dev, BUG-01, BUG-02) | **4** (R11, R12, R01, R02) |
+| 🟡 média | **4** (F05, F06, R13, R02b) | **4** (F02, F04, R10, R04/R05/R08) |
 | 🟠 produção | — | **4** (R06-prod, R07, R09b, R03) |
 | 🟢 dívida | **3** (ruff, mypy, cofre) | — |
 
 **Total de testes novos:** 15 (conexão) + 12 (tenants) + 32 (versionamento) +
-17 (tour) + 2 (validador) + 1 (cofre) = **79**.
+17 (tour) + 2 (validador) + 1 (cofre) = **79**, mais **10 checks de mutação**
+do validador do instalador (R09/R02b) — todos verificados como *fail* quando
+o bug é reintroduzido.
 
 **Validação final:** backend **775 passed, 2 skipped** (os 2 skips exigem a tag
 `v0.6.1`, ainda não criada) · desktop **661 passed, 4 xfailed** · `ruff check` /
 `ruff format --check` / `mypy app` limpos · `scripts/validar_versao.py` ok ·
-`ISCC` compila o `[Code]` do instalador · **CI com 3/3 jobs verdes** na `main`.
+`ISCC` compila o `[Code]` do instalador · `scripts/validar_regra_instalador.ps1`
+verde (inclui a compilação do `[Code]`) · **CI com 3/3 jobs verdes** na `main`.

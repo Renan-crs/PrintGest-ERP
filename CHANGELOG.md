@@ -9,10 +9,27 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
-## [0.6.1] - 2026-12-06 — Fallback de filial corrigido e CI verde
+## [0.6.1] - 2026-12-06 — Fallback de filial corrigido, atualização segura e CI verde
 
 ### Corrigido
 
+- **Atualização do instalador não abortava quando o processo antigo não
+  morria**: o `taskkill` era executado, o código de saída era registrado no log
+  e a instalação **prosseguia** — sobrescrevendo binários ainda em uso. O
+  novo `PrintGestAPI.exe` subia com *Address already in use* e a máquina
+  ficava **sem API** depois da atualização. Agora `EncerrarProcesso` e
+  `AguardarPortaLiberada` devolvem sucesso/falha e o `PrepareToInstall`
+  **cancela a instalação** com uma mensagem clara ao usuário.
+  - O **desktop é encerrado antes da API**: enquanto ele estiver vivo, o
+    watchdog interno (a cada 30 s) reanimaria o daemon recém-encerrado e a
+    porta voltaria a ficar ocupada.
+  - A porta vem de `PRINTGEST_API_PORT` do `.env` (padrão 8000), detectada com
+    `netstat -ano` + `LISTENING`.
+- **LEIA-ME do instalador contradizia o pacote**: o manual anunciava sempre a
+  senha de fábrica `admin123`, mas o template embutido exige **primeiro
+  acesso** (o admin nasce sem senha). O texto agora é **derivado do template
+  realmente empacotado** (`PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO`), então
+  o usuário final sempre recebe a instrução correta.
 - **`primeira_filial()` devolvia uma `Row` do SQLAlchemy, não um `int`**: a
   query de uma coluna com `.first()` devolve `(1,)` em vez de `1`. O valor
   ia parar como `filial_id` de gravação (`filial_de_gravacao`) e de consulta
@@ -33,6 +50,15 @@ de cada tag está indicado para rastreabilidade.
 
 ### Ferramentas
 
+- **Validador do instalador com checks de regressão (R09/R02b)**:
+  `scripts/validar_regra_instalador.ps1` passa a falhar se o *abort* da
+  atualização sumir, se a ordem desktop→API for invertida, se o LEIA-ME
+  deixar de acompanhar o template e se o bloco `[Code]` **não compilar**
+  (quando o Inno Setup 6 está na máquina). O comando roda no CI (job
+  **Build Installers**).
+  - O validador já estava **vermelho no `main`** por um falso positivo
+    (o padrão do manifesto não aceitava o sufixo do instalador único) —
+    corrigido.
 - **CI de tipagem (mypy) verde**: 6 avisos de imprecisão de tipo em 5
   módulos. Nenhum era bug de runtime — o código já checava o `None` em
   runtime, o mypy só não conseguia correlacionar os ramos. Corrigidos com
@@ -41,10 +67,23 @@ de cada tag está indicado para rastreabilidade.
   Com isso, os quatro jobs do CI (`ruff lint`, `ruff format`, `mypy` e
   `pytest`) passam.
 
+### Dados
+
+- **Passo 3 da migração de reparenting executado no Neon** (2026-12-06, com
+  autorização explícita e branch de backup `br-sparkling-butterfly-b5slyfcx`):
+  as 4 vendas avulsas com vínculo de cliente foram movidas para a filial de
+  destino (7 e 8 → Kurosaki; 6 e 12 → Gráfica 3), o item 13 deixou de
+  apontar para um produto da Demo (descrição preservada) e os admins
+  inalcançáveis da Demo (ids 3 e 4) foram **desativados** — sem excluir, o
+  que preserva o histórico das caixas. Registro completo em
+  `scripts/migracao_reparenting_tenant.sql`.
+
 ### Validação
 
 Backend: **777 passed**. `ruff check .`, `ruff format --check .` e
 `mypy app --ignore-missing-imports` limpos. `scripts/validar_versao.py` ok.
+`scripts/validar_regra_instalador.ps1` verde (inclui a compilação do
+`[Code]` pelo ISCC 6.7.3).
 
 ---
 
