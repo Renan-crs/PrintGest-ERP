@@ -1,0 +1,35 @@
+name: Versão
+
+# Confere a coerência do versionamento SemVer a cada push/PR e no push de uma
+# tag de release. Ver docs/versionamento.md.
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    name: Versionamento SemVer
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        # fetch-depth 0 = histórico completo: a checagem da tag precisa
+        # resolver commits antigos.
+        fetch-depth: 0
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Validar versão (arquivos + changelog + tag)
+      run: python scripts/validar_versao.py --exigir-tag
+
+    - name: Validar a tag publicada
+      if: startsWith(github.ref, 'refs/tags/v')
+      run: python scripts/validar_versao.py --exigir-tag --tag "${GITHUB_REF_NAME}"

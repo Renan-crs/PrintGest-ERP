@@ -9,6 +9,115 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.0] - 2026-12-05 — Product Tour (F0) e versionamento SemVer
+
+### Adicionado
+
+- **Tutorial do PrintGest (F0 do Product Tour)**: balão flutuante passo a
+  passo que destaca **botões reais** da tela (não uma cópia). O anel de luz
+  é transparente para o mouse — o clique atravessa e chega ao botão de
+  verdade. Disponível em **menu do usuário → "Tutorial do PrintGest"**;
+  `Esc` encerra.
+  - Motor em três camadas: `desktop/printgest/ui/tour/ancoras.py` (âncoras),
+    `baloes.py` (anel + balão) e `controlador.py` (máquina de passos).
+  - Âncoras pela propriedade dinâmica `tourId` — não pelo `objectName`
+    (token de QSS) nem pelo texto (literal, sem i18n).
+  - Balão em janela top-level `Qt.Tool` + `WA_ShowWithoutActivating`: flutua
+    acima de diálogos modais sem roubar o foco do app.
+  - Seta desenhada no balão, com a ponta sobre o centro do alvo; sombra
+    difusa para o cartão não "grudar" no fundo.
+  - Alvo ausente → o passo é **pulado** após 4 s (o tutorial não trava).
+  - Conteúdo **hardcoded** no F0 (a fase F1 troca por JSON declarativo — o
+    motor já aceita sem reescrita).
+- **Documentação do versionamento** (`docs/versionamento.md`): política
+  SemVer (MAIOR/MENOR/CORRECAO), comportamento antes do `1.0.0`,
+  pré-releases, onde a versão mora e checklist de release.
+- **`shared/versao.py`**: implementação única da regra SemVer, compartilhada
+  entre desktop, backend e scripts (mesmo padrão de `shared/cnpj.py`).
+- **`scripts/validar_versao.py`**: confere que as 4 fontes de versão
+  (desktop, backend, instalador e CHANGELOG) dizem a mesma coisa, que ela é
+  SemVer válido, que a tag `v<versão>` existe e aponta para o `HEAD` e que
+  **nenhuma outra tag representa a mesma versão**.
+- **CI de versionamento** (`.github/workflows/versao.yml`): roda o validador
+  a cada push/PR e a cada push de tag `v*`.
+
+### Corrigido
+
+- **`NameError` no fallback de filial global**: o aviso "fallback global com
+  N empresas" usava `global _FALLBACK_AVISADO` sem a variável existir no
+  módulo. Em qualquer banco com **mais de uma empresa** (exatamente o Neon
+  compartilhado) a leitura levantava `NameError` e derrubava
+  `tenants.primeira_filial()` — o caminho usado quando o CNPJ do inquilino
+  não está configurado. Agora a flag é definida no módulo e há suíte própria
+  para `app/services/tenants.py` (que não existia).
+- **Regra da tag**: a tag do GitHub passa a ser **exatamente** `v` + a versão
+  do app (`0.6.0` → `v0.6.0`). O histórico tinha `v0.5.58`/`v0.5.59`/
+  `v0.5.60` para o app `0.5.57` — a colisão está encerrada e o validador
+  impede que volte.
+
+### Corrigido — conexão Servidor ↔ Estação
+
+Saídas de uma varredura do processo de conexão (fluxo, endpoints, chamadas de
+API e liberação de porta). Correções de baixo risco, todas com teste:
+
+- **Agendamento respondia 401 em todas as chamadas** (alta): o CRUD do
+  cliente (`desktop/printgest/core/api.py`) não mandava
+  `Authorization: Bearer`, e o router do backend exige
+  `require_nivel(OPERADOR)`. Listar funcionava (passa pelo
+  `listar_com_filtros`); criar, obter, atualizar, concluir e remover não.
+- **Estação travava 10 s ao abrir** (média): a espera do daemon local
+  (`127.0.0.1:8000`) rodava também na estação, onde o backend fica na
+  máquina servidora. Agora a espera é pulada no modo estação.
+- **Logout congelava a janela** (média): `POST /v1/auth/logout` (timeout de
+  12 s) rodava na thread da UI. A revogação foi para background, com o
+  token capturado — um login novo não é revogado por engano.
+- **`PRINTGEST_API_PORT` não chegava ao cliente** (média): o desktop sondava
+  a porta 8000 fixa mesmo com o daemon escutando em outra porta (sintoma:
+  "daemon não sobe" com o processo no ar). A porta agora é lida do ambiente
+  na hora de criar o cliente e no probe de saúde.
+- **Instalador não conferia o `taskkill`** (alta): o código de saída era
+  capturado e nunca verificado; uma falha de permissão passava
+  despercebida e os binários em uso eram sobrescritos. O instalador agora
+  registra o código no log e **espera a porta do daemon ser liberada** antes
+  de trocar os arquivos (evita `Address already in use`).
+- **API exposta na rede em desenvolvimento** (alta): o `0.0.0.0` implícito
+  (ausência da variável no `os.environ`) valia também em dev, onde o `.env`
+  não é carregado nesse dicionário. O binding agora é **fail-closed**:
+  `0.0.0.0` só com `PRINTGEST_API_HOST=0.0.0.0` configurado explicitamente
+  (é o que o instalador grava quando a opção "servidor atende estações na
+  rede" está marcada).
+
+### Ferramentas
+
+- **CI de lint/format verde de novo**: o `ruff` mais novo acusava 82 problemas
+  em arquivos de teste do backend (regras novas + formatação) — o job de CI
+  estava vermelho desde a última atualização do ruff. Corrigido (80 automáticos
+  + 2 manuales) sem mudança de comportamento.
+
+### Mudado
+
+- **5 melhorias de UI/UX** (vindas da seção "Não publicado"):
+  1. **Abas de Configurações**: de 3 fileiras (4+4+2, com linha órfã) para
+     **2 fileiras de 5** com largura igual.
+  2. **Card de parâmetros compacto**: 4 campos numa única linha, botões
+     próximos e resumo vivo dos critérios no lugar do espaço vazio.
+  3. **Defaults explícitos**: `Critério=Todos os produtos`,
+     `Tipo=Percentual (%)`, placeholder do Valor coerente e categoria com
+     item "Selecionar a categoria" (antes aparecia vazio/desabilitado sem
+     explicação).
+  4. **Badge AUDITADO com tooltip** explicando senha obrigatória + trilha
+     de auditoria.
+  5. **Trilha em tabela densa** com Data, **Usuário**, Critério, Tipo, Valor
+     e Itens; o backend passa a devolver `usuario_nome`.
+
+### Validação
+
+Backend: 729 passed. Desktop: 650 passed, 4 xfailed (17 testes novos do
+Product Tour + 9 do versionamento + 9 do inquilino). ruff limpo.
+`scripts/validar_versao.py` ok.
+
+---
+
 ## [0.5.57] - 2026-12-03 — Isolamento por inquilino (multi-tenant) corrigido
 
 ### Correção
@@ -74,6 +183,10 @@ Backend: 557 passed. Desktop: 614 passed, 4 xfailed. mypy 0, ruff/format limpos.
 ---
 
 ## [Não publicado] — Reajuste de preços: 5 melhorias de UI/UX
+
+> **Nota:** esta seção **não foi publicada** — as 5 melhorias abaixo foram
+> incorporadas na `0.6.0`. Fica no histórico para não perder o registro do
+> que mudou.
 
 1. **Abas de Configurações**: de 3 fileiras (4+4+2, com linha órfã) para **2 fileiras de 5** com largura igual.
 2. **Card de parâmetros compacto**: 4 campos numa única linha, botões próximos e resumo vivo dos critérios no lugar do espaço vazio.
