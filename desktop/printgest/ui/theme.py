@@ -393,6 +393,30 @@ QDialog, QMessageBox { background-color: %surface%; }
 QMessageBox QLabel { color: %texto%; }
 QDialogButtonBox QPushButton { min-width: 88px; }
 
+/* --------------------------------------------------- tutorial (Product Tour) */
+/* O balão é uma janela translúcida: o fundo precisa ser transparente para a
+   seta (desenhada no widget) encostar no cartão sem retângulo visível. */
+QWidget#tourBalao { background: transparent; border: none; }
+QWidget#tourBalaoCartao {
+    background-color: %surface%;
+    border: 1px solid %borda-forte%;
+    border-radius: 12px;
+}
+QLabel#tourBalaoTitulo {
+    font-size: 14px;
+    font-weight: 700;
+    color: %texto%;
+    letter-spacing: -0.01em;
+}
+QLabel#tourBalaoTexto { font-size: 13px; color: %texto%; }
+QLabel#tourBalaoProgresso {
+    font-size: 11px;
+    color: %texto-muted%;
+    font-weight: 600;
+}
+/* O anel de luz é pintado à mão (QPainter) — o widget não tem fundo. */
+QWidget#tourSpotlight { background: transparent; border: none; }
+
 /* ------------------------------------------------------- tela principal */
 
 QWidget#cabecalho { background-color: %surface%; border-bottom: 1px solid %borda%; }

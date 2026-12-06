@@ -85,6 +85,8 @@ from printgest.ui.notificacoes import (
     Notificacao,
     Severidade,
 )
+from printgest.ui.tour import TourController, marcar
+from printgest.ui.tour.controlador import TOUR_EXEMPLO
 
 ITEM_INICIO = "inicio"
 _COR_ATRASO = QColor("#dc2626")
@@ -418,6 +420,10 @@ class PaginaInicial(QWidget):
             botao.setMinimumHeight(32)
             botao.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             botao.clicked.connect(lambda _=False, d=destino: self.navegar.emit(d))
+            # Âncora do tutorial: o balão aponta para o BOTÃO REAL (o clique
+            # atravessa o anel e chega aqui). `tourId` é o identificador estável
+            # — o texto do botão pode mudar, a âncora não.
+            marcar(botao, f"atalho-{destino}")
             self._botoes_rapidos.append(botao)
             fila.addWidget(botao)
         fila.addStretch(1)
@@ -1005,6 +1011,9 @@ class TelaPrincipal(QMainWindow):
         self._modo_leitura = modo_leitura
         self._base_url = base_url
         self._paginas: dict[str, QWidget] = {}
+        # Tutorial (Product Tour): criado sob demanda — o balão só existe
+        # enquanto o tour está rodando.
+        self._tutorial: TourController | None = None
         self._colapsada = False
         # Colapso automático por largura (P0#2 da revisão do PDV): 0 = manual.
         self._colapso_automatico = False
@@ -1361,6 +1370,7 @@ class TelaPrincipal(QMainWindow):
         acao_atualizacao.setStatusTip(
             "Verificar se existe uma versão mais nova do PrintGest"
         )
+        menu.addAction("Tutorial do PrintGest", self._iniciar_tutorial)
         menu.addSeparator()
         menu.addAction("Sair", self._sair)
         self._menu_usuario.setMenu(menu)
@@ -1389,6 +1399,18 @@ class TelaPrincipal(QMainWindow):
         )
         if pode_abrir(self._nivel, alvo):
             self._navegar(alvo)
+
+    def _iniciar_tutorial(self) -> None:
+        """Tutorial passo a passo: o balão destaca botões reais da tela.
+
+        Reentrando no tutorial: o balão anterior é encerrado antes (o outro
+        ficaria pendurado na tela) e o tour recomeça do primeiro passo.
+        """
+        if self._tutorial is not None:
+            self._tutorial.encerrar()
+            self._tutorial.deleteLater()
+        self._tutorial = TourController(self, TOUR_EXEMPLO, parent=self)
+        self._tutorial.iniciar()
 
     def _abrir_trocar_senha(self) -> None:
         if pode_abrir(self._nivel, "usuarios"):

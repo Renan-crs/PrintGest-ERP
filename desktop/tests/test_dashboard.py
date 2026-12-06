@@ -417,6 +417,7 @@ def test_cabecalho_sem_duplicar_usuario_nem_daemon(app):
         "Preferências",
         "Trocar senha",
         "Verificar atualização",
+        "Tutorial do PrintGest",
         "Sair",
     ]
 
