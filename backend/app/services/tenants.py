@@ -37,6 +37,12 @@ logger = logging.getLogger(__name__)
 # isolamento de teste) invalida na hora.
 _CACHE_COFRE: tuple[str, float, str] | None = None
 
+#: O aviso de "fallback global com N empresas" só sai uma vez por processo.
+#: Precisa EXISTIR: sem a definição, o `global` abaixo deixaria o nome sem
+#: valor e a leitura levantaria `NameError` em qualquer banco com mais de
+#: uma empresa (ou seja, exatamente no multi-tenant).
+_FALLBACK_AVISADO = False
+
 
 def _cnpj_do_cofre() -> str:
     """CNPJ do cofre local da máquina (com cache invalidado por mtime)."""
