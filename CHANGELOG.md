@@ -80,10 +80,12 @@ de cada tag está indicado para rastreabilidade.
 
 ### Validação
 
-Backend: **777 passed**. `ruff check .`, `ruff format --check .` e
-`mypy app --ignore-missing-imports` limpos. `scripts/validar_versao.py` ok.
+Backend: **772 passed, 5 skipped** (CI, Linux) · **775 passed, 2 skipped**
+(Windows — os 3 skips extras são do cofre com DPAPI, que exige Windows).
+`ruff check .`, `ruff format --check .` e `mypy app --ignore-missing-imports`
+limpos. `scripts/validar_versao.py` ok.
 `scripts/validar_regra_instalador.ps1` verde (inclui a compilação do
-`[Code]` pelo ISCC 6.7.3).
+`[Code]` pelo ISCC 6.7.3). CI com **3/3 jobs verdes**.
 
 ---
 

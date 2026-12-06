@@ -542,8 +542,9 @@ O `mypy` acusou o bug da `Row` (BUG-01) — a dívida de tipagem pagou por ela.
 do validador do instalador (R09/R02b) — todos verificados como *fail* quando
 o bug é reintroduzido.
 
-**Validação final:** backend **775 passed, 2 skipped** (os 2 skips exigem a tag
-`v0.6.1`, ainda não criada) · desktop **661 passed, 4 xfailed** · `ruff check` /
-`ruff format --check` / `mypy app` limpos · `scripts/validar_versao.py` ok ·
-`ISCC` compila o `[Code]` do instalador · `scripts/validar_regra_instalador.ps1`
-verde (inclui a compilação do `[Code]`) · **CI com 3/3 jobs verdes** na `main`.
+**Validação final:** backend **772 passed, 5 skipped** (CI, Linux) ·
+**775 passed, 2 skipped** (Windows) · desktop **661 passed, 4 xfailed** ·
+`ruff check` / `ruff format --check` / `mypy app` limpos ·
+`scripts/validar_versao.py` ok · `ISCC` compila o `[Code]` do instalador ·
+`scripts/validar_regra_instalador.ps1` verde (inclui a compilação do
+`[Code]`) · **CI com 3/3 jobs verdes** na `main`.
