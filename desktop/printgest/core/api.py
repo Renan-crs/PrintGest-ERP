@@ -16,6 +16,7 @@ import httpx
 from printgest.core.logging_app import mascarar
 
 BASE_URL = "http://127.0.0.1:8000"
+PORTA_PADRAO = 8000
 # Folga para o daemon mediar com o banco na nuvem (Neon): quando o compute
 # acorda de scale-to-zero, a primeira requisição pode levar alguns segundos.
 # O keep-alive do daemon evita o caso, mas o timeout não pode ser o gargalo.
@@ -41,16 +42,34 @@ def _novo_cliente(**kwargs) -> httpx.Client:
     return httpx.Client(**kwargs)
 
 
+def porta_api() -> int:
+    """Porta do Local API Service (`PRINTGEST_API_PORT`; padrão 8000).
+
+    Lida a cada chamada, e não no import: o `.env` da instalação só é
+    carregado depois que este módulo já foi importado. Sem isto, o desktop
+    sondaria a porta 8000 enquanto o daemon escuta em outra — o sintoma é
+    "daemon não sobe" mesmo com o processo no ar.
+    """
+    bruto = os.environ.get("PRINTGEST_API_PORT", "").strip()
+    if not bruto:
+        return PORTA_PADRAO
+    try:
+        porta = int(bruto)
+    except ValueError:
+        return PORTA_PADRAO
+    return porta if 1 <= porta <= 65535 else PORTA_PADRAO
+
+
 def base_url_padrao() -> str:
     """Endereço do Local API Service: o do servidor (modo Estação) ou o local.
 
     O instalador de uma estação define `PRINTGEST_API_URL` apontando para a
     máquina servidora da gráfica; sem a variável, o alvo é o daemon local
-    embutido no modo Servidor.
+    embutido no modo Servidor (porta `PRINTGEST_API_PORT`, padrão 8000).
     """
     endereco = os.environ.get("PRINTGEST_API_URL", "").strip()
     if not endereco:
-        return BASE_URL
+        return f"http://127.0.0.1:{porta_api()}"
     if "://" not in endereco:
         endereco = f"http://{endereco}"
     return endereco.rstrip("/")
@@ -109,14 +128,18 @@ def _detalhe(resp: httpx.Response) -> str:
 class Api:
     def __init__(
         self,
-        base_url: str = BASE_URL,
+        base_url: str | None = None,
         timeout: float = TIMEOUT,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._base_url = base_url.rstrip("/")
+        # `base_url=None` resolve o endereço na HORA da criação: o `.env` da
+        # instalação (que define `PRINTGEST_API_URL`/`PRINTGEST_API_PORT`) só
+        # é carregado depois do import deste módulo.
+        resolvido = (base_url or base_url_padrao()).rstrip("/")
+        self._base_url = resolvido
         self._transport = transport
         self._cliente = _novo_cliente(
-            base_url=base_url, timeout=timeout, transport=transport
+            base_url=resolvido, timeout=timeout, transport=transport
         )
         self._token: str | None = None
         self._usuario: dict | None = None
@@ -158,16 +181,28 @@ class Api:
         self._token = None
         self._usuario = None
 
+    def revogar_sessao(self, token: str | None = None) -> None:
+        """POST `/v1/auth/logout` best-effort, **sem** mexer no estado local.
+
+        `token` fixa QUAL sessão é revogada. Usado pelo logout em background:
+        sem o token capturado, um login novo feito enquanto a requisição
+        estava em voo seria revogado junto (o `self._token` já seria o novo).
+        """
+        alvo = self._token if token is None else token
+        if not alvo:
+            return
+        try:
+            self._post("/v1/auth/logout", {}, alvo)
+        except (ApiError, httpx.HTTPError):
+            pass
+
     def logout(self) -> None:
         """Encerra a sessão no servidor e limpa o token local.
 
         `POST /v1/auth/logout` é **best-effort**: se o daemon não responder, a
         sessão local ainda é limpa (o usuário não fica preso a um token morto).
         """
-        try:
-            self._post("/v1/auth/logout", {}, self._token)
-        except (ApiError, httpx.HTTPError):
-            pass
+        self.revogar_sessao(self._token)
         self.encerrar_sessao()
 
     # ------------------------------------------------------------ CRUD
@@ -389,19 +424,21 @@ class Api:
         )
 
     def criar_agendamento(self, payload: dict) -> dict:
-        return self._post("/v1/agendamento", payload)
+        # O router exige `require_nivel(OPERADOR)` — sem o Bearer a API
+        # responde 401 e o módulo de Agendamento fica inutilizável.
+        return self._post("/v1/agendamento", payload, self._token)
 
     def obter_agendamento(self, item_id: int) -> dict:
-        return self._get(f"/v1/agendamento/{item_id}")
+        return self._get(f"/v1/agendamento/{item_id}", self._token)
 
     def atualizar_agendamento(self, item_id: int, payload: dict) -> dict:
-        return self._put(f"/v1/agendamento/{item_id}", payload)
+        return self._put(f"/v1/agendamento/{item_id}", payload, self._token)
 
     def concluir_agendamento(self, item_id: int) -> dict:
-        return self._patch(f"/v1/agendamento/{item_id}/concluir")
+        return self._patch(f"/v1/agendamento/{item_id}/concluir", {}, self._token)
 
     def remover_agendamento(self, item_id: int) -> None:
-        self._delete(f"/v1/agendamento/{item_id}")
+        self._delete(f"/v1/agendamento/{item_id}", self._token)
 
     # ------------------------------------------------------------ estoque
 

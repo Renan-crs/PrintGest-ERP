@@ -98,12 +98,134 @@ Type: files; Name: "{app}\PrintGest\.env"
   sobrescritos no Windows. Os dados do cliente NUNCA sao apagados: esta funcao
   apenas fecha processos; nao toca em .env, cofres, banco ou backups.
   --------------------------------------------------------------------------- }
+const
+  PortaPadraoDaemon = 8000;
+  TentativasPorta = 20;        { 20 x 500 ms = 10 s de espera }
+  IntervaloPortaMs = 500;
+
+{ Encerra o processo pelo NOME do executavel e REGISTRA o codigo de saida do
+  taskkill. Antes o codigo era capturado e nunca verificado: uma falha de
+  permissao (ou o "Access denied") passava despercebida e a instalacao
+  sobrescrevia binarios ainda em uso. }
 procedure EncerrarProcesso(const Nome: string);
 var
   Codigo: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'),
-    '/IM ' + Nome + ' /F', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
+  if not Exec(ExpandConstant('{sys}\taskkill.exe'),
+    '/IM ' + Nome + ' /F', '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+  begin
+    Log('PrintGest: taskkill NAO pode ser executado para ' + Nome + '.');
+    Exit;
+  end;
+  { 128 = "processo nao encontrado" — nao e falha. }
+  if Codigo = 128 then
+  begin
+    Log('PrintGest: ' + Nome + ' nao estava em execucao.');
+    Exit;
+  end;
+  if Codigo <> 0 then
+    Log('PrintGest: taskkill terminou com codigo ' + IntToStr(Codigo) +
+        ' para ' + Nome + ' — o processo pode ter continuado no ar.');
+end;
+
+{ Porta do daemon configurada no .env do servidor (padrao 8000). }
+function PortaDoDaemon: Integer;
+var
+  Arquivo: String;
+  Linhas: TStringList;
+  I: Integer;
+  Texto: String;
+  Prefixo: String;
+  Valor: String;
+begin
+  Result := PortaPadraoDaemon;
+  Arquivo := ExpandConstant('{app}\PrintGestAPI\.env');
+  if not FileExists(Arquivo) then
+    Exit;
+
+  Linhas := TStringList.Create;
+  try
+    Linhas.LoadFromFile(Arquivo);
+    Prefixo := 'PRINTGEST_API_PORT=';
+    for I := 0 to Linhas.Count - 1 do
+    begin
+      Texto := Trim(Linhas[I]);
+      if Pos(Prefixo, Texto) = 1 then
+      begin
+        Valor := Trim(Copy(Texto, Length(Prefixo) + 1, MaxInt));
+        if Valor <> '' then
+          Result := StrToIntDef(Valor, PortaPadraoDaemon);
+        Break;
+      end;
+    end;
+  except
+    { .env ilegivel: mantem a porta padrao. }
+    Result := PortaPadraoDaemon;
+  end;
+  Linhas.Free;
+end;
+
+{ True quando algum processo esta ESCUTANDO (LISTENING) na porta. }
+function PortaEmUso(const Porta: Integer): Boolean;
+var
+  Arquivo: String;
+  Codigo: Integer;
+  Linhas: TStringList;
+  I: Integer;
+  Texto: String;
+  Marca: String;
+  Achou: Boolean;
+begin
+  Result := False;
+  Achou := False;
+  Arquivo := ExpandConstant('{tmp}\printgest-netstat.txt');
+  if not Exec(ExpandConstant('{sys}\netstat.exe'), '-ano', Arquivo, SW_HIDE,
+    ewWaitUntilTerminated, Codigo) then
+  begin
+    Log('PrintGest: netstat nao pode ser executado (codigo ' + IntToStr(Codigo) + ').');
+    Exit;
+  end;
+
+  Linhas := TStringList.Create;
+  try
+    Linhas.LoadFromFile(Arquivo);
+  except
+    Linhas.Free;
+    Exit;
+  end;
+
+  { Formato: "TCP    0.0.0.0:8000    0.0.0.0:0    LISTENING    1234" }
+  Marca := ':' + IntToStr(Porta) + ' ';
+  for I := 0 to Linhas.Count - 1 do
+  begin
+    Texto := Trim(Linhas[I]);
+    if (Pos(Marca, Texto) > 0) and (Pos('LISTENING', Uppercase(Texto)) > 0) then
+    begin
+      Achou := True;
+      Break;
+    end;
+  end;
+  Linhas.Free;
+
+  Result := Achou;
+end;
+
+{ Aguarda a liberacao da porta do daemon antes de trocar os binarios. Sem
+  isto, o novo PrintGestAPI.exe sobe com a porta ainda ocupada pelo processo
+  antigo ("Address already in use") e a maquina fica sem API apos a
+  atualizacao. }
+procedure AguardarPortaLiberada(const Porta: Integer);
+var
+  Tentativa: Integer;
+begin
+  for Tentativa := 1 to TentativasPorta do
+  begin
+    if not PortaEmUso(Porta) then
+      Exit;
+    Sleep(IntervaloPortaMs);
+  end;
+  Log('PrintGest: a porta ' + IntToStr(Porta) + ' continua ocupada apos ' +
+      IntToStr((TentativasPorta * IntervaloPortaMs) div 1000) + 's.');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -115,6 +237,8 @@ begin
   begin
     EncerrarProcesso('PrintGestAPI.exe');
     EncerrarProcesso('PrintGest.exe');
+    { Espera a porta do daemon ser liberada ANTES de substituir os binarios. }
+    AguardarPortaLiberada(PortaDoDaemon);
     Log('PrintGest: processos encerrados antes da atualizacao para ' + '{#VersaoApp}' + '. Dados preservados.');
   end;
 end;

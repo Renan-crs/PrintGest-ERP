@@ -205,6 +205,29 @@ def test_sair_emite_logout_e_limpa_sessao(app):
     assert principal._api.autenticado is False
 
 
+def test_sair_nao_bloqueia_a_thread_da_ui(app, monkeypatch):
+    """O POST /v1/auth/logout pode levar até o timeout HTTP (12 s): feito na
+    thread da UI, a janela ficava congelada. A revogação vai para background."""
+    chamadas: list = []
+    monkeypatch.setattr(
+        tela_principal_mod,
+        "rodar",
+        lambda fn, on_ok, on_erro, dono=None: chamadas.append(fn),
+    )
+
+    principal = _principal(
+        {"id": 1, "nome": "Ana", "login": "ana", "nivel_acesso": "admin"}
+    )
+    saidas = []
+    principal.solicitado_logout.connect(lambda: saidas.append(True))
+    principal._sair()
+
+    # A troca de tela é imediata; a revogação foi despachada em background.
+    assert saidas == [True]
+    assert len(chamadas) == 1
+    assert chamadas[0]() is None  # revoga sem levantar erro
+
+
 def _vazio_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(
         200,

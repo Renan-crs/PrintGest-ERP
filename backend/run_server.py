@@ -102,6 +102,23 @@ def _log_configuracao_inicial() -> None:
     )
 
 
+def resolver_host(api_host: str, *, modo_estacao: bool = False) -> str:
+    """Host do uvicorn — **fail-closed**.
+
+    Só abre para a rede local (`0.0.0.0`) quando o operador configurou
+    EXPLICITAMENTE `PRINTGEST_API_HOST=0.0.0.0` (é o que o instalador grava
+    quando a opção "servidor atende estações na rede" está marcada).
+
+    Antes, a AUSÊNCIA da variável no `os.environ` virava `0.0.0.0` — e em
+    desenvolvimento o `.env` NÃO é carregado no `os.environ`, então até o
+    dev expunha a API (login, licença, `/docs`) para toda a rede local.
+    """
+    if modo_estacao:
+        # Estação não tem daemon: se algum for iniciado, só local.
+        return "127.0.0.1"
+    return (api_host or "").strip() or "127.0.0.1"
+
+
 def main() -> None:
     _carregar_env_do_executavel()
     _garantir_streams()
@@ -139,26 +156,23 @@ def main() -> None:
     # `log_config=None`: não deixa o uvicorn substituir os handlers de arquivo
     # instalados por `_anexar_log_em_arquivo()` (nem apontá-los para o DEVNULL).
     #
-    # No modo servidor (não estação), ouvir em 0.0.0.0 permite que estações
-    # da rede local se conectem. Só usa 127.0.0.1 se o usuário definir
-    # explicitamente PRINTGEST_API_HOST=127.0.0.1 no ambiente/.env.
-    host = settings.api_host
-    # No modo servidor (não estação), ouvir em 0.0.0.0 permite que estações
-    # da rede local se conectem. Só usa 127.0.0.1 se o usuário definir
-    # explicitamente PRINTGEST_API_HOST=127.0.0.1 no ambiente/.env.
+    # No modo servidor (não estação), `0.0.0.0` permite que estações da rede
+    # local se conectem — mas SÓ quando isso foi configurado explicitamente
+    # (`PRINTGEST_API_HOST=0.0.0.0`). O padrão é `127.0.0.1` (fail-closed).
     # Modo estação: PRINTGEST_API_URL ou PRINTGEST_MODO_ESTACAO definido.
     modo_estacao = bool(
         os.environ.get("PRINTGEST_API_URL", "").strip()
-        or os.environ.get("PRINTGEST_MODO_ESTACAO", "").strip().lower()
-        in _LIGADO
+        or os.environ.get("PRINTGEST_MODO_ESTACAO", "").strip().lower() in _LIGADO
     )
-    if not modo_estacao and os.environ.get("PRINTGEST_API_HOST") is None:
-        host = "0.0.0.0"
+    host = resolver_host(settings.api_host, modo_estacao=modo_estacao)
+    if host == "0.0.0.0":
         logger.info(
             "Servidor ouvindo em todas as interfaces (0.0.0.0:%s) "
             "para aceitar estações na rede.",
             settings.api_port,
         )
+    else:
+        logger.info("Servidor ouvindo em %s:%s", host, settings.api_port)
     uvicorn.run(
         app,
         host=host,

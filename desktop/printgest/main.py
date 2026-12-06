@@ -78,7 +78,13 @@ def _aguardar_daemon_pronto(timeout: float = DAEMON_READY_TIMEOUT) -> bool:
     Retorna True se o daemon estiver saudável, False caso contrário.
     Usado para garantir que a sessão persistente não tenta conectar
     antes que o daemon esteja totalmente inicializado.
+
+    No modo **estação** não existe daemon local: o backend fica na máquina
+    servidora e é sondado pelo `validar_sessao` (em background). Esperar
+    `127.0.0.1:8000` aqui só congelaria a abertura por 10 s à toa.
     """
+    if modo_estacao():
+        return True
 
     inicio = time.monotonic()
     while time.monotonic() - inicio < timeout:

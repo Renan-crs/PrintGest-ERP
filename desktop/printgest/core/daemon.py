@@ -24,8 +24,23 @@ import sys
 import time
 from pathlib import Path
 
+from printgest.core.api import PORTA_PADRAO, porta_api
+
 SAUDE_URL = "http://127.0.0.1:8000/health"
 TEMPO_LIMITE_SUBIDA_SEGUNDOS = 120.0  # Aumentado de 90s para 2min (Neon cold start)
+
+
+def url_saude() -> str:
+    """URL do `/health` do daemon local, honrando `PRINTGEST_API_PORT`.
+
+    O daemon escuta na porta configurada (`PRINTGEST_API_PORT`, padrão 8000).
+    Sondar a 8000 fixa daria falso-negativo: o desktop acharia o daemon
+    "fora do ar" e subiria um segundo processo enquanto o primeiro está no ar.
+    """
+    if porta_api() == PORTA_PADRAO:
+        # Porta padrão: mantém a constante monkeypatchável pelos testes.
+        return SAUDE_URL
+    return f"http://127.0.0.1:{porta_api()}/health"
 
 
 def saude(timeout: float = 1.0) -> bool:
@@ -39,10 +54,11 @@ def saude(timeout: float = 1.0) -> bool:
     import httpx
 
     logger = logging.getLogger("printgest.daemon")
+    url = url_saude()
 
     # Primeiro tenta HTTP com httpx
     try:
-        resp = httpx.get(SAUDE_URL, timeout=timeout)
+        resp = httpx.get(url, timeout=timeout)
         if resp.status_code == 200:
             logger.debug("Health check OK - status 200")
             return True
@@ -53,7 +69,7 @@ def saude(timeout: float = 1.0) -> bool:
         logger.debug(
             "PermissionError ao acessar health endpoint via HTTP, usando fallback TCP"
         )
-        return _porta_aberta(timeout)
+        return _porta_aberta(url, timeout)
     except OSError as e:
         import errno
 
@@ -61,18 +77,18 @@ def saude(timeout: float = 1.0) -> bool:
             logger.debug("Conexao recusada (ECONNREFUSED) - verificando porta TCP")
         else:
             logger.debug("OSError ao acessar health endpoint: %s", e)
-        return _porta_aberta(timeout)
+        return _porta_aberta(url, timeout)
     except httpx.HTTPError as e:
         # Conexao recusada ou timeout - verificar porta como fallback
         logger.debug("HTTPError ao acessar health endpoint: %s", e)
-        return _porta_aberta(timeout)
+        return _porta_aberta(url, timeout)
 
 
-def _porta_aberta(timeout: float = 1.0) -> bool:
-    """Verifica se o host/porta de `SAUDE_URL` aceita conexão TCP (sem HTTP)."""
+def _porta_aberta(url: str, timeout: float = 1.0) -> bool:
+    """Verifica se o host/porta da URL de saúde aceita conexão TCP (sem HTTP)."""
     from urllib.parse import urlsplit
 
-    partes = urlsplit(SAUDE_URL)
+    partes = urlsplit(url)
     host = partes.hostname or "127.0.0.1"
     porta = partes.port or (443 if partes.scheme == "https" else 80)
     try:

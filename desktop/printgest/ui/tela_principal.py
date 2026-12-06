@@ -2028,5 +2028,15 @@ class TelaPrincipal(QMainWindow):
     # ------------------------------------------------------------ logout
 
     def _sair(self) -> None:
-        self._api.logout()
+        # O POST /v1/auth/logout pode levar até o timeout HTTP (12 s): fazer
+        # na thread da UI congelava a janela inteira. Revoga em background
+        # e troca de tela na hora — o token local é descartado imediatamente.
+        token = self._api.token
+        self._api.encerrar_sessao()
+        rodar(
+            lambda: self._api.revogar_sessao(token),
+            on_ok=lambda _r: None,
+            on_erro=lambda _e: None,
+            dono=self,
+        )
         self.solicitado_logout.emit()
