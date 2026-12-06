@@ -9,6 +9,45 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.1] - 2026-12-06 — Fallback de filial corrigido e CI verde
+
+### Corrigido
+
+- **`primeira_filial()` devolvia uma `Row` do SQLAlchemy, não um `int`**: a
+  query de uma coluna com `.first()` devolve `(1,)` em vez de `1`. O valor
+  ia parar como `filial_id` de gravação (`filial_de_gravacao`) e de consulta
+  (`filial_efetiva`), e como lista de ids em `projetos_service` — estourando
+  no bind do parâmetro. Agora usa `.scalar()` com `LIMIT 1` (`scalar()` sem
+  `LIMIT` levantaria `MultipleResultsFound` num banco com várias filiais).
+  O teste antigo comparava `Row` com `Row` — tautologia que não pegava nada;
+  agora exige `int` de verdade e prova que o valor serve como parâmetro.
+- **Checagem de tag não pode reprovar o push depois do release**: o validador
+  exigia que a tag `v<versão>` apontasse para o HEAD em **toda** checagem.
+  Depois de publicar a `v0.6.0` o `main` continua recebendo commits — a tag
+  é antiga por definição. A exigência virou a flag `--exigir-head`, usada só
+  no job de release.
+- **Teste do cofre passou a ser Windows-only**: `test_cofre_unitario.py::
+  test_proteger_texto_simples` assumia DPAPI sem o guard que o teste irmão
+  já tinha — no Linux (CI) o cofre devolve o texto em claro e o teste
+  falhava. Já falhava antes desta série de commits.
+
+### Ferramentas
+
+- **CI de tipagem (mypy) verde**: 6 avisos de imprecisão de tipo em 5
+  módulos. Nenhum era bug de runtime — o código já checava o `None` em
+  runtime, o mypy só não conseguia correlacionar os ramos. Corrigidos com
+  anotações de tipo, narrowing explícito e um `type: ignore` para a
+  limitação conhecida do mypy com `@computed_field` sobre `@property`.
+  Com isso, os quatro jobs do CI (`ruff lint`, `ruff format`, `mypy` e
+  `pytest`) passam.
+
+### Validação
+
+Backend: **777 passed**. `ruff check .`, `ruff format --check .` e
+`mypy app --ignore-missing-imports` limpos. `scripts/validar_versao.py` ok.
+
+---
+
 ## [0.6.0] - 2026-12-05 — Product Tour (F0) e versionamento SemVer
 
 ### Adicionado

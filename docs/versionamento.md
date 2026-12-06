@@ -100,11 +100,11 @@ coisa — `scripts/validar_versao.py` confere isso a cada push:
 
 | # | Arquivo | Declaração | Papel |
 |---|---|---|---|
-| 1 | `desktop/printgest/__init__.py` | `__version__ = "0.6.0"` | **FONTE CANÔNICA** — o build (`scripts/empacotar.ps1`) lê daqui |
-| 2 | `backend/app/core/config.py` | `version: str = "0.6.0"` | versão do serviço local (endpoint `/health`) |
-| 3 | `installer/PrintGest.iss` | `#define VersaoApp "0.6.0"` | *fallback* — o build sobrescreve com `/DVersaoApp=` |
-| 4 | `CHANGELOG.md` | `## [0.6.0] - 2026-12-05` | histórico da release |
-| 5 | tag do GitHub | `v0.6.0` | release e URL de download |
+| 1 | `desktop/printgest/__init__.py` | `__version__ = "0.6.1"` | **FONTE CANÔNICA** — o build (`scripts/empacotar.ps1`) lê daqui |
+| 2 | `backend/app/core/config.py` | `version: str = "0.6.1"` | versão do serviço local (endpoint `/health`) |
+| 3 | `installer/PrintGest.iss` | `#define VersaoApp "0.6.1"` | *fallback* — o build sobrescreve com `/DVersaoApp=` |
+| 4 | `CHANGELOG.md` | `## [0.6.1] - 2026-12-06` | histórico da release |
+| 5 | tag do GitHub | `v0.6.1` | release e URL de download |
 
 O item 3 é um *fallback*: `scripts/empacotar.ps1` sempre injeta
 `/DVersaoApp=<versão canônica>`. Mesmo assim, ele fica atualizado para que
