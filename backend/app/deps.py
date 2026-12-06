@@ -143,7 +143,7 @@ def require_perfis(*niveis: NivelAcesso):
 
 
 def get_filial_atual(usuario: UsuarioDep) -> int | None:
-    """Filial efetiva do usuário. Retorna None quando o usuário não pertence a 
+    """Filial efetiva do usuário. Retorna None quando o usuário não pertence a
     nenhuma filial (usuário da matriz/gestor geral), permitindo ver todos os dados."""
     return usuario.filial_id
 

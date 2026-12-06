@@ -43,7 +43,6 @@ from app.services.precificacao_variacao import (
     validar_faixas,
 )
 
-
 # ============================================================================
 # Cadastro
 # ============================================================================
@@ -71,21 +70,21 @@ class TestReajustePreco:
     def test_novo_preco_percentual(self):
         """Reajuste percentual incide sobre o preço atual."""
         resultado = config_service._novo_preco(
-            Decimal("100.00"), "percentual", Decimal("10")
+            Decimal("100.00"), "percentual", Decimal(10)
         )
         assert resultado == Decimal("110.00")
 
     def test_novo_preco_valor_fixo_negativo_limita_zero(self):
         """Preço resultante nunca é negativo."""
         resultado = config_service._novo_preco(
-            Decimal("100.00"), "valor_fixo", Decimal("-150")
+            Decimal("100.00"), "valor_fixo", Decimal(-150)
         )
         assert resultado == Decimal("0.00")
 
     def test_novo_preco_arredonda_duplas_casas(self):
         """O resultado é quantizado com ROUND_HALF_UP em duas casas."""
         resultado = config_service._novo_preco(
-            Decimal("99.99"), "percentual", Decimal("10")
+            Decimal("99.99"), "percentual", Decimal(10)
         )
         assert resultado == Decimal("109.99")
 
@@ -110,16 +109,16 @@ class TestStatusEstoque:
 
     def test_status_critico(self):
         """Saldo abaixo do mínimo é crítico."""
-        assert estoque_service._status(Decimal("5"), Decimal("10")) == "critico"
+        assert estoque_service._status(Decimal(5), Decimal(10)) == "critico"
 
     def test_status_atencao(self):
         """Saldo entre o mínimo e 1,5× o mínimo é atenção."""
-        assert estoque_service._status(Decimal("12"), Decimal("10")) == "atencao"
+        assert estoque_service._status(Decimal(12), Decimal(10)) == "atencao"
 
     def test_status_normal(self):
         """Saldo acima de 1,5× o mínimo é normal."""
-        assert estoque_service._status(Decimal("20"), Decimal("10")) == "normal"
-        assert estoque_service._status(Decimal("0"), Decimal("0")) == "normal"
+        assert estoque_service._status(Decimal(20), Decimal(10)) == "normal"
+        assert estoque_service._status(Decimal(0), Decimal(0)) == "normal"
 
     def test_quantidade_e_dinheiro_arredondam_separadamente(self):
         """Quantidade usa 3 casas e valor usa 2 casas."""
@@ -154,7 +153,7 @@ class TestTotaisOrdemServico:
 
     def test_totais_sem_itens(self):
         """Lista vazia resulta em zero."""
-        assert os_service._totais([], Decimal("0")) == (
+        assert os_service._totais([], Decimal(0)) == (
             Decimal("0.00"),
             Decimal("0.00"),
         )
@@ -175,7 +174,7 @@ class TestMontarItemOrdemServico:
         """Sem regra, o valor_unitario do payload é preservado."""
         payload = OsItemIn(
             produto_id=1,
-            quantidade=Decimal("3"),
+            quantidade=Decimal(3),
             valor_unitario=Decimal("10.00"),
             desconto=Decimal("2.00"),
         )
@@ -189,7 +188,7 @@ class TestMontarItemOrdemServico:
         """Com regra, o motor calcula o unitário e o total."""
         payload = OsItemIn(
             produto_id=1,
-            quantidade=Decimal("2"),
+            quantidade=Decimal(2),
             valor_unitario=Decimal("999.00"),
             desconto=Decimal("1.00"),
             regra_preco=RegraPrecoIn(preco_base=Decimal("10.00")),
@@ -236,7 +235,7 @@ class TestValidarPagamentosVenda:
             itens=[
                 VendaItemIn(
                     produto_id=1,
-                    quantidade=Decimal("1"),
+                    quantidade=Decimal(1),
                     valor_unitario=Decimal("50.00"),
                 )
             ],
@@ -245,7 +244,9 @@ class TestValidarPagamentosVenda:
 
     def test_sem_pagamentos_retorna_lista_vazia(self):
         """Venda legada sem split não exige validação."""
-        assert venda_service._validar_pagamentos(self._venda(None), Decimal("50.00")) == []
+        assert (
+            venda_service._validar_pagamentos(self._venda(None), Decimal("50.00")) == []
+        )
 
     def test_split_fecha_com_total(self):
         """Formas de pagamento são devolvidas quando somam o total."""
@@ -253,7 +254,9 @@ class TestValidarPagamentosVenda:
             PagamentoVendaIn(
                 forma_pagamento=FormaPagamento.DINHEIRO, valor=Decimal("30.00")
             ),
-            PagamentoVendaIn(forma_pagamento=FormaPagamento.PIX, valor=Decimal("20.00")),
+            PagamentoVendaIn(
+                forma_pagamento=FormaPagamento.PIX, valor=Decimal("20.00")
+            ),
         ]
         resultado = venda_service._validar_pagamentos(
             self._venda(pagamentos), Decimal("50.00")
@@ -291,7 +294,7 @@ class TestMontarItemVenda:
         """Sem regra, o preço enviado pelo PDV é usado."""
         payload = VendaItemIn(
             produto_id=1,
-            quantidade=Decimal("3"),
+            quantidade=Decimal(3),
             valor_unitario=Decimal("10.00"),
             desconto=Decimal("1.00"),
         )
@@ -304,7 +307,7 @@ class TestMontarItemVenda:
         """Com regra, o unitário é o calculado pelo motor."""
         payload = VendaItemIn(
             produto_id=1,
-            quantidade=Decimal("2"),
+            quantidade=Decimal(2),
             valor_unitario=Decimal("1.00"),
             desconto=Decimal("5.00"),
             regra_preco=RegraPrecoIn(preco_base=Decimal("50.00")),
@@ -328,7 +331,7 @@ class TestExigenciaAdiantamento:
             nome_razao="Cliente Teste",
             pagamento_adiantado=False,
             sinal=False,
-            sinal_pct=Decimal("50"),
+            sinal_pct=Decimal(50),
         )
         assert adiantamento_service.exigencia(cliente, Decimal("100.00")) is None
 
@@ -342,7 +345,7 @@ class TestExigenciaAdiantamento:
             nome_razao="Cliente Teste",
             pagamento_adiantado=True,
             sinal=False,
-            sinal_pct=Decimal("50"),
+            sinal_pct=Decimal(50),
         )
         rotulo, valor = adiantamento_service.exigencia(cliente, "200")
         assert rotulo == "pagamento adiantado (total)"
@@ -389,22 +392,22 @@ class TestMotorPrecificacao:
 
     def test_calcular_cp_padrao(self):
         """CP = VF × (1 + acréscimo%), arredondado ao final."""
-        assert precificacao.calcular_cp(
-            Decimal("87.35"), Decimal("130")
-        ) == Decimal("200.91")
+        assert precificacao.calcular_cp(Decimal("87.35"), Decimal(130)) == Decimal(
+            "200.91"
+        )
 
     def test_calcular_vo_sobre_cp_arredondado(self):
         """VO usa o CP já arredondado (fórmula normativa sequencial)."""
-        cp = precificacao.calcular_cp(Decimal("0.05"), Decimal("130"))
+        cp = precificacao.calcular_cp(Decimal("0.05"), Decimal(130))
         assert cp == Decimal("0.12")
-        assert precificacao.calcular_vo(cp, Decimal("6")) == Decimal("0.13")
+        assert precificacao.calcular_vo(cp, Decimal(6)) == Decimal("0.13")
 
     def test_snapshot_vf_total_nao_recalcula_por_unitario(self):
         """VF total preserva o VO total, derivando o unitário por divisão."""
         snap = precificacao.snapshot_item_terceirizado(
             Decimal("35.00"),
-            Decimal("130"),
-            Decimal("6"),
+            Decimal(130),
+            Decimal(6),
             quantidade=24,
             vf_tipo="total",
         )
@@ -416,7 +419,7 @@ class TestMotorPrecificacao:
     def test_validacoes_de_percentual_e_vf(self):
         """Percentuais e VF negativos são rejeitados."""
         with pytest.raises(ValueError):
-            precificacao._pct_valido(Decimal("-1"), "acréscimo")
+            precificacao._pct_valido(Decimal(-1), "acréscimo")
         with pytest.raises(ValueError):
             precificacao._vf_valido(Decimal("-0.01"))
         with pytest.raises(ValueError):
@@ -465,7 +468,7 @@ class TestMotorFaixas:
             preco_base=Decimal("10.00"),
             faixas=self._faixas(),
             modificadores=(
-                Modificador(TIPO_MULTIPLICADOR, Decimal("2")),
+                Modificador(TIPO_MULTIPLICADOR, Decimal(2)),
                 Modificador(TIPO_ACRESCIMO_FIXO, Decimal("5.00"), "Entrega"),
             ),
         )
@@ -503,7 +506,7 @@ class TestMotorFaixas:
     def test_calcular_linha_sem_preco_cadastrado(self):
         """Preço zero é erro explícito, nunca total zero silencioso."""
         with pytest.raises(PrecoNaoCadastradoError):
-            calcular_linha(RegraPreco(preco_base=Decimal("0")), 1)
+            calcular_linha(RegraPreco(preco_base=Decimal(0)), 1)
 
     def test_ratear_desconto_residuo_na_ultima_linha(self):
         """O resíduo do arredondamento fica na última linha."""
@@ -517,11 +520,11 @@ class TestMotorFaixas:
     def test_ratear_desconto_valida_entrada(self):
         """Lista vazia, desconto negativo ou maior que o total são erros."""
         with pytest.raises(ValueError):
-            ratear_desconto([], Decimal("1"))
+            ratear_desconto([], Decimal(1))
         with pytest.raises(ValueError):
-            ratear_desconto([Decimal("10.00")], Decimal("-1"))
+            ratear_desconto([Decimal("10.00")], Decimal(-1))
         with pytest.raises(ValueError):
-            ratear_desconto([Decimal("10.00")], Decimal("11"))
+            ratear_desconto([Decimal("10.00")], Decimal(11))
 
     def test_selecionar_regra_precedencia(self):
         """A primeira regra não nula define a origem."""
@@ -546,7 +549,7 @@ class TestResolverPrecoLinha:
         """Sem regra, mantém o comportamento legado."""
         unitario, total, explicacao = resolver_preco_linha(
             valor_unitario=Decimal("10.00"),
-            quantidade=Decimal("3"),
+            quantidade=Decimal(3),
             desconto=Decimal("2.00"),
             regra=None,
         )
@@ -558,7 +561,7 @@ class TestResolverPrecoLinha:
         """Com regra, o total vem do motor e a explicação é devolvida."""
         unitario, total, explicacao = resolver_preco_linha(
             valor_unitario=Decimal("1.00"),
-            quantidade=Decimal("2"),
+            quantidade=Decimal(2),
             desconto=Decimal("5.00"),
             regra=RegraPrecoIn(preco_base=Decimal("50.00")),
         )
@@ -572,7 +575,7 @@ class TestResolverPrecoLinha:
             resolver_preco_linha(
                 valor_unitario=Decimal("10.00"),
                 quantidade=Decimal("1.5"),
-                desconto=Decimal("0"),
+                desconto=Decimal(0),
                 regra=RegraPrecoIn(preco_base=Decimal("50.00")),
             )
         assert exc.value.status_code == 422

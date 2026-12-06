@@ -42,9 +42,7 @@ def classificar_estabelecimento(valor: object) -> Classificacao:
 
     return classificar(
         valor,
-        dado_cadastral=getattr(
-            settings, "empresa_identificador_estabelecimento", None
-        ),
+        dado_cadastral=getattr(settings, "empresa_identificador_estabelecimento", None),
     )
 
 

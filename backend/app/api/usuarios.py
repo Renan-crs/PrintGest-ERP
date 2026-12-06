@@ -52,7 +52,9 @@ def _escopo(db: DbDep, usuario: Usuario | None = None):
     return consulta.filter(or_(*condicoes))
 
 
-def _buscar_no_escopo(db: DbDep, item_id: int, usuario: Usuario | None = None) -> Usuario:
+def _buscar_no_escopo(
+    db: DbDep, item_id: int, usuario: Usuario | None = None
+) -> Usuario:
     """Busca por id dentro do inquilino; 404 se não pertencer a ele."""
     alvo = _escopo(db, usuario).filter(Usuario.id == item_id).first()
     if alvo is None:
@@ -117,9 +119,7 @@ def lista(
 
 
 @router.get("/{item_id}")
-def detalhe(
-    item_id: int, db: DbDep, usuario: UsuarioDep
-) -> ItemResponse[UsuarioOut]:
+def detalhe(item_id: int, db: DbDep, usuario: UsuarioDep) -> ItemResponse[UsuarioOut]:
     return ItemResponse(
         data=UsuarioOut.model_validate(_buscar_no_escopo(db, item_id, usuario))
     )

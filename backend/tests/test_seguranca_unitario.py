@@ -4,13 +4,11 @@ Estes testes NÃO dependem de banco de dados PostgreSQL.
 Podem ser executados isoladamente para validar a lógica de segurança.
 """
 
-import pytest
-
 from app.core.security import (
-    hash_password,
-    verify_password,
     gerar_token_sessao,
+    hash_password,
     hash_token,
+    verify_password,
 )
 
 

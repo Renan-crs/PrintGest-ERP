@@ -36,7 +36,9 @@ from app.services.precificacao_variacao import (
 router = APIRouter(prefix="/precificacao", tags=["precificação"])
 
 
-def _tabela_no_escopo(db: Session, tabela_id: int, filial_id: int | None) -> TabelaPreco:
+def _tabela_no_escopo(
+    db: Session, tabela_id: int, filial_id: int | None
+) -> TabelaPreco:
     tabela = (
         db.query(TabelaPreco)
         .filter(

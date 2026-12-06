@@ -6,19 +6,18 @@ autenticação em condições de concorrência.
 """
 
 import asyncio
-import time
-import statistics
-import sys
 import os
+import sys
+import time
 
 # Adiciona o diretório backend ao path para importar os módulos
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.security import (
-    hash_password,
-    verify_password,
     gerar_token_sessao,
+    hash_password,
     hash_token,
+    verify_password,
 )
 
 
@@ -83,7 +82,7 @@ async def _executar_tarefa_concorrente():
     tempo_total = fim - inicio
     total_operacoes = n_usuarios * 5 * 4  # 4 ops por iteração
 
-    print(f"\n\n=== TESTE DE CARGA CONCORRENTE ===")
+    print("\n\n=== TESTE DE CARGA CONCORRENTE ===")
     print(f"  Usuários simultâneos: {n_usuarios}")
     print(f"  Operações por usuário: {5 * 4}")
     print(f"  Total de operações: {total_operacoes}")
@@ -103,7 +102,9 @@ async def _executar_tarefa_pico():
         senha = f"senha-{i}-xyz789"
         h = hash_password(senha)
         token = gerar_token_sessao()
-        h_token = hash_token(token)
+        # O hash do token é o custo medido aqui — a chamada fica, a
+        # atribuição não (o valor não é usado).
+        hash_token(token)
         verify_password(senha, h)
 
     inicio = time.perf_counter()
@@ -115,7 +116,7 @@ async def _executar_tarefa_pico():
     tempo_total = fim - inicio
     ops_por_seg = n_usuarios_pico * 4 / tempo_total
 
-    print(f"\n=== Teste de Pico de Carga ===")
+    print("\n=== Teste de Pico de Carga ===")
     print(f"  Usuários simultâneos: {n_usuarios_pico}")
     print(f"  Tempo total: {tempo_total:.3f} s")
     print(f"  Operações por segundo: {ops_por_seg:.1f} ops/s")

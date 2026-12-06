@@ -108,8 +108,14 @@ class TestClassificar:
 
     @pytest.mark.parametrize(
         "dado_cadastral, tipo",
-        [(1, "MATRIZ"), ("1", "MATRIZ"), ("MATRIZ", "MATRIZ"),
-         (2, "FILIAL"), ("2", "FILIAL"), ("FILIAL", "FILIAL")],
+        [
+            (1, "MATRIZ"),
+            ("1", "MATRIZ"),
+            ("MATRIZ", "MATRIZ"),
+            (2, "FILIAL"),
+            ("2", "FILIAL"),
+            ("FILIAL", "FILIAL"),
+        ],
     )
     def test_dado_cadastral_da_receita_prevalece(self, dado_cadastral, tipo):
         resultado = cnpj_util.classificar("Y67NGM4CMG8N93", dado_cadastral)

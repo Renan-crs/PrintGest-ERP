@@ -53,9 +53,7 @@ def registrar_envio(
         .first()
     )
     if os_obj is None:
-        raise HTTPException(
-            status_code=404, detail="Ordem de serviço não encontrada."
-        )
+        raise HTTPException(status_code=404, detail="Ordem de serviço não encontrada.")
 
     hoje = date.today()
     envio = OsTerceirizado(

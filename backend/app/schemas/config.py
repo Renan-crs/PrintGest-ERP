@@ -59,7 +59,7 @@ class EmpresaOut(ORMModel):
     @computed_field
     @property
     def fonte_tipo_estabelecimento(self) -> str:
-        """"receita" quando veio do cadastro; "inferido" pela ordem do CNPJ."""
+        """ "receita" quando veio do cadastro; "inferido" pela ordem do CNPJ."""
         return self._classificar(self.cnpj).fonte
 
 

@@ -93,6 +93,7 @@ _MOTIVOS = {
     ),
 }
 
+
 def _normalizar_cnpj(cnpj: str) -> str:
     """Doc §7.2: regra única em `shared/cnpj` (aceita CNPJ alfanumérico)."""
     normalizado = cnpj_util.normalizar(cnpj)

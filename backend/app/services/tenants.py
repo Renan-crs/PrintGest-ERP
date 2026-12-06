@@ -299,9 +299,7 @@ def usuario_por_login(db: Session, login: str) -> Usuario | None:
     )
     if do_inquilino is not None:
         return do_inquilino
-    gestores = (
-        consulta.filter(Usuario.filial_id.is_(None)).order_by(Usuario.id).all()
-    )
+    gestores = consulta.filter(Usuario.filial_id.is_(None)).order_by(Usuario.id).all()
     if len(gestores) == 1:
         return gestores[0]
     if len(gestores) > 1:

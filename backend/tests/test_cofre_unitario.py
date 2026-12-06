@@ -5,20 +5,19 @@ Podem ser executados isoladamente para validar a lógica de criptografia/descrip
 do cofre de segredos locais.
 """
 
-import pytest
-import sys
 import os
+import sys
+
+import pytest
 
 # Adiciona o diretório backend ao path para importar os módulos
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.cofre import (
+    PREFIXO,
+    disponivel,
     proteger,
     revelar,
-    disponivel,
-    _cript32,
-    _executar,
-    PREFIXO,
 )
 
 

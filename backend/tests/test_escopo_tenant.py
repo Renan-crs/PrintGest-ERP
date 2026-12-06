@@ -62,9 +62,7 @@ def _usuario(db, login, filial_id, nivel=NivelAcesso.ADMIN):
 
 
 def _cliente(db, nome, filial_id, bloqueado=False):
-    cliente = Cliente(
-        nome_razao=nome, filial_id=filial_id, bloqueio_pedidos=bloqueado
-    )
+    cliente = Cliente(nome_razao=nome, filial_id=filial_id, bloqueio_pedidos=bloqueado)
     db.add(cliente)
     db.commit()
     return cliente.id
@@ -91,8 +89,7 @@ def _limpar(db, empresas, filiais, usuarios) -> None:
     usr = _lista(usuarios)
     os_ids = f"(SELECT id FROM ordem_servico WHERE filial_id IN ({fil}))"
     item_ids = (
-        f"(SELECT i.id FROM ordem_servico_item i "
-        f"WHERE i.ordem_servico_id IN {os_ids})"
+        f"(SELECT i.id FROM ordem_servico_item i WHERE i.ordem_servico_id IN {os_ids})"
     )
     del_usuario = (
         f"DELETE FROM usuario_sessao WHERE usuario_id IN (SELECT id FROM usuario "
@@ -154,7 +151,10 @@ def cenario(client, monkeypatch):
     empresas, filiais, usuarios, clientes = [], [], [], []
     try:
         empresa_a, filiais_a = _empresa(
-            db, _cnpj_unico(), "Gráfica Kurosaki", [("Matriz", "MATRIZ"), ("Filial 2", "FILIAL")]
+            db,
+            _cnpj_unico(),
+            "Gráfica Kurosaki",
+            [("Matriz", "MATRIZ"), ("Filial 2", "FILIAL")],
         )
         empresa_b, filiais_b = _empresa(
             db, _cnpj_unico(), "Gráfica 32667694000101", [("Matriz", None)]
@@ -225,7 +225,9 @@ def test_matriz_nao_ve_clientes_de_outro_inquilino(client, cenario, monkeypatch)
 
     ids = {c["id"] for c in _listar_clientes(client, token)}
     assert cenario["cliente_b"] not in ids
-    assert "Cliente B Matriz" not in {c["nome_razao"] for c in _listar_clientes(client, token)}
+    assert "Cliente B Matriz" not in {
+        c["nome_razao"] for c in _listar_clientes(client, token)
+    }
 
 
 def test_matriz_nao_detalha_nem_altera_cliente_de_outro_inquilino(
@@ -305,7 +307,9 @@ def test_cliente_bloqueado_bloqueia_os_da_matriz(client, cenario, monkeypatch):
     monkeypatch.setattr(settings, "empresa_cnpj", cenario["cnpj_a"])
     db = SessionLocal()
     try:
-        bloqueado = _cliente(db, "Cliente bloqueado", cenario["a_filial"], bloqueado=True)
+        bloqueado = _cliente(
+            db, "Cliente bloqueado", cenario["a_filial"], bloqueado=True
+        )
         with pytest.raises(HTTPException) as exc:
             _exigir_cliente_liberado(db, filial_id=None, cliente_id=bloqueado)
         assert exc.value.status_code == 409
@@ -356,14 +360,16 @@ def test_matriz_enxerga_os_do_tenant_inteiro_e_nao_do_outro(
     # Gestor da matriz: vê as duas O.S. do próprio tenant.
     token_gestor = _login(client, "gestor.a")
     ids_gestor = {
-        o["id"] for o in client.get("/v1/os", headers=_auth(token_gestor)).json()["data"]
+        o["id"]
+        for o in client.get("/v1/os", headers=_auth(token_gestor)).json()["data"]
     }
     assert os_matriz["id"] in ids_gestor
     assert os_filial["id"] in ids_gestor
 
     # Usuário de filial: só a própria.
     ids_filial = {
-        o["id"] for o in client.get("/v1/os", headers=_auth(token_filial)).json()["data"]
+        o["id"]
+        for o in client.get("/v1/os", headers=_auth(token_filial)).json()["data"]
     }
     assert os_filial["id"] in ids_filial
     assert os_matriz["id"] not in ids_filial
@@ -491,9 +497,7 @@ def test_escrita_sem_matriz_do_inquilino_e_recusada(client, monkeypatch):
         db.query(UsuarioSessao).filter(UsuarioSessao.usuario_id == gestor).delete(
             synchronize_session=False
         )
-        db.query(Usuario).filter(Usuario.id == gestor).delete(
-            synchronize_session=False
-        )
+        db.query(Usuario).filter(Usuario.id == gestor).delete(synchronize_session=False)
         db.query(Empresa).filter(Empresa.id == empresa_id).delete(
             synchronize_session=False
         )
@@ -501,7 +505,9 @@ def test_escrita_sem_matriz_do_inquilino_e_recusada(client, monkeypatch):
         db.close()
 
 
-def test_gestor_movimenta_estoque_na_matriz_sem_divergencia(client, cenario, monkeypatch):
+def test_gestor_movimenta_estoque_na_matriz_sem_divergencia(
+    client, cenario, monkeypatch
+):
     """O gestor movimenta o estoque da MATRIZ do seu inquilino (sem duplicar).
 
     Antes, a leitura usava o escopo amplo (todas as filiais) e a escrita a
@@ -659,9 +665,7 @@ def test_login_nao_atravessa_inquilino_sem_filiais(client, cenario, monkeypatch)
         db.close()
 
 
-def test_gestao_de_usuarios_vazia_quando_o_tenant_nao_tem_filiais(
-    client, monkeypatch
-):
+def test_gestao_de_usuarios_vazia_quando_o_tenant_nao_tem_filiais(client, monkeypatch):
     """Inquilino sem filiais: a gestão de usuários devolve SÓ o próprio gestor.
 
     Sem o recorte, a listagem devolveria os usuários de todas as empresas do
@@ -689,9 +693,7 @@ def test_gestao_de_usuarios_vazia_quando_o_tenant_nao_tem_filiais(
         db.query(UsuarioSessao).filter(UsuarioSessao.usuario_id == gestor).delete(
             synchronize_session=False
         )
-        db.query(Usuario).filter(Usuario.id == gestor).delete(
-            synchronize_session=False
-        )
+        db.query(Usuario).filter(Usuario.id == gestor).delete(synchronize_session=False)
         db.query(Empresa).filter(Empresa.id == empresa_id).delete(
             synchronize_session=False
         )
@@ -903,9 +905,7 @@ def test_criar_usuario_sem_matriz_do_inquilino_e_recusado(client, monkeypatch):
         db.query(UsuarioSessao).filter(UsuarioSessao.usuario_id == gestor).delete(
             synchronize_session=False
         )
-        db.query(Usuario).filter(Usuario.id == gestor).delete(
-            synchronize_session=False
-        )
+        db.query(Usuario).filter(Usuario.id == gestor).delete(synchronize_session=False)
         db.query(Empresa).filter(Empresa.id == empresa_id).delete(
             synchronize_session=False
         )
@@ -983,4 +983,3 @@ def test_gestor_legado_gera_variacao_sem_404(client, cenario, monkeypatch):
             db.commit()
         finally:
             db.close()
-

@@ -38,9 +38,7 @@ def gerar(
     # restrição). A lista "ou [filial_id]" zeraria o filtro para o gestor
     # legado (`[None]` não casa com nenhuma filial) e devolveria 404.
     permitidas = tenants.filiais_permitidas(db, filial_id)
-    if pai is None or (
-        permitidas is not None and pai.filial_id not in permitidas
-    ):
+    if pai is None or (permitidas is not None and pai.filial_id not in permitidas):
         raise HTTPException(404, "Produto pai não encontrado nesta filial.")
     # Variação é produto acabado com estoque — serviço não pode ser pai.
     if pai.tipo != TipoProduto.PRODUTO:
@@ -224,9 +222,7 @@ def propagar_preco(
     """Propaga preço/custo/mínimo do pai às variantes ativas (ação explícita)."""
     pai = db.get(Produto, pai_id)
     permitidas = tenants.filiais_permitidas(db, filial_id)
-    if pai is None or (
-        permitidas is not None and pai.filial_id not in permitidas
-    ):
+    if pai is None or (permitidas is not None and pai.filial_id not in permitidas):
         raise HTTPException(404, "Produto pai não encontrado nesta filial.")
     filhas = (
         db.query(Produto)

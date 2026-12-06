@@ -488,7 +488,9 @@ def completude(
 # ---------------------------------------------------------- apoio à transferência
 
 
-def filiais_para_transferencia(db: Session, filial_id: int | None) -> list[FilialOpcaoOut]:
+def filiais_para_transferencia(
+    db: Session, filial_id: int | None
+) -> list[FilialOpcaoOut]:
     """Filiais ativas (exceto a atual) para o seletor da tela de transferência.
 
     Somente filiais do **mesmo inquilino**: transferir estoque para a filial de
