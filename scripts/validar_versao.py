@@ -14,6 +14,7 @@ Uso:
     python scripts/validar_versao.py                # arquivos + changelog
     python scripts/validar_versao.py --exigir-tag   # exige a tag vX no Git
     python scripts/validar_versao.py --tag v0.6.0   # confere uma tag específica
+    python scripts/validar_versao.py --exigir-head  # a tag tem de apontar para o HEAD
     python scripts/validar_versao.py --bump minor   # imprime a próxima versão
 
  Sai com código 1 quando há qualquer inconsistência — é o que a CI consome.
@@ -216,14 +217,21 @@ def checar_arquivos(raiz: Path = RAIZ) -> list[Resultado]:
 
 
 def checar_tags(
-    raiz: Path = RAIZ, exigir_tag: bool = False, tag_esperada: str | None = None
+    raiz: Path = RAIZ,
+    exigir_tag: bool = False,
+    tag_esperada: str | None = None,
+    exigir_head: bool = False,
 ) -> list[Resultado]:
     """Confere a regra `tag = v<versão>`.
 
-    - A tag da versão atual precisa existir e apontar para o mesmo commit do
-      HEAD (quando `--exigir-tag`).
+    - A tag da versão atual precisa existir (quando `--exigir-tag`).
     - Nenhuma outra tag pode "representar" a mesma versão com outro nome
       (foi o que aconteceu com `v0.5.58/59/60` para o app `0.5.57`).
+    - A tag precisa apontar para o HEAD **só** quando `--exigir-head` (job de
+      release). Numa checagem de push normal a tag é antiga por definição:
+      depois de publicar a v0.6.0 o `main` continua recebendo commits, e
+      exigir que a tag "alcance" o HEAD deixaria o CI vermelho a cada
+      commit seguinte.
     """
     resultados: list[Resultado] = []
     canonica = versao_canonica(raiz)
@@ -273,14 +281,26 @@ def checar_tags(
     if commit_tag and commit_head:
         if commit_tag == commit_head:
             resultados.append(
-                Resultado(f"tag '{esperada}' aponta para o HEAD", True, commit_tag[:10])
+                Resultado(
+                    f"tag '{esperada}' aponta para o HEAD", True, commit_tag[:10]
+                )
             )
-        else:
+        elif exigir_head:
             resultados.append(
                 Resultado(
                     f"tag '{esperada}' aponta para o HEAD",
                     False,
                     f"tag={commit_tag[:10]} HEAD={commit_head[:10]}",
+                )
+            )
+        else:
+            # Sem --exigir-head a tag é antiga por definição (o main já
+            # andou depois do release). Só se informa onde ela aponta.
+            resultados.append(
+                Resultado(
+                    f"tag '{esperada}' aponta para um commit",
+                    True,
+                    commit_tag[:10],
                 )
             )
 
@@ -351,6 +371,14 @@ def main(argv: list[str] | None = None) -> int:
         help="confere uma tag específica (deve ser v<versão>)",
     )
     parser.add_argument(
+        "--exigir-head",
+        action="store_true",
+        help=(
+            "exige que a tag v<versão> aponte para o HEAD (use no job de "
+            "release; num push normal a tag é antiga por definição)"
+        ),
+    )
+    parser.add_argument(
         "--bump",
         choices=("major", "minor", "patch"),
         default=None,
@@ -374,7 +402,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     resultados = checar_arquivos(raiz)
-    resultados += checar_tags(raiz, exigir_tag=args.exigir_tag, tag_esperada=args.tag)
+    resultados += checar_tags(
+        raiz,
+        exigir_tag=args.exigir_tag,
+        tag_esperada=args.tag,
+        exigir_head=args.exigir_head,
+    )
     resultados += checar_bump(raiz)
 
     canonica = versao_canonica(raiz)

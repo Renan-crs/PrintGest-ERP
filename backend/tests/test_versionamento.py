@@ -179,3 +179,42 @@ def test_nenhuma_tag_alternativa_para_a_versao_vigente():
         if tag != tag_de(canonica) and versao_da_tag(tag) == canonica
     ]
     assert not alternativas, f"versão {canonica} também está em {alternativas}"
+
+
+def test_tag_antiga_nao_quebra_o_push_normal():
+    """Depois do release o `main` continua recebendo commits: a tag vX é
+    antiga por definição e NÃO pode reprovar a checagem de push.
+
+    Sem isso, o CI de versionamento ficaria vermelho a cada commit depois
+    de um release.
+    """
+    canonica = validar_versao.versao_canonica(RAIZ)
+    tags = validar_versao.tags_do_git(RAIZ)
+    if tags is None:
+        pytest.skip("Git indisponível")
+    if tag_de(canonica) not in tags:
+        pytest.skip("ainda sem tag para a versão vigente")
+
+    resultados = validar_versao.checar_tags(RAIZ)
+    falhas = [r for r in resultados if not r.ok]
+    assert not falhas, [f"{r.titulo}: {r.detalhe}" for r in falhas]
+
+
+def test_exigir_head_reprova_quando_a_tag_diverge_do_head():
+    """No job de release a tag tem que apontar para o HEAD — com
+    `--exigir-head` a divergência vira falha."""
+    canonica = validar_versao.versao_canonica(RAIZ)
+    tags = validar_versao.tags_do_git(RAIZ)
+    if tags is None:
+        pytest.skip("Git indisponível")
+    if tag_de(canonica) not in tags:
+        pytest.skip("ainda sem tag para a versão vigente")
+
+    commit_tag = validar_versao.commit_da_tag(tag_de(canonica), RAIZ)
+    commit_head = validar_versao.commit_atual(RAIZ)
+    if not commit_tag or not commit_head or commit_tag == commit_head:
+        pytest.skip("a tag já aponta para o HEAD")
+
+    resultados = validar_versao.checar_tags(RAIZ, exigir_head=True)
+    falhas = [r for r in resultados if not r.ok]
+    assert falhas, "com --exigir-head a tag divergente do HEAD tem de reprovar"

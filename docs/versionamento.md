@@ -177,8 +177,14 @@ gh release create v0.6.0 dist_installer\PrintGest-Setup-0.6.0.exe `
     dist_installer\latest.json --title "PrintGest 0.6.0" --latest
 
 # 7) Confirme
-python scripts/validar_versao.py --exigir-tag
+python scripts/validar_versao.py --exigir-tag --exigir-head
 ```
+
+> **Por que `--exigir-head` só no release?** Depois de publicar a `v0.6.0` o
+> `main` continua recebendo commits: a tag é antiga por definição. Se a
+> checagem de push exigisse que a tag "alcançasse" o HEAD, o CI ficaria
+> vermelho a cada commit seguinte ao release. A exigência de que a tag aponte
+> para o HEAD é uma checagem de **release**, não de push.
 
 **Regras de ouro do release:**
 
@@ -200,7 +206,8 @@ tag `v*`:
 - as 4 fontes dizem a mesma versão;
 - a versão é SemVer válido (sem `0` à esquerda, sem `v` dentro do arquivo);
 - o `CHANGELOG.md` tem a seção da versão;
-- a tag `v<versão>` existe e aponta para o mesmo commit do `HEAD`;
+- a tag `v<versão>` existe (e, **no push da tag**, aponta para o mesmo commit
+  do `HEAD`);
 - **nenhuma outra tag representa a mesma versão** (a regra que impede a
   colisão `v0.5.58/59/60` ↔ app `0.5.57`);
 - a versão não regrediu em relação à maior tag existente.
@@ -208,9 +215,10 @@ tag `v*`:
 Localmente, o mesmo script:
 
 ```bash
-python scripts/validar_versao.py
-python scripts/validar_versao.py --exigir-tag
-python scripts/validar_versao.py --tag v0.6.0
+python scripts/validar_versao.py                # arquivos + changelog + tag
+python scripts/validar_versao.py --exigir-tag   # exige a tag vX
+python scripts/validar_versao.py --exigir-head  # a tag tem de apontar para o HEAD
+python scripts/validar_versao.py --tag v0.6.0   # confere uma tag específica
 ```
 
 A lógica SemVer mora em `shared/versao.py` (compartilhada entre desktop,

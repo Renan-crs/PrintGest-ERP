@@ -33,7 +33,17 @@ class TestCofreProtege:
         assert proteger(None) == ""
 
     def test_proteger_texto_simples(self):
-        """Proteger texto simples deve retornar string com prefixo dpapi:v1:."""
+        """Proteger texto simples deve retornar string com prefixo dpapi:v1:.
+
+        O cofre usa DPAPI, que so existe no Windows. Em Linux (CI) o
+        `proteger()` devolve o texto em claro (sem cofre disponivel) — o
+        teste e Windows-only, como o irmao logo abaixo.
+        """
+        import platform
+
+        if platform.system() != "Windows":
+            pytest.skip("Teste requer Windows com DPAPI disponível")
+
         resultado = proteger("minha-senha-secreta")
         assert resultado != ""
         assert resultado != "minha-senha-secreta"
