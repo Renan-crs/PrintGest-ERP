@@ -102,12 +102,18 @@ const
   PortaPadraoDaemon = 8000;
   TentativasPorta = 20;        { 20 x 500 ms = 10 s de espera }
   IntervaloPortaMs = 500;
+  { Separacao de linhas nas mensagens de erro. Fica numa constante porque o
+    preprocessor do Inno Setup trata qualquer LINHA iniciada por "#" como uma
+    diretiva (e "#13#10" no comeco da linha quebra a compilacao). }
+  LinhaDupla = #13#10 + #13#10;
 
-{ Encerra o processo pelo NOME do executavel e REGISTRA o codigo de saida do
-  taskkill. Antes o codigo era capturado e nunca verificado: uma falha de
-  permissao (ou o "Access denied") passava despercebida e a instalacao
-  sobrescrevia binarios ainda em uso. }
-procedure EncerrarProcesso(const Nome: string);
+{ Encerra o processo pelo NOME do executavel.
+  Devolve True quando o processo foi encerrado (ou nao estava em execucao).
+  Devolve False quando o taskkill falhou (ex.: "Access denied") — o
+  chamador DEVE abortar a instalacao: seguir adiante sobrescreveria
+  binarios ainda em uso (o novo daemon subiria com "Address already in
+  use" e a maquina ficaria sem API). }
+function EncerrarProcesso(const Nome: string): Boolean;
 var
   Codigo: Integer;
 begin
@@ -115,17 +121,25 @@ begin
     '/IM ' + Nome + ' /F', '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
   begin
     Log('PrintGest: taskkill NAO pode ser executado para ' + Nome + '.');
+    Result := False;
     Exit;
   end;
   { 128 = "processo nao encontrado" — nao e falha. }
   if Codigo = 128 then
   begin
     Log('PrintGest: ' + Nome + ' nao estava em execucao.');
+    Result := True;
     Exit;
   end;
   if Codigo <> 0 then
+  begin
     Log('PrintGest: taskkill terminou com codigo ' + IntToStr(Codigo) +
         ' para ' + Nome + ' — o processo pode ter continuado no ar.');
+    Result := False;
+    Exit;
+  end;
+  Log('PrintGest: ' + Nome + ' encerrado (taskkill codigo 0).');
+  Result := True;
 end;
 
 { Porta do daemon configurada no .env do servidor (padrao 8000). }
@@ -213,34 +227,79 @@ end;
 { Aguarda a liberacao da porta do daemon antes de trocar os binarios. Sem
   isto, o novo PrintGestAPI.exe sobe com a porta ainda ocupada pelo processo
   antigo ("Address already in use") e a maquina fica sem API apos a
-  atualizacao. }
-procedure AguardarPortaLiberada(const Porta: Integer);
+  atualizacao.
+  Devolve True quando a porta ficou livre; False quando continua ocupada
+  (o chamador DEVE abortar a instalacao). }
+function AguardarPortaLiberada(const Porta: Integer): Boolean;
 var
   Tentativa: Integer;
 begin
   for Tentativa := 1 to TentativasPorta do
   begin
     if not PortaEmUso(Porta) then
+    begin
+      Result := True;
       Exit;
+    end;
     Sleep(IntervaloPortaMs);
   end;
   Log('PrintGest: a porta ' + IntToStr(Porta) + ' continua ocupada apos ' +
       IntToStr((TentativasPorta * IntervaloPortaMs) div 1000) + 's.');
+  Result := False;
 end;
 
+{ Aborta a instalacao (mensagem nao vazia) quando o processo antigo nao pode
+  ser encerrado ou quando a porta do daemon continua ocupada. Sem isso o
+  instalador sobrescrevia binarios em uso e a maquina ficava sem API apos a
+  atualizacao. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Porta: Integer;
 begin
   Result := '';
   { A existencia do exe indica atualizacao sobre instalacao anterior —
     primeira instalacao nao tem processo para encerrar. }
-  if FileExists(ExpandConstant('{app}\PrintGest\PrintGest.exe')) then
+  if not FileExists(ExpandConstant('{app}\PrintGest\PrintGest.exe')) then
+    Exit;
+
+  { O DESKTOP PRIMEIRO: enquanto ele estiver vivo, o watchdog interno
+    (QTimer de 30 s) reanimaria o daemon que acabamos de matar e a porta
+    voltaria a ficar ocupada — a espera de 10 s nao bastaria. }
+  if not EncerrarProcesso('PrintGest.exe') then
   begin
-    EncerrarProcesso('PrintGestAPI.exe');
-    EncerrarProcesso('PrintGest.exe');
-    { Espera a porta do daemon ser liberada ANTES de substituir os binarios. }
-    AguardarPortaLiberada(PortaDoDaemon);
-    Log('PrintGest: processos encerrados antes da atualizacao para ' + '{#VersaoApp}' + '. Dados preservados.');
+    Result := 'Não foi possível encerrar o PrintGest ERP (PrintGest.exe).' +
+      LinhaDupla +
+      'A instalação foi cancelada para não sobrescrever arquivos em uso.' +
+      LinhaDupla +
+      'Feche o PrintGest ERP (e o Gerenciador de Tarefas, se houver) e execute o instalador novamente.';
+    Exit;
   end;
+
+  if not EncerrarProcesso('PrintGestAPI.exe') then
+  begin
+    Result := 'Não foi possível encerrar o Local API Service (PrintGestAPI.exe).' +
+      LinhaDupla +
+      'A instalação foi cancelada para não sobrescrever arquivos em uso.' +
+      LinhaDupla +
+      'Feche o serviço e execute o instalador novamente. Se o antivírus ou o ' +
+      'firewall bloquear o encerramento, autorize-o para o PrintGest.';
+    Exit;
+  end;
+
+  { Espera a porta do daemon ser liberada ANTES de substituir os binarios. }
+  Porta := PortaDoDaemon;
+  if not AguardarPortaLiberada(Porta) then
+  begin
+    Result := 'A porta ' + IntToStr(Porta) + ' do Local API Service continua ocupada.' +
+      LinhaDupla +
+      'A instalação foi cancelada para não sobrescrever arquivos em uso.' +
+      LinhaDupla +
+      'Feche o aplicativo que está usando essa porta (ou o próprio PrintGest) ' +
+      'e execute o instalador novamente.';
+    Exit;
+  end;
+
+  Log('PrintGest: processos encerrados antes da atualizacao para ' + '{#VersaoApp}' + '. Dados preservados.');
 end;
 
 { ---------------------------------------------------------------------------
