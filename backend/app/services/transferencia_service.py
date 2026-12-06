@@ -232,6 +232,11 @@ def registrar_saida(
     - a filial de destino precisa existir e estar ativa.
     """
     origem_id = tenants.filial_de_gravacao(db, filial_id)
+    if origem_id is None:
+        # Sem filial efetiva nao ha origem: o `db.get` abaixo devolveria
+        # None e o 404 de "Filial de origem nao encontrada" cobriria o
+        # caso — mas o `_movimentar` exige um id inteiro.
+        raise HTTPException(404, "Filial de origem não encontrada.")
     origem = db.get(Filial, origem_id)
     if origem is None:
         raise HTTPException(404, "Filial de origem não encontrada.")

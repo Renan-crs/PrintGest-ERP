@@ -76,7 +76,7 @@ def criar(
     # filial da venda. Checar pelo escopo amplo do gestor aceitaria uma venda
     # na matriz com o dinheiro entrando no caixa de uma filial irmã.
     filial_efetiva = tenants.filial_de_gravacao(db, filial)
-    if (
+    if filial_efetiva is None or (
         financeiro_service.caixa_aberto(
             db, filial_id=filial_efetiva, usuario_id=usuario.id
         )

@@ -609,7 +609,14 @@ def emitir(
     # ou a O.S.): o gestor/matriz emite sobre um documento de outra filial do
     # mesmo inquilino, mas o fiscal precisa nascer junto com a origem — não
     # na matriz, o que quebraria o vínculo e o filtro por filial.
-    filial_doc = venda.filial_id if venda is not None else ordem.filial_id
+    # Só um dos dois existe (os 404 acima já garantem) — o mypy não consegue
+    # correlacionar os ramos, então o narrowing é explícito.
+    if venda is not None:
+        filial_doc = venda.filial_id
+    elif ordem is not None:
+        filial_doc = ordem.filial_id
+    else:
+        raise HTTPException(404, "Documento de origem não encontrado.")
     doc = DocumentoFiscal(
         filial_id=filial_doc,
         modelo=modelo,

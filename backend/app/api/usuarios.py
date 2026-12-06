@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import false as sa_false
 from sqlalchemy import or_
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.security import hash_password
 from app.deps import RANK, DbDep, FilialDep, UsuarioDep, require_nivel
@@ -41,7 +42,10 @@ def _escopo(db: DbDep, usuario: Usuario | None = None):
     consulta = db.query(Usuario)
     if not tenants.inquilino_configurado():
         return consulta
-    condicoes = []
+    # Anotado explicitamente: `in_()` devolve `BinaryExpression` e `==`
+    # devolve `ColumnElement` — sem a anotação o mypy infere o tipo do
+    # primeiro `append` e rejeita o segundo.
+    condicoes: list[ColumnElement[bool]] = []
     filiais = tenants.filiais_do_tenant(db)
     if filiais:
         condicoes.append(Usuario.filial_id.in_(filiais))

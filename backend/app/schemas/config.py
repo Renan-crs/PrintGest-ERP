@@ -50,13 +50,16 @@ class EmpresaOut(ORMModel):
         # Tipo de estabelecimento (Receita) — NÃO é o papel da instalação.
         return cnpj_util.classificar_estabelecimento(cnpj)
 
-    @computed_field
+    # `computed_field` sobre `property` é o padrão do SQLAlchemy 2.0 para
+    # campo calculado no JSON. O mypy não sabe modelar esse empilhamento
+    # (`prop-decorator`) — o aviso é limitação da ferramenta, não do código.
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def tipo_estabelecimento(self) -> str:
         """MATRIZ ou FILIAL segundo a Receita (heurística 0001 por padrão)."""
         return self._classificar(self.cnpj).tipo
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def fonte_tipo_estabelecimento(self) -> str:
         """ "receita" quando veio do cadastro; "inferido" pela ordem do CNPJ."""
