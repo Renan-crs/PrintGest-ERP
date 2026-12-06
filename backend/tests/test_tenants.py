@@ -78,7 +78,34 @@ def test_primeira_filial_em_banco_com_uma_empresa(db):
     """Caminho normal (dev/demo): devolve a primeira filial do banco."""
     filial = tenants.primeira_filial(db)
     assert filial is not None
-    assert filial == db.query(Filial.id).order_by(Filial.id).first()
+    # Tem que ser o INTEIRO do id — e nao a `Row` do SQLAlchemy.
+    # Regressao: `.first()` numa query de uma coluna devolve `(1,)`; esse
+    # valor ia parar como `filial_id` de gravacao e estourar no bind do
+    # parametro. O teste antigo comparava Row com Row (tautologia) e nao
+    # pegava nada.
+    assert isinstance(filial, int)
+    assert filial == db.query(Filial.id).order_by(Filial.id).limit(1).scalar()
+
+
+def test_filial_efetiva_e_de_gravacao_devolvem_inteiro_no_legado(db):
+    """O fallback single-tenant (sem CNPJ de inquilino) alimenta `filial_id`
+    de leitura+escrita: o valor precisa ser utilizavel como parametro."""
+    filial = tenants.primeira_filial(db)
+    assert isinstance(filial, int)
+
+    # `filial_efetiva`/`filial_de_gravacao` so caem no legado quando NAO ha
+    # inquilino configurado — e o banco de teste nao tem CNPJ de inquilino.
+    efetiva = tenants.filial_efetiva(db, None)
+    assert isinstance(efetiva, int)
+    assert efetiva == filial
+
+    gravacao = tenants.filial_de_gravacao(db, None)
+    assert isinstance(gravacao, int)
+    assert gravacao == filial
+
+    # O valor tem que servir como parametro de bind (o uso real).
+    consulta = db.query(Filial.id).filter(Filial.id.in_([efetiva])).all()
+    assert consulta == [(filial,)]
 
 
 def test_primeira_filial_nao_quebra_com_mais_de_uma_empresa(db, criar_empresa):

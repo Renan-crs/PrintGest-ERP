@@ -184,7 +184,12 @@ def primeira_filial(db: Session) -> int | None:
             "local) para não operar na filial de outra empresa.",
             empresas,
         )
-    return db.query(Filial.id).order_by(Filial.id).first()
+    # `.scalar()` (e nao `.first()`) para devolver o INTEIRO do id: `.first()`
+    # numa query de uma coluna devolve uma `Row` (ex.: `(1,)`) e nao o inteiro.
+    # A Row ia parar como `filial_id` de gravacao/consulta e estourar no bind
+    # do parametro. O `LIMIT 1` e obrigatorio: `scalar()` levanta
+    # `MultipleResultsFound` quando a query traz mais de uma linha.
+    return db.query(Filial.id).order_by(Filial.id).limit(1).scalar()
 
 
 def inquilino_configurado() -> bool:
