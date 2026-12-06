@@ -178,6 +178,26 @@ $conteudo | Set-Content -Path (Join-Path $pacote "config-servidor.txt") -Encodin
 Write-Host "[i] Template de credenciais: build\pacote\config-servidor.txt (gravado so no modo Servidor)."
 
 # ------------------------------------------------------------- 4) LEIA-ME
+# O texto do LOGIN do administrador acompanha o TEMPLATE que foi realmente
+# embutido no pacote (PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO). Antes o
+# manual anunciava SEMPRE a senha de fabrica "admin123", mas o template
+# efetivo exige definicao de senha no primeiro acesso — o usuario final
+# ficava sem caminho de login. (Achado R02b da varredura de conexao.)
+$chavePrimeiroAcesso = (
+    Ler-Chave (Get-Content $envBase) "PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO"
+).Trim().ToLower()
+$blocoAdmin = if ($chavePrimeiroAcesso -eq "true") {
+    @(
+        '  3. Login do administrador: usuario "admin". O sistema pede a definicao da'
+        '     senha na PRIMEIRA tela (primeiro acesso) - nao existe senha de fabrica.'
+    ) -join [Environment]::NewLine
+} else {
+    @(
+        '  3. Login do administrador: usuario "admin", senha de fabrica "admin123".'
+        '     Troque a senha no primeiro login.'
+    ) -join [Environment]::NewLine
+}
+
 $leiaMe = @"
 PrintGest ERP $versao — instalador unico
 
@@ -187,8 +207,7 @@ SERVIDOR (uma maquina por CNPJ/licenca)
   1. Abra o PrintGest ERP. O sistema se conecta ao Neon Database (pode levar
      alguns segundos na primeira execucao).
   2. A tela de ativacao pede a licenca emitida pelo RedGest (CNPJ + codigo).
-  3. Login do administrador: usuario "admin", senha de fabrica "admin123".
-     Troque a senha no primeiro login.
+$blocoAdmin
   4. Para atender as estacoes na rede, ajuste PRINTGEST_API_HOST no .env de
      PrintGestAPI para o IP do servidor e libere a porta 8000/TCP. (Ou marque "Servidor atende estacoes na rede" no wizard.)
   5. Cadastre a equipe em Cadastro de Funcionarios; cada usuario define a
