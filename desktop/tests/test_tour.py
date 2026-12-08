@@ -41,7 +41,7 @@ def _principal(app, nivel: str = "admin") -> TelaPrincipal:
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     principal.resize(1280, 800)
     principal.show()
     return principal

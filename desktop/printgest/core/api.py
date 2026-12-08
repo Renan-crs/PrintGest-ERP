@@ -1,4 +1,4 @@
-"""Cliente do Local API Service (daemon 127.0.0.1:8000).
+"""Cliente do Local API Service (daemon 127.0.0.1:8765).
 
 Encapsula as chamadas de autenticação e licenciamento usadas pelas telas 1.x.
 Qualquer resposta `>= 400` vira uma `ApiError` com o `detail` em PT-BR vindo da
@@ -13,10 +13,11 @@ import time
 
 import httpx
 
+from printgest.core import tls_cliente
 from printgest.core.logging_app import mascarar
 
-BASE_URL = "http://127.0.0.1:8000"
-PORTA_PADRAO = 8000
+BASE_URL = "http://127.0.0.1:8765"
+PORTA_PADRAO = 8765
 # Folga para o daemon mediar com o banco na nuvem (Neon): quando o compute
 # acorda de scale-to-zero, a primeira requisição pode levar alguns segundos.
 # O keep-alive do daemon evita o caso, mas o timeout não pode ser o gargalo.
@@ -39,15 +40,19 @@ def _novo_cliente(**kwargs) -> httpx.Client:
     que variáveis como `HTTP_PROXY` desviem chamadas para 127.0.0.1.
     """
     kwargs.setdefault("trust_env", False)
+    if tls_cliente.habilitado():
+        # Nunca `verify=False`: a falha de configuração é levantada por
+        # `contexto()` e chega como erro de certificado na tela de conexão.
+        kwargs.setdefault("verify", tls_cliente.contexto())
     return httpx.Client(**kwargs)
 
 
 def porta_api() -> int:
-    """Porta do Local API Service (`PRINTGEST_API_PORT`; padrão 8000).
+    """Porta do Local API Service (`PRINTGEST_API_PORT`; padrão 8765).
 
     Lida a cada chamada, e não no import: o `.env` da instalação só é
     carregado depois que este módulo já foi importado. Sem isto, o desktop
-    sondaria a porta 8000 enquanto o daemon escuta em outra — o sintoma é
+    sondaria a porta 8765 enquanto o daemon escuta em outra — o sintoma é
     "daemon não sobe" mesmo com o processo no ar.
     """
     bruto = os.environ.get("PRINTGEST_API_PORT", "").strip()
@@ -65,13 +70,14 @@ def base_url_padrao() -> str:
 
     O instalador de uma estação define `PRINTGEST_API_URL` apontando para a
     máquina servidora da gráfica; sem a variável, o alvo é o daemon local
-    embutido no modo Servidor (porta `PRINTGEST_API_PORT`, padrão 8000).
+    embutido no modo Servidor (porta `PRINTGEST_API_PORT`, padrão 8765).
     """
+    esquema = tls_cliente.esquema()
     endereco = os.environ.get("PRINTGEST_API_URL", "").strip()
     if not endereco:
-        return f"http://127.0.0.1:{porta_api()}"
+        return f"{esquema}://127.0.0.1:{porta_api()}"
     if "://" not in endereco:
-        endereco = f"http://{endereco}"
+        endereco = f"{esquema}://{endereco}"
     return endereco.rstrip("/")
 
 
@@ -146,6 +152,8 @@ class Api:
         # Último status/erro HTTP recebido (qualquer thread; leitura tolerante).
         self.ultimo_status: int | None = None
         self.ultimo_erro: str = ""
+        # D-LAN-02: distingue falha de certificado das demais (RF-LAN-27).
+        self.ultimo_erro_tls: bool = False
 
     @property
     def base_url_display(self) -> str:
@@ -949,10 +957,12 @@ class Api:
         return self._post("/v1/licenca/renovar", {}, token)
 
     def testar_comunicacao(self) -> bool:
+        self.ultimo_erro_tls = False
         try:
             resp = self._cliente.get("/health", timeout=3.0)
             return resp.status_code == 200
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
+            self.ultimo_erro_tls = tls_cliente.eh_erro_tls(str(exc))
             return False
 
     def verificar_atualizacao(self, versao_atual: str) -> dict | None:

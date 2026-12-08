@@ -98,7 +98,7 @@ def main() -> None:
             },
         }
     )
-    tela = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    tela = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     tela.resize(1440, 900)
     tela.show()
 

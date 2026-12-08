@@ -14,6 +14,17 @@ liberação de porta), endpoints, chamadas de API do desktop e liberação de po
 > **produção/segurança** estão listados na seção 6 e **exigem decisão do
 > usuário** — nada foi alterado neles.
 
+> **Atualização de status (07–08/12/2026):** por autorização do usuário, a fila
+> de correções segue a **ordem literal deste documento**. **F02, F04 e R10 foram
+> corrigidos** em 07/12 (detalhes em `docs/analise_prd_v3.4.md`, §9). Em 08/12,
+> a estratégia TLS foi aprovada (`docs/decisao-D-LAN-02.md`, Opção A) e **R11 foi
+> corrigido por completo**: transporte, validação/pinning e distribuição de
+> certificado/PIN pelo instalador (§10). A porta padrão passou para **8765** e
+> **R12 está parcial** (regra privada no instalador; falta elevação no piloto).
+> O piloto será em gráfica real com 4 PCs (1 servidor Win10 + 3 estações),
+> internet intermitente — ver `docs/analise_prd_v3.4.md`, §11. Os demais
+> achados seguem não corrigidos.
+
 ---
 
 ## 1. Mapa do fluxo ponta a ponta

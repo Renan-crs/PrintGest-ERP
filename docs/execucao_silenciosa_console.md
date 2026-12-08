@@ -76,7 +76,7 @@ filhas.
 
 - Não há watchdog: o `QTimer` de 30 s só pinta "online/offline"; se o daemon
   morrer após o boot, é preciso reabrir o desktop.
-- `daemon._porta_aberta()` considera saudável qualquer processo na porta 8000
+- `daemon._porta_aberta()` considera saudável qualquer processo na porta 8765
   (falso positivo).
 - Nenhum smoke test de exe congelado windowed.
 

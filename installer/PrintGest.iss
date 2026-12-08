@@ -78,6 +78,8 @@ Filename: "{app}\PrintGest\PrintGest.exe"; Description: "Executar {#NomeExibicao
 ; Para o desktop e o daemon - PostgreSQL removido (usa Neon)
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM PrintGest.exe /F"; Flags: runhidden; RunOnceId: "EncerraDesktop"
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM PrintGestAPI.exe /F"; Flags: runhidden; RunOnceId: "EncerraAPI"
+; RF-FW-12: remove SOMENTE a regra criada pelo PrintGest, nunca regras genericas.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PrintGest Local API"""; Flags: runhidden; RunOnceId: "RemoveRegraFirewall"
 
 [UninstallDelete]
 ; Logs do backend (uteis para suporte, mas descartaveis na desinstalacao).
@@ -99,7 +101,8 @@ Type: files; Name: "{app}\PrintGest\.env"
   apenas fecha processos; nao toca em .env, cofres, banco ou backups.
   --------------------------------------------------------------------------- }
 const
-  PortaPadraoDaemon = 8000;
+  PortaPadraoDaemon = 8765;
+  NomeRegraFirewall = 'PrintGest Local API';
   TentativasPorta = 20;        { 20 x 500 ms = 10 s de espera }
   IntervaloPortaMs = 500;
   { Separacao de linhas nas mensagens de erro. Fica numa constante porque o
@@ -142,7 +145,7 @@ begin
   Result := True;
 end;
 
-{ Porta do daemon configurada no .env do servidor (padrao 8000). }
+{ Porta do daemon configurada no .env do servidor (padrao 8765). }
 function PortaDoDaemon: Integer;
 var
   Arquivo: String;
@@ -208,7 +211,7 @@ begin
     Exit;
   end;
 
-  { Formato: "TCP    0.0.0.0:8000    0.0.0.0:0    LISTENING    1234" }
+  { Formato: "TCP    0.0.0.0:8765    0.0.0.0:0    LISTENING    1234" }
   Marca := ':' + IntToStr(Porta) + ' ';
   for I := 0 to Linhas.Count - 1 do
   begin
@@ -311,8 +314,13 @@ var
   RbServidor: TRadioButton;
   RbEstacao: TRadioButton;
   ChRede: TCheckBox;
+  ChTls: TCheckBox;
   LblEndereco: TLabel;
   EdEndereco: TEdit;
+  LblCert: TLabel;
+  EdCert: TEdit;
+  LblPin: TLabel;
+  EdPin: TEdit;
   ModoEstacaoFinal: Boolean;
   ModoRedeFinal: Boolean;
 
@@ -337,6 +345,12 @@ begin
   EdEndereco.Enabled := RbEstacao.Checked;
   LblEndereco.Enabled := RbEstacao.Checked;
   ChRede.Enabled := RbServidor.Checked;
+  { D-LAN-02: certificado/PIN só são pedidos na estação com TLS ligado. }
+  ChTls.Enabled := RbEstacao.Checked;
+  LblCert.Enabled := RbEstacao.Checked and ChTls.Checked;
+  EdCert.Enabled := RbEstacao.Checked and ChTls.Checked;
+  LblPin.Enabled := RbEstacao.Checked and ChTls.Checked;
+  EdPin.Enabled := RbEstacao.Checked and ChTls.Checked;
 end;
 
 procedure InitializeWizard;
@@ -349,7 +363,7 @@ begin
 
   Painel := TPanel.Create(PaginaModo);
   Painel.Parent := PaginaModo.Surface;
-  Painel.SetBounds(0, 0, PaginaModo.Surface.Width, 194);
+  Painel.SetBounds(0, 0, PaginaModo.Surface.Width, 300);
   Painel.BevelOuter := bvNone;
 
   RbServidor := TRadioButton.Create(Painel);
@@ -369,7 +383,7 @@ begin
   ChRede := TCheckBox.Create(Painel);
   ChRede.Parent := Painel;
   ChRede.SetBounds(10, 68, Painel.Width - 20, 22);
-  ChRede.Caption := 'Servidor atende estacoes na rede (usa 0.0.0.0:8000)';
+  ChRede.Caption := 'Servidor atende estacoes na rede (usa 0.0.0.0:8765)';
   { Nao usar a constante app aqui: InitializeWizard roda antes dela existir.
     O marcador rede.txt e lido em CurStepChanged (ssPostInstall). }
   ChRede.Checked := False;
@@ -379,14 +393,95 @@ begin
   LblEndereco := TLabel.Create(Painel);
   LblEndereco.Parent := Painel;
   LblEndereco.SetBounds(10, Topo, Painel.Width - 20, 20);
-  LblEndereco.Caption := 'Endereco do servidor (ex.: 192.168.0.10:8000)';
+  LblEndereco.Caption := 'Endereco do servidor (ex.: 192.168.0.10:8765)';
 
   EdEndereco := TEdit.Create(Painel);
   EdEndereco.Parent := Painel;
   EdEndereco.SetBounds(10, Topo + 24, 320, 23);
   EdEndereco.Text := '';
 
+  { D-LAN-02: na estacao, o instalador entrega o certificado publico do
+    servidor e o PIN. No servidor, o certificado e gerado por instalacao. }
+  ChTls := TCheckBox.Create(Painel);
+  ChTls.Parent := Painel;
+  ChTls.SetBounds(10, 158, Painel.Width - 20, 22);
+  ChTls.Caption := 'Conexao HTTPS/TLS com o servidor (recomendado)';
+  ChTls.Checked := True;
+  ChTls.OnClick := @ModoClick;
+
+  LblCert := TLabel.Create(Painel);
+  LblCert.Parent := Painel;
+  LblCert.SetBounds(10, 186, Painel.Width - 20, 20);
+  LblCert.Caption := 'Certificado publico do servidor (arquivo .crt)';
+
+  EdCert := TEdit.Create(Painel);
+  EdCert.Parent := Painel;
+  EdCert.SetBounds(10, 210, Painel.Width - 40, 23);
+  EdCert.Text := '';
+
+  LblPin := TLabel.Create(Painel);
+  LblPin.Parent := Painel;
+  LblPin.SetBounds(10, 238, Painel.Width - 20, 20);
+  LblPin.Caption := 'PIN SHA-256 do certificado (64 caracteres)';
+
+  EdPin := TEdit.Create(Painel);
+  EdPin.Parent := Painel;
+  EdPin.SetBounds(10, 262, Painel.Width - 40, 23);
+  EdPin.Text := '';
+
   ModoClick(nil);
+end;
+
+{ D-LAN-02: garante uma linha no .env sem apagar as demais (atualizacao). }
+procedure GarantirLinhaEnv(const Arquivo, Chave, Valor: String);
+var
+  Linhas: TStringList;
+  I: Integer;
+  Prefixo: String;
+  Achou: Boolean;
+begin
+  if not FileExists(Arquivo) then
+    Exit;
+  Prefixo := Chave + '=';
+  Linhas := TStringList.Create;
+  try
+    Linhas.LoadFromFile(Arquivo);
+    Achou := False;
+    for I := 0 to Linhas.Count - 1 do
+    begin
+      if Pos(Prefixo, Trim(Linhas[I])) = 1 then
+      begin
+        Linhas[I] := Prefixo + Valor;
+        Achou := True;
+        Break;
+      end;
+    end;
+    if not Achou then
+      Linhas.Add(Prefixo + Valor);
+    Linhas.SaveToFile(Arquivo);
+  except
+    Log('PrintGest: nao foi possivel atualizar ' + Chave + ' no .env.');
+  end;
+  Linhas.Free;
+end;
+
+{ RF-FW-01/03/04/06/07: regra unica, nome estavel, somente perfil Privado e
+  escopo limitado a sub-rede local. Reinsalar ATUALIZA (apaga e recria) em vez
+  de duplicar. Falha e sempre visivel - nunca silenciosa (RF-FW-15). }
+function GarantirRegraFirewall(const Porta: Integer): Boolean;
+var
+  Codigo: Integer;
+  Netsh: String;
+begin
+  Result := False;
+  Netsh := ExpandConstant('{sys}\netsh.exe');
+  Exec(Netsh, 'advfirewall firewall delete rule name="' + NomeRegraFirewall +
+    '"', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
+  if Exec(Netsh, 'advfirewall firewall add rule name="' + NomeRegraFirewall +
+    '" dir=in action=allow protocol=TCP localport=' + IntToStr(Porta) +
+    ' profile=Private remoteip=LocalSubnet', '', SW_HIDE,
+    ewWaitUntilTerminated, Codigo) and (Codigo = 0) then
+    Result := True;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -397,6 +492,12 @@ var
   Conteudo: AnsiString;
   ConteudoStr: String;
   Endereco: String;
+  ArquivoSaida: String;
+  CertOrigem: String;
+  CertDestino: String;
+  Pin: String;
+  CodigoSaida: Integer;
+  Linhas: TStringList;
 begin
   if CurStep <> ssPostInstall then
     Exit;
@@ -447,7 +548,7 @@ begin
        (Pos('localhost', Lowercase(Endereco)) > 0) then
     begin
       MsgBox('Endereco invalido: 127.0.0.1/localhost aponta para esta propria '
-        + 'estacao. Informe o IP do servidor na rede (ex.: 192.168.0.10:8000). '
+        + 'estacao. Informe o IP do servidor na rede (ex.: 192.168.0.10:8765). '
         + 'A tela "Conectar ao servidor" sera aberta para você informar.',
         mbError, MB_OK);
       Endereco := '';
@@ -461,9 +562,43 @@ begin
       Exit;
     end;
 
-    SaveStringToFile(EnvPath,
-      'PRINTGEST_API_URL=' + Endereco + #13#10 +
-      'PRINTGEST_MODO_ESTACAO=sim' + #13#10, False);
+    { D-LAN-02: com TLS, o endereco so e aceito se o certificado publico do
+      servidor e o PIN tiverem sido entregues pelo administrador. Nunca cair
+      para HTTP silenciosamente (RF-LAN-03). }
+    if ChTls.Checked then
+    begin
+      CertOrigem := Trim(EdCert.Text);
+      Pin := Trim(EdPin.Text);
+      if (CertOrigem = '') or (Length(Pin) <> 64) then
+      begin
+        MsgBox('TLS habilitado: informe o certificado publico do servidor e o '
+          + 'PIN SHA-256 (64 caracteres).', mbError, MB_OK);
+        Exit;
+      end;
+      if not FileExists(CertOrigem) then
+      begin
+        MsgBox('Certificado do servidor nao encontrado: ' + CertOrigem,
+          mbError, MB_OK);
+        Exit;
+      end;
+      CertDestino := ExpandConstant('{app}\PrintGest\servidor.crt');
+      if not FileCopy(CertOrigem, CertDestino, False) then
+      begin
+        MsgBox('Nao foi possivel copiar o certificado do servidor para a '
+          + 'estacao.', mbError, MB_OK);
+        Exit;
+      end;
+      SaveStringToFile(EnvPath,
+        'PRINTGEST_API_URL=' + Endereco + #13#10 +
+        'PRINTGEST_MODO_ESTACAO=sim' + #13#10 +
+        'PRINTGEST_TLS=true' + #13#10 +
+        'PRINTGEST_TLS_CERT=' + CertDestino + #13#10 +
+        'PRINTGEST_TLS_PIN=' + Pin + #13#10, False);
+    end
+    else
+      SaveStringToFile(EnvPath,
+        'PRINTGEST_API_URL=' + Endereco + #13#10 +
+        'PRINTGEST_MODO_ESTACAO=sim' + #13#10, False);
   end
   else
   begin
@@ -496,5 +631,61 @@ begin
     { Troca de estacao legada para servidor: remove o .env da estacao. }
     if (not WizardSilent) and FileExists(EnvPath) then
       DeleteFile(EnvPath);
+
+    { D-LAN-02: TLS habilitado no servidor e certificado por instalacao.
+      O diretorio fica dentro da pasta do aplicativo para que a atualizacao
+      reaproveite o MESMO certificado (e o mesmo PIN) - trocar o PIN quebraria
+      as estacoes. }
+    GarantirLinhaEnv(EnvApiPath, 'PRINTGEST_TLS', 'true');
+    GarantirLinhaEnv(EnvApiPath, 'PRINTGEST_TLS_DIRETORIO',
+      ExpandConstant('{app}\PrintGestAPI\tls'));
+
+    ArquivoSaida := ExpandConstant('{tmp}\printgest-tls.txt');
+    if FileExists(ArquivoSaida) then
+      DeleteFile(ArquivoSaida);
+    if Exec(ExpandConstant('{app}\PrintGestAPI\PrintGestAPI.exe'),
+      '--gerar-certificado=' + ArquivoSaida, '', SW_HIDE,
+      ewWaitUntilTerminated, CodigoSaida) and FileExists(ArquivoSaida) then
+    begin
+      Linhas := TStringList.Create;
+      try
+        Linhas.LoadFromFile(ArquivoSaida);
+        if Linhas.Count >= 2 then
+        begin
+          CertOrigem := Trim(Linhas[0]);
+          Pin := Trim(Linhas[1]);
+          if FileExists(CertOrigem) and (Length(Pin) = 64) then
+          begin
+            FileCopy(CertOrigem,
+              ExpandConstant('{app}\PrintGestAPI\servidor.crt'), False);
+            SaveStringToFile(ExpandConstant('{app}\PrintGestAPI\tls_pin.txt'),
+              Pin, False);
+            Log('PrintGest: certificado TLS provisionado (pin ' + Pin + ').');
+          end;
+        end;
+      finally
+        Linhas.Free;
+      end;
+    end
+    else
+      MsgBox('Nao foi possivel provisionar o certificado TLS agora. O '
+        + 'servidor ira gera-lo no primeiro inicio; copie servidor.crt e o '
+        + 'PIN para as estacoes antes de conecta-las.', mbError, MB_OK);
+
+    { RF-FW: somente o modo SERVIDOR abre porta. Perfil Privado, escopo
+      LocalSubnet e nome estavel. O instalador roda com privilegio minimo: se
+      nao houver administrador, mostra o comando assistido (RF-FW-08). }
+    if GarantirRegraFirewall(PortaDoDaemon) then
+      Log('PrintGest: regra ' + NomeRegraFirewall + ' criada (TCP ' +
+        IntToStr(PortaDoDaemon) + ', Privado, LocalSubnet).')
+    else
+      MsgBox('Nao foi possivel criar a regra de firewall do PrintGest. '
+        + 'Abra um Prompt de Comando como Administrador neste computador e '
+        + 'execute:' + #13#10 + #13#10 +
+        'netsh advfirewall firewall add rule name="PrintGest Local API" ' +
+        'dir=in action=allow protocol=TCP localport=' +
+        IntToStr(PortaDoDaemon) + ' profile=Private remoteip=LocalSubnet' + #13#10 + #13#10 +
+        'Sem a regra, as estacoes da mesma rede podem nao alcancar a API.',
+        mbError, MB_OK);
   end;
 end;

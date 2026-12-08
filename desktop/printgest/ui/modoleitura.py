@@ -357,24 +357,24 @@ class ModoLeituraWindow(QMainWindow):
 
     def _verificar_rede(self) -> None:
         self._diag_texto.setPlainText(
-            "Verificando conectividade com o Local API Service (127.0.0.1:8000)…"
+            "Verificando conectividade com o Local API Service (127.0.0.1:8765)…"
         )
 
         def ok(resultado) -> None:
             if resultado:
                 self._diag_texto.setPlainText(
-                    "Rede local OK — daemon respondendo em 127.0.0.1:8000. "
+                    "Rede local OK — daemon respondendo em 127.0.0.1:8765. "
                     "A pendência está na comunicação com o RedGest (internet)."
                 )
             else:
                 self._diag_texto.setPlainText(
-                    "Falha ao contatar o daemon em 127.0.0.1:8000. "
+                    "Falha ao contatar o daemon em 127.0.0.1:8765. "
                     "Verifique se o Local API Service está em execução."
                 )
 
         def erro(_) -> None:
             self._diag_texto.setPlainText(
-                "Falha ao contatar o daemon em 127.0.0.1:8000. "
+                "Falha ao contatar o daemon em 127.0.0.1:8765. "
                 "Verifique se o Local API Service está em execução."
             )
 

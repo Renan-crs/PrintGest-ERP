@@ -105,7 +105,7 @@ def _principal(usuario: dict, modo_leitura: bool = False) -> TelaPrincipal:
     api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
     api.autenticar({"token": "tok", "usuario": usuario})
     return TelaPrincipal(
-        api, usuario=api.usuario, modo_leitura=modo_leitura, base_url="127.0.0.1:8000"
+        api, usuario=api.usuario, modo_leitura=modo_leitura, base_url="127.0.0.1:8765"
     )
 
 
@@ -170,7 +170,7 @@ def test_kpis_pluralizam_corretamente(app, pumpar):
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     inicio = principal._pagina_inicio
     pumpar(lambda: inicio._kpi_vendas_sub.text() != "")
     assert inicio._kpi_vendas_sub.text() == "1 venda · ontem: 0"
@@ -269,7 +269,7 @@ def test_estoque_critico_zerado_estado_neutro(app, pumpar):
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     inicio = principal._pagina_inicio
     pumpar(lambda: not inicio._lbl_estoque.text().startswith("Consultando"))
     assert inicio._lbl_estoque.text() == "✓ Nenhum item abaixo do mínimo"
@@ -302,7 +302,7 @@ def test_entregas_vazias_mostram_estado_vazio_com_acao(app, pumpar):
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     inicio = principal._pagina_inicio
     # estado vazio: a lista some e entra o convite à ação (§8 empty-states)
     pumpar(lambda: not inicio._vazio_entregas.isHidden())
@@ -340,7 +340,7 @@ def test_faturamento_vazio_mostra_convite(app, pumpar):
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     inicio = principal._pagina_inicio
     pumpar(lambda: "sem vendas" in inicio._lbl_grafico.text().lower())
     assert "Sem vendas nos últimos 7 dias" in inicio._lbl_grafico.text()
@@ -439,7 +439,7 @@ def test_servidor_local_deixa_ip_apenas_no_tooltip(app, pumpar):
     pumpar(lambda: "online" in principal._lbl_conexao.text())
     # Estado legível no texto; IP só no tooltip (sem duplicar com o rodapé)
     assert principal._lbl_servidor.text() in ("● online", "○ offline")
-    assert "127.0.0.1:8000" in principal._lbl_servidor.toolTip()
+    assert "127.0.0.1:8765" in principal._lbl_servidor.toolTip()
 
 
 def test_conteudo_do_inicio_tem_scroll(app):
@@ -534,7 +534,7 @@ def test_sem_conexao_mostra_alerta_e_libera_banner(app, pumpar):
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     inicio = principal._pagina_inicio
     pumpar(lambda: not inicio._alerta_conexao.isHidden())
     assert "Servidor local" in inicio._alerta_conexao.text()
@@ -564,7 +564,7 @@ def test_dashboard_tolera_resumo_vazio(app, pumpar):
         }
     )
     principal = TelaPrincipal(
-        api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8000"
+        api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8765"
     )
     pumpar(
         lambda: (
@@ -602,7 +602,7 @@ def test_voltar_ao_inicio_recarrega_kpis(app, pumpar, monkeypatch):
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     principal.show()
     app.processEvents()
     pumpar(lambda: len(chamadas) >= 1)

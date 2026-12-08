@@ -12,7 +12,7 @@ print("TESTE DO DAEMON - PrintGest ERP v0.3.8")
 print("=" * 60)
 
 # Testar conexão com backend
-print("\n1. Testando conexão com backend (http://127.0.0.1:8000/health)...")
+print("\n1. Testando conexão com backend (http://127.0.0.1:8765/health)...")
 saude = daemon.saude(timeout=3.0)
 print(f"   Resultado: {'✅ SAUDÁVEL' if saude else '❌ INDISPONÍVEL'}")
 
@@ -22,18 +22,18 @@ if saude:
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(1.0)
-    result = sock.connect_ex(("127.0.0.1", 8000))
+    result = sock.connect_ex(("127.0.0.1", 8765))
     sock.close()
-    print(f"   Porta 8000: {'✅ ABERTA' if result == 0 else '❌ FECHADA'}")
+    print(f"   Porta 8765: {'✅ ABERTA' if result == 0 else '❌ FECHADA'}")
 else:
     print("\n2. Backend não respondendo - verificando porta...")
     import socket
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(1.0)
-    result = sock.connect_ex(("127.0.0.1", 8000))
+    result = sock.connect_ex(("127.0.0.1", 8765))
     sock.close()
-    print(f"   Porta 8000: {'✅ ABERTA' if result == 0 else '❌ FECHADA'}")
+    print(f"   Porta 8765: {'✅ ABERTA' if result == 0 else '❌ FECHADA'}")
 
 print("\n" + "=" * 60)
 print("RESULTADO GERAL:", "✅ DAEMON FUNCIONANDO" if saude else "❌ FALHA NO DAEMON")

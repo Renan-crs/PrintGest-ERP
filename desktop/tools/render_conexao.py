@@ -50,7 +50,7 @@ def main() -> None:
     ajustes = QSettings(str(ini), QSettings.Format.IniFormat)
     tela = ConexaoWindow(ajustes=ajustes)
     mod_conexao.Api = original
-    tela._campo.setText("192.168.0.10:8000")
+    tela._campo.setText("192.168.0.10:8765")
     if ESTADO == "erro":
         tela._erro.setText(
             "Não foi possível conectar — confira o endereço e se o servidor "

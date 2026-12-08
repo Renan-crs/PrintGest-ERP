@@ -24,7 +24,7 @@
    > - o `taskkill` falha (ex.: *Access denied* por antivírus) — antes o código
    >   de saída era registrado no log e a instalação prosseguia sobrescrevendo
    >   binários ainda em uso;
-   > - a porta do daemon (`PRINTGEST_API_PORT` do `.env`, padrão 8000)
+   > - a porta do daemon (`PRINTGEST_API_PORT` do `.env`, padrão 8765)
    >   continua ocupada depois de 10 s de espera — o novo `PrintGestAPI.exe`
    >   subiria com *Address already in use* e a máquina ficaria sem API.
 

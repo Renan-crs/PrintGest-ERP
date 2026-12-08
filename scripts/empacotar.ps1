@@ -25,7 +25,11 @@ param(
     # Padrao: "v<versao do app>". Informe a tag real quando ela NAO acompanha
     # a versao do app (ex.: tags v0.5.57/v0.5.58/v0.5.59 ja existem no repo
     # -> usar -Tag v0.5.60 para a versao do app 0.5.57).
-    [string]$Tag = ""
+    [string]$Tag = "",
+    # Tipo do manifesto `latest.json`: beta/alpha NAO notificam o desktop
+    # (desktop/printgest/core/atualizacao.py). Use -Tipo beta em piloto.
+    [ValidateSet("release", "beta", "alpha")]
+    [string]$Tipo = "release"
 )
 
 $ErrorActionPreference = "Stop"
@@ -156,6 +160,7 @@ $forcadas = @{
     "PRINTGEST_PG_EMBARCADO" = "false"
     "PRINTGEST_API_HOST"     = "127.0.0.1"
     "PRINTGEST_ENV"          = "local"
+    "PRINTGEST_TLS"          = "true"
 }
 # DATABASE_URL deve vir antes das outras variaveis - valor já limpo
 $dbUrlVar = if ($databaseUrl) {
@@ -297,7 +302,7 @@ $manifesto = [ordered]@{
     versao = $versao
     # "release" = notifica o desktop; "beta"/"alpha" NAO notificam (ambiente
     # controlado). O desktop so avisa quando o manifesto e mais novo.
-    tipo = "release"
+    tipo = $Tipo
     arquivo = "PrintGest-Setup-$versao$sufixo.exe"
     sha256 = $hashSetup
     data = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")

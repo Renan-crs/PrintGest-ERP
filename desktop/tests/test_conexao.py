@@ -56,10 +56,18 @@ class _ApiFake:
 
 
 def test_normalizar_endereco():
-    assert normalizar_endereco("192.168.0.10:8000") == "http://192.168.0.10:8000"
-    assert normalizar_endereco("  http://10.0.0.5:8000/ ") == "http://10.0.0.5:8000"
+    assert normalizar_endereco("192.168.0.10:8765") == "http://192.168.0.10:8765"
+    assert normalizar_endereco("  http://10.0.0.5:8765/ ") == "http://10.0.0.5:8765"
     assert normalizar_endereco("") == ""
     assert normalizar_endereco("servidor.local") == "http://servidor.local"
+
+
+def test_normalizar_endereco_https_quando_tls_habilitado(monkeypatch):
+    """D-LAN-02: o instalador liga TLS e o endereço passa a ser HTTPS."""
+    monkeypatch.setenv("PRINTGEST_TLS", "true")
+    assert normalizar_endereco("192.168.0.10:8765") == "https://192.168.0.10:8765"
+    # Esquema explícito nunca é sobrescrito.
+    assert normalizar_endereco("http://10.0.0.5:8765") == "http://10.0.0.5:8765"
 
 
 # --------------------------------------------------------- modo estação env
@@ -69,11 +77,11 @@ def test_modo_estacao_por_variaveis(monkeypatch):
     monkeypatch.delenv("PRINTGEST_API_URL", raising=False)
     monkeypatch.delenv("PRINTGEST_MODO_ESTACAO", raising=False)
     assert modo_estacao() is False
-    assert base_url_padrao() == "http://127.0.0.1:8000"
+    assert base_url_padrao() == "http://127.0.0.1:8765"
 
-    monkeypatch.setenv("PRINTGEST_API_URL", "192.168.0.10:8000")
+    monkeypatch.setenv("PRINTGEST_API_URL", "192.168.0.10:8765")
     assert modo_estacao() is True
-    assert base_url_padrao() == "http://192.168.0.10:8000"
+    assert base_url_padrao() == "http://192.168.0.10:8765"
 
     monkeypatch.delenv("PRINTGEST_API_URL", raising=False)
     monkeypatch.setenv("PRINTGEST_MODO_ESTACAO", "sim")
@@ -88,23 +96,37 @@ def test_conectar_emite_endereco_normalizado_e_persiste(
 ):
     ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
     janela = _janela(monkeypatch, ajustes, _handler_caminhos(["/health"]))
-    janela._campo.setText(" 192.168.0.10:8000/ ")
+    janela._campo.setText(" 192.168.0.10:8765/ ")
     emitidos: list[str] = []
     janela.conectado.connect(emitidos.append)
 
     janela._conectar()
 
     pumpar(lambda: len(emitidos) == 1)
-    assert emitidos == ["http://192.168.0.10:8000"]
+    assert emitidos == ["http://192.168.0.10:8765"]
     ajustes.sync()
-    assert ajustes.value("servidor/endereco") == "http://192.168.0.10:8000"
+    assert ajustes.value("servidor/endereco") == "http://192.168.0.10:8765"
+    # F04: marcar a escolha explícita é o que faz o endereço sobreviver ao .env.
+    assert ajustes.value("servidor/endereco_escolhido_pelo_usuario", False, type=bool)
 
 
-def test_endereco_salvo_prefere_o_ultimo_usado(app, monkeypatch, tmp_path):
+def test_env_do_instalador_vence_qsettings_antigo(app, monkeypatch, tmp_path):
+    """F04: trocar o IP no .env não pode deixar a estação no endereço antigo."""
+    monkeypatch.setenv("PRINTGEST_API_URL", "192.168.0.20:8765")
     ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
-    ajustes.setValue("servidor/endereco", "http://10.0.0.9:8000")
+    ajustes.setValue("servidor/endereco", "http://10.0.0.9:8765")
     janela = _janela(monkeypatch, ajustes, _handler_caminhos(["/health"]))
-    assert janela._campo.text() == "http://10.0.0.9:8000"
+    assert janela._campo.text() == "http://192.168.0.20:8765"
+
+
+def test_escolha_explicita_da_tela_vence_o_env(app, monkeypatch, tmp_path):
+    """O endereço escolhido pelo usuário continua prevalecendo (RF-LAN-14)."""
+    monkeypatch.setenv("PRINTGEST_API_URL", "192.168.0.20:8765")
+    ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
+    ajustes.setValue("servidor/endereco", "http://10.0.0.9:8765")
+    ajustes.setValue("servidor/endereco_escolhido_pelo_usuario", True)
+    janela = _janela(monkeypatch, ajustes, _handler_caminhos(["/health"]))
+    assert janela._campo.text() == "http://10.0.0.9:8765"
 
 
 def test_sem_resposta_mostra_erro_e_nao_emite(app, pumpar, monkeypatch, tmp_path):
@@ -113,7 +135,7 @@ def test_sem_resposta_mostra_erro_e_nao_emite(app, pumpar, monkeypatch, tmp_path
 
     ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
     janela = _janela(monkeypatch, ajustes, handler)
-    janela._campo.setText("192.168.0.10:8000")
+    janela._campo.setText("192.168.0.10:8765")
     emitidos: list[str] = []
     janela.conectado.connect(emitidos.append)
 
@@ -129,7 +151,7 @@ def test_localhost_e_rejeitado_com_explicacao(app, monkeypatch, tmp_path):
     """127.0.0.1 aponta para a estação, não para o servidor da gráfica."""
     ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
     janela = _janela(monkeypatch, ajustes, _handler_caminhos(["/health"]))
-    janela._campo.setText("127.0.0.1:8000")
+    janela._campo.setText("127.0.0.1:8765")
     janela._conectar()
     assert "127.0.0.1" in janela._erro_campo.text()
     assert "esta estação" in janela._erro_campo.text().lower()

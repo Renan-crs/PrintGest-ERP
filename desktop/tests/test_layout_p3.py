@@ -67,7 +67,7 @@ def _principal() -> TelaPrincipal:
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     principal.show()
     app = QApplication.instance()
     for _ in range(10):

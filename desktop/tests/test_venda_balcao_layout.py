@@ -132,7 +132,7 @@ def _pdv(pumpar):
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     # Permite reproduzir telas lógicas pequenas (ex.: 1280x720 a 150% → 853x480).
     principal.setMinimumSize(0, 0)
     principal._navegar("pdv")

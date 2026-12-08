@@ -1,14 +1,14 @@
 r"""Garante o Local API Service no ar na instalacao empacotada.
 
 Em dev o backend é subido à mão (`run_dev.py`) e o desktop apenas conversa com
-`127.0.0.1:8000`. Na instalacao não existe "terminal" — o próprio desktop
+`127.0.0.1:8765`. Na instalacao não existe "terminal" — o próprio desktop
 verifica o `/health` e, quando o daemon não responde, sobe o
 `PrintGestAPI.exe` instalado ao lado (layout do instalador:
 
     {app}\PrintGest\PrintGest.exe          <- este executavel
     {app}\PrintGestAPI\PrintGestAPI.exe    <- daemon (Local API Service)
 
-O exe do daemon cuida do resto: migrations Alembic e o uvicorn em 127.0.0.1:8000.
+O exe do daemon cuida do resto: migrations Alembic e o uvicorn em 127.0.0.1:8765.
 O modulo é deliberadamente sem Qt (testavel puro); o `main.py` desenha o dialogo de espera.
 
 NOTA: A partir da v0.3.5, o sistema usa Neon como banco de dados gerenciado.
@@ -24,23 +24,27 @@ import sys
 import time
 from pathlib import Path
 
+from printgest.core import tls_cliente
 from printgest.core.api import PORTA_PADRAO, porta_api
 
-SAUDE_URL = "http://127.0.0.1:8000/health"
+SAUDE_URL = "http://127.0.0.1:8765/health"
 TEMPO_LIMITE_SUBIDA_SEGUNDOS = 120.0  # Aumentado de 90s para 2min (Neon cold start)
 
 
 def url_saude() -> str:
     """URL do `/health` do daemon local, honrando `PRINTGEST_API_PORT`.
 
-    O daemon escuta na porta configurada (`PRINTGEST_API_PORT`, padrão 8000).
-    Sondar a 8000 fixa daria falso-negativo: o desktop acharia o daemon
+    O daemon escuta na porta configurada (`PRINTGEST_API_PORT`, padrão 8765).
+    Sondar a 8765 fixa daria falso-negativo: o desktop acharia o daemon
     "fora do ar" e subiria um segundo processo enquanto o primeiro está no ar.
     """
+    # D-LAN-02: com TLS ligado o daemon serve HTTPS; sondar HTTP daria
+    # falso-negativo e o desktop tentaria subir um segundo processo.
+    esquema = tls_cliente.esquema()
     if porta_api() == PORTA_PADRAO:
         # Porta padrão: mantém a constante monkeypatchável pelos testes.
-        return SAUDE_URL
-    return f"http://127.0.0.1:{porta_api()}/health"
+        return SAUDE_URL.replace("http://", f"{esquema}://", 1)
+    return f"{esquema}://127.0.0.1:{porta_api()}/health"
 
 
 def saude(timeout: float = 1.0) -> bool:

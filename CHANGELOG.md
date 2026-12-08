@@ -9,7 +9,24 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
-## [0.6.1] - 2026-12-06 — Fallback de filial corrigido, atualização segura e CI verde
+## [0.6.1] - 2026-12-08 — Fallback de filial, atualização segura, LAN/TLS e CI verde (beta)
+
+### Adicionado (beta 08/12/2026)
+
+- **TLS na LAN (D-LAN-02, Opção A):** o servidor gera certificado autoassinado por instalação (SAN com hostname, IP LAN e loopback) e o instalador distribui certificado + PIN às estações. Cliente valida certificado e PIN de forma fail-closed — sem `verify=False`. `-Tipo beta` no manifesto `latest.json` suprime a notificação de atualização no desktop.
+- **Porta padrão 8765** (D-LAN-01) no backend, cliente, sonda do daemon e instalador.
+- **Regra de firewall privada** `PrintGest Local API` (TCP 8765, `LocalSubnet`, idempotente, removida na desinstalação); falha exibe comando assistido.
+- **Registro de estação no login** com UUID local estável (F02) e precedência do `.env` do instalador sobre `QSettings` antigo (F04).
+
+### Corrigido (beta 08/12/2026)
+
+- **Token de sessão em claro no disco** (R10): payload cifrado com DPAPI no Windows + migração automática do formato legado.
+- **Análise PRD v3.4 × código** com decisões registradas: Neon mantido como operacional (waiver), portas, TLS, fiscal/módulos adiados, sincronização direct-to-Neon e CNPJs distintos da mesma raiz.
+
+### Validação (beta)
+
+- Backend: teste de provisionamento TLS **1 passed**; suíte completa exige PostgreSQL local (não disponível neste ambiente).
+- Desktop: **675 passed, 4 xfailed**; validador do instalador **OK** (com compilação do `[Code]` no ISCC).
 
 ### Corrigido
 

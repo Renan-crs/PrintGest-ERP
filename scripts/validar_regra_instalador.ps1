@@ -111,6 +111,24 @@ if ($mLeia.Success -and $mLeia.Value -match 'admin123') {
   $falhas += 'LEIA-ME ainda traz a senha de fabrica hard-coded (deve vir do template)'
 }
 
+# 8b) D-LAN-02 — distribuicao do certificado TLS e do PIN pelo instalador.
+Exigir 'instalador nao habilita TLS no servidor' 'PRINTGEST_TLS'
+Exigir 'instalador nao grava o PIN da estacao' 'PRINTGEST_TLS_PIN'
+Exigir 'instalador nao grava o caminho do certificado da estacao' 'PRINTGEST_TLS_CERT'
+Exigir 'assistente nao pede o certificado publico do servidor' 'Certificado publico do servidor'
+Exigir 'CLI de provisionamento do certificado ausente no instalador' '--gerar-certificado'
+if ($empacotar -notmatch 'PRINTGEST_TLS') {
+  $falhas += 'empacotar.ps1 nao grava PRINTGEST_TLS=true no template do servidor'
+}
+
+# 8c) RF-FW — regra de firewall privada, idempotente, removida na desinstalacao.
+Exigir 'regra de firewall do produto ausente' 'PrintGest Local API'
+Exigir 'regra de firewall nao e restrita ao perfil Privado' 'profile=Private'
+Exigir 'regra de firewall nao e limitada a sub-rede local' 'remoteip=LocalSubnet'
+Exigir 'regra de firewall nao e recriada de forma idempotente' 'firewall delete rule'
+Exigir 'desinstalacao nao remove a regra do produto' 'RemoveRegraFirewall'
+Exigir 'falha de firewall nao e visivel ao usuario' 'Nao foi possivel criar a regra de firewall'
+
 # 9) O [Code] do instalador COMPILA (quando o Inno Setup esta disponivel).
 #    Sem este check, um erro de Pascal Script (ou de preprocessor) so
 #    apareceria no build do instalador - ou pior, numa release.

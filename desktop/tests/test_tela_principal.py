@@ -65,7 +65,7 @@ def _principal(
         api,
         usuario=api.usuario,
         modo_leitura=modo_leitura,
-        base_url="127.0.0.1:8000",
+        base_url="127.0.0.1:8765",
         situacao_licenca=situacao,
         estacao=estacao,
     )
@@ -175,7 +175,7 @@ def test_navegar_para_projetos_abre_o_quadro(app):
         }
     )
     principal = TelaPrincipal(
-        api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8000"
+        api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8765"
     )
     principal._navegar("projetos")
     from printgest.ui.modulos.projetos import PaginaProjetos
@@ -263,7 +263,7 @@ def test_navega_por_todo_o_menu_sem_erro(app):
         }
     )
     principal = TelaPrincipal(
-        api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8000"
+        api, usuario=api.usuario, modo_leitura=False, base_url="127.0.0.1:8765"
     )
     from printgest.ui.modulos.agendamento import PaginaAgendamento
 

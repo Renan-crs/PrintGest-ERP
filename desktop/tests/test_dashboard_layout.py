@@ -102,7 +102,7 @@ def _principal() -> TelaPrincipal:
             },
         }
     )
-    return TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    return TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
 
 
 @pytest.mark.parametrize("largura,altura", _RESOLUCOES)

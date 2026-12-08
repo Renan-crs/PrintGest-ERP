@@ -1,9 +1,9 @@
-"""Teste de fumaça sistemático contra o backend REAL (:8000).
+"""Teste de fumaça sistemático contra o backend REAL (:8765).
 
 Cobertura: todos os modulos da API - leitura, escrita, listagem,
 paginacao, busca, filtros, RBAC e caminhos de erro (401/403/404/409/422).
 
-Uso: python scripts_fumaca.py  (backend deve estar no ar em :8000)
+Uso: python scripts_fumaca.py  (backend deve estar no ar em :8765)
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import uuid
 
 import httpx
 
-BASE = "http://127.0.0.1:8000"
+BASE = "http://127.0.0.1:8765"
 T = 15  # timeout por chamada
 
 PASSOU = 0
@@ -59,7 +59,7 @@ def H(token: str) -> dict:
 def main() -> None:
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
-    print("== TESTE DE FUMACA - BACKEND :8000 ==")
+    print("== TESTE DE FUMACA - BACKEND :8765 ==")
     token = login()
     h = H(token)
 

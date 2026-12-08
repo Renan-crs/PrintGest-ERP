@@ -45,15 +45,15 @@ Limite padrão de estações ativas: **5** (`estacao_service.LIMITE_PADRAO`). Co
    ```
    Use o IP fixo da máquina (mais seguro que `0.0.0.0`; este último só se
    realmente precisar escutar em todas as interfaces). A porta permanece
-   **8000/TCP**.
+   **8765/TCP**.
 2. Reinicie o daemon: feche e abra o PrintGest, ou encerre `PrintGestAPI.exe`
    no Gerenciador de Tarefas.
-3. Libere a **TCP 8000** no firewall do Windows e no Kaspersky para a rede
+3. Libere a **TCP 8765** no firewall do Windows e no Kaspersky para a rede
    local. O servidor continua com o banco Neon e a licença ativada.
 4. Confira:
    ```bat
-   curl http://127.0.0.1:8000/health
-   curl http://127.0.0.1:8000/v1/licenca
+   curl http://127.0.0.1:8765/health
+   curl http://127.0.0.1:8765/v1/licenca
    ```
 
 ## 2. Instalar as estações
@@ -66,7 +66,7 @@ Limite padrão de estações ativas: **5** (`estacao_service.LIMITE_PADRAO`). Co
    desinstale-o antes (pasta `PrintGestEstacao`). O assistente pede o
    endereço do servidor — informe:
    ```
-   http://<IP-do-ArtBalcão>:8000
+   http://<IP-do-ArtBalcão>:8765
    ```
 3. **Não digite chave de ativação** — ela é do servidor. Faça login com um
    usuário criado no servidor.
@@ -104,9 +104,9 @@ ainda) e usam DPAPI — ambos são alvos comuns de heurística de AV.
 Em uma máquina com falha:
 
 ```bat
-curl http://127.0.0.1:8000/health
-curl http://127.0.0.1:8000/v1/licenca
-netstat -ano | findstr :8000
+curl http://127.0.0.1:8765/health
+curl http://127.0.0.1:8765/v1/licenca
+netstat -ano | findstr :8765
 tasklist /FI "IMAGENAME eq PrintGestAPI.exe"
 ```
 

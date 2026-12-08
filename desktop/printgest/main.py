@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from printgest import APP_NAME, __version__
 from printgest.core import daemon
 from printgest.core.api import Api, modo_estacao
+from printgest.core.estacao import registrar as registrar_estacao_no_servidor
 from printgest.core.logging_app import configurar_logging, mascarar
 from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.core.sessao import carregar_sessao, limpar_sessao, salvar_sessao
@@ -81,7 +82,7 @@ def _aguardar_daemon_pronto(timeout: float = DAEMON_READY_TIMEOUT) -> bool:
 
     No modo **estação** não existe daemon local: o backend fica na máquina
     servidora e é sondado pelo `validar_sessao` (em background). Esperar
-    `127.0.0.1:8000` aqui só congelaria a abertura por 10 s à toa.
+    `127.0.0.1:8765` aqui só congelaria a abertura por 10 s à toa.
     """
     if modo_estacao():
         return True
@@ -188,11 +189,28 @@ class _Roteador:
             return
         self._verificar_licenca()
 
+    def _registrar_estacao(self) -> None:
+        """Presença da estação (F02): registro idempotente, sem bloquear a UI."""
+        rodar(
+            lambda: registrar_estacao_no_servidor(self._api),
+            lambda _: None,
+            self._falha_registro_estacao,
+            dono=self,
+        )
+
+    @staticmethod
+    def _falha_registro_estacao(msg: str) -> None:
+        """Limite excedido/rede fora: só log — a sessão já está autenticada."""
+        logging.getLogger("printgest.desktop").warning(
+            "Registro de estação falhou: %s", mascarar(msg)
+        )
+
     def _sessao_validada(self, usuario: dict) -> None:
         """Token confirmado pelo servidor: segue para o dashboard."""
         if self._estacao:
             # Na estação a licença é do servidor (modo leitura chega como 423);
             # abre direto — sem tela de ativação/renovação local.
+            self._registrar_estacao()
             self._abrir_dashboard(False)
             return
         rodar(
@@ -308,6 +326,11 @@ class _Roteador:
         if not self._licenca_desabilitada:
             salvar_sessao(dados["token"], dados["usuario"])
 
+        # F02: a estação se registra após autenticar (modo servidor não consome
+        # vaga do próprio plano). Best-effort — nunca atrasa nem bloqueia o login.
+        if self._estacao:
+            self._registrar_estacao()
+
         if self._licenca_desabilitada:
             self._abrir_dashboard(False)
             return
@@ -323,7 +346,7 @@ class _Roteador:
         caixa.setWindowTitle("Local API Service indisponível")
         caixa.setText("Não foi possível consultar o estado da licença.")
         caixa.setInformativeText(
-            f"{mensagem_segura(msg)}\n\nVerifique se o daemon (127.0.0.1:8000) "
+            f"{mensagem_segura(msg)}\n\nVerifique se o daemon (127.0.0.1:8765) "
             "está em execução e tente novamente."
         )
         caixa.addButton("Tentar Novamente", QMessageBox.ButtonRole.AcceptRole)

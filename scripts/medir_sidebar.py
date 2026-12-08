@@ -54,7 +54,7 @@ def _app() -> Api:
 def _medir(
     app: QApplication, largura: int, altura: int, fonte_maior: bool = False
 ) -> None:
-    principal = TelaPrincipal(_app(), usuario=_USUARIO_ADMIN, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(_app(), usuario=_USUARIO_ADMIN, base_url="127.0.0.1:8765")
     if fonte_maior:
         for botao in principal._botoes_menu:
             botao.setStyleSheet("font-size: 22px; padding: 7px 10px;")

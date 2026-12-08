@@ -5,11 +5,11 @@ Cobre as correções que vieram da varredura do processo de conexão:
 - **F01** — o CRUD de Agendamento não mandava `Authorization: Bearer`, e o
   router do backend exige `require_nivel(OPERADOR)`: toda chamada voltava 401.
 - **F05** — a espera de 10 s do daemon local rodava também na estação, onde
-  o daemon está na máquina servidora (o probe era `127.0.0.1:8000`).
+  o daemon está na máquina servidora (o probe era `127.0.0.1:8765`).
 - **F06** — o logout rodava na thread da UI (timeout HTTP de 12 s congelava
   a janela).
 - **R13** — `PRINTGEST_API_PORT` não chegava ao cliente nem ao guardião do
-  daemon: o desktop sondava a porta 8000 mesmo com o daemon em outra porta.
+  daemon: o desktop sondava a porta 8765 mesmo com o daemon em outra porta.
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def test_agendamento_precisa_de_token_valido():
 
 
 def test_aguardar_daemon_pronto_nao_sonda_loopback_na_estacao(monkeypatch):
-    """Estação: o daemon roda na máquina servidora. Sondar `127.0.0.1:8000`
+    """Estação: o daemon roda na máquina servidora. Sondar `127.0.0.1:8765`
     ali só congelava a abertura por 10 s à toa."""
     from printgest import main as mod
 
@@ -152,8 +152,8 @@ def test_logout_limpa_o_token_local_e_ignera_falha_do_servidor():
 
 def test_porta_api_honora_a_variavel_de_ambiente(monkeypatch):
     monkeypatch.delenv("PRINTGEST_API_PORT", raising=False)
-    assert porta_api() == 8000
-    assert base_url_padrao() == "http://127.0.0.1:8000"
+    assert porta_api() == 8765
+    assert base_url_padrao() == "http://127.0.0.1:8765"
 
     monkeypatch.setenv("PRINTGEST_API_PORT", "9100")
     assert porta_api() == 9100
@@ -162,13 +162,13 @@ def test_porta_api_honora_a_variavel_de_ambiente(monkeypatch):
 
 def test_porta_invalida_cai_no_padrao(monkeypatch):
     monkeypatch.setenv("PRINTGEST_API_PORT", "abc")
-    assert porta_api() == 8000
+    assert porta_api() == 8765
 
     monkeypatch.setenv("PRINTGEST_API_PORT", "70000")
-    assert porta_api() == 8000
+    assert porta_api() == 8765
 
     monkeypatch.setenv("PRINTGEST_API_PORT", "0")
-    assert porta_api() == 8000
+    assert porta_api() == 8765
 
 
 def test_api_sem_url_resolve_a_porta_na_criacao(monkeypatch):
@@ -192,3 +192,10 @@ def test_daemon_sonda_a_porta_configurada(monkeypatch):
 
     monkeypatch.delenv("PRINTGEST_API_PORT", raising=False)
     assert daemon.url_saude() == daemon.SAUDE_URL
+
+
+def test_daemon_sonda_https_quando_tls_ligado(monkeypatch):
+    """D-LAN-02: sonda HTTP contra daemon HTTPS causaria falso-negativo."""
+    monkeypatch.delenv("PRINTGEST_API_PORT", raising=False)
+    monkeypatch.setenv("PRINTGEST_TLS", "true")
+    assert daemon.url_saude() == "https://127.0.0.1:8765/health"

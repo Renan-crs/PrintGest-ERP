@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 
 from printgest.core.api import Api, base_url_padrao
 from printgest.core.tarefas import rodar
+from printgest.core.tls_cliente import eh_erro_tls, esquema as esquema_tls
 from printgest.ui.widgets import (
     EtiquetaQuebra,
     aplicar_estilo,
@@ -43,15 +44,19 @@ from printgest.ui.widgets import (
 )
 
 _CHAVE_ENDERECO = "servidor/endereco"
+# F04: o endereço gravado pelo instalador no `.env` vale até o usuário escolher
+# explicitamente outro na tela. Sem este marcador, um QSettings antigo vencia o
+#.env para sempre e a troca de IP do servidor passava despercebida.
+_CHAVE_ENDERECO_MANUAL = "servidor/endereco_escolhido_pelo_usuario"
 
 
 def normalizar_endereco(texto: str) -> str:
-    """ "192.168.0.10:8000/" → "http://192.168.0.10:8000"."""
+    """`192.168.0.10:8765/` → `https://192.168.0.10:8765` com TLS (D-LAN-02)."""
     endereco = (texto or "").strip()
     if not endereco:
         return ""
     if "://" not in endereco:
-        endereco = f"http://{endereco}"
+        endereco = f"{esquema_tls()}://{endereco}"
     return endereco.rstrip("/")
 
 
@@ -69,6 +74,7 @@ class ConexaoWindow(QMainWindow):
         self._ajustes = ajustes or QSettings("PrintGest", "PrintGest ERP")
         self._validando = False
         self._tentativa = 0
+        self._erro_tls = False
         self.setWindowTitle("PrintGest ERP — Conectar ao servidor")
         self.setMinimumSize(960, 640)
 
@@ -132,7 +138,7 @@ class ConexaoWindow(QMainWindow):
 
         ajuda = EtiquetaQuebra(
             "Este computador é uma estação de trabalho. Use o endereço da "
-            "máquina servidora da gráfica (ex.: 192.168.0.10:8000)."
+            "máquina servidora da gráfica (ex.: 192.168.0.10:8765)."
         )
         ajuda.setObjectName("ajudaCampo")
         ajuda.setAccessibleName("Ajuda: endereço do servidor da gráfica")
@@ -160,7 +166,7 @@ class ConexaoWindow(QMainWindow):
 
     def _campo_endereco(self) -> QLineEdit:
         ed = QLineEdit()
-        ed.setPlaceholderText("192.168.0.10:8000")
+        ed.setPlaceholderText("192.168.0.10:8765")
         ed.setProperty("formAtivacao", "true")
         ed.setMinimumHeight(40)
         ed.setAccessibleName("Endereço do servidor")
@@ -168,9 +174,18 @@ class ConexaoWindow(QMainWindow):
         paleta.setColor(QPalette.ColorRole.PlaceholderText, QColor("#6E6E73"))
         ed.setPalette(paleta)
 
-        inicial = str(self._ajustes.value(_CHAVE_ENDERECO, ""))
-        if not inicial and os.environ.get("PRINTGEST_API_URL", "").strip():
+        escolhido_pelo_usuario = bool(
+            self._ajustes.value(_CHAVE_ENDERECO_MANUAL, False, type=bool)
+        )
+        if escolhido_pelo_usuario:
+            # Escolha explícita na tela: prevalece até o usuário mudar de novo.
+            inicial = str(self._ajustes.value(_CHAVE_ENDERECO, ""))
+        elif os.environ.get("PRINTGEST_API_URL", "").strip():
+            # Configuração do instalador (F04): o .env atual vence o QSettings
+            # legado, que pode estar apontando para um IP antigo do servidor.
             inicial = base_url_padrao()
+        else:
+            inicial = str(self._ajustes.value(_CHAVE_ENDERECO, ""))
         # Sem endereço configurado, deixa o campo vazio: preencher 127.0.0.1
         # aqui levaria a estação a tentar conectar a si mesma.
         ed.setText(inicial)
@@ -208,12 +223,13 @@ class ConexaoWindow(QMainWindow):
 
     # ------------------------------------------------------------ validação
 
-    @staticmethod
-    def _provar(endereco: str) -> bool:
+    def _provar(self, endereco: str) -> bool:
         """`GET /health` contra o endereço; cliente efêmero sempre fechado."""
         api = Api(base_url=endereco)
         try:
-            return api.testar_comunicacao()
+            conectado = api.testar_comunicacao()
+            self._erro_tls = getattr(api, "ultimo_erro_tls", False)
+            return conectado
         finally:
             api.fechar()
 
@@ -228,7 +244,7 @@ class ConexaoWindow(QMainWindow):
         if host in {"127.0.0.1", "localhost", "::1", "[::1]"}:
             self._erro_campo.setText(
                 "127.0.0.1 aponta para ESTA estação, não para o servidor. "
-                "Informe o IP da máquina servidora na rede (ex.: 192.168.0.10:8000)."
+                "Informe o IP da máquina servidora na rede (ex.: 192.168.0.10:8765)."
             )
             self._erro_campo.show()
             self._campo.setFocus()
@@ -290,11 +306,15 @@ class ConexaoWindow(QMainWindow):
                 estado_erro(self._status)
                 aplicar_estilo(self._status)
                 self._erro.setText(
-                    "Não foi possível conectar — confira o endereço e se o "
+                    "Certificado do servidor não pôde ser validado. Confira o "
+                    "certificado instalado e o PIN da estação."
+                    if self._erro_tls
+                    else "Não foi possível conectar — confira o endereço e se o "
                     "servidor está ligado."
                 )
                 return
             self._ajustes.setValue(_CHAVE_ENDERECO, endereco)
+            self._ajustes.setValue(_CHAVE_ENDERECO_MANUAL, True)
             self._ajustes.sync()
             self.close()  # o roteador assume a partir daqui
             self.conectado.emit(endereco)
@@ -308,7 +328,12 @@ class ConexaoWindow(QMainWindow):
             self._status.setText("Servidor: sem resposta")
             estado_erro(self._status)
             aplicar_estilo(self._status)
-            self._erro.setText(msg)
+            self._erro.setText(
+                "Certificado do servidor não pôde ser validado. Confira o "
+                "certificado instalado e o PIN da estação."
+                if eh_erro_tls(msg)
+                else msg
+            )
 
         rodar(lambda: self._provar(endereco), ok, erro)
 

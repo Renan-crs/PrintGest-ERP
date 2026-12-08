@@ -13,19 +13,19 @@ try:
     print("TESTE DO DAEMON")
     print("=" * 60)
 
-    print("\n1. Testando conexão com backend (127.0.0.1:8000)...")
+    print("\n1. Testando conexão com backend (127.0.0.1:8765)...")
     saude = daemon.saude(timeout=2.0)
     print(f"   Status: {'✅ SAUDÁVEL' if saude else '❌ INDISPONÍVEL'}")
 
     if not saude:
-        print("\n2. Verificando porta 8000...")
+        print("\n2. Verificando porta 8765...")
         import socket
 
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(1.0)
-        result = sock.connect_ex(("127.0.0.1", 8000))
+        result = sock.connect_ex(("127.0.0.1", 8765))
         sock.close()
-        print(f"   Porta 8000: {'✅ ABERTA' if result == 0 else '❌ FECHADA'}")
+        print(f"   Porta 8765: {'✅ ABERTA' if result == 0 else '❌ FECHADA'}")
 
     print("\n" + "=" * 60)
     print("RESULTADO:", "✅ BACKEND FUNFANDO" if saude else "❌ BACKEND PARADO")

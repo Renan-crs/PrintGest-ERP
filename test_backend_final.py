@@ -4,7 +4,7 @@
 import urllib.request
 
 try:
-    response = urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=5)
+    response = urllib.request.urlopen("http://127.0.0.1:8765/health", timeout=5)
     data = response.read().decode()
     print("Status HTTP:", response.status)
     print("Resposta:", data)
@@ -14,7 +14,7 @@ try:
 
         # Testar outro endpoint
         response2 = urllib.request.urlopen(
-            "http://127.0.0.1:8000/v1/licenca", timeout=5
+            "http://127.0.0.1:8765/v1/licenca", timeout=5
         )
         print("\nResposta /v1/licenca:", response2.read().decode())
 

@@ -229,27 +229,27 @@ def test_env_do_executavel_define_o_endereco(app, monkeypatch, tmp_path):
     ini = tmp_path / ".env"
     ini.write_text(
         "# Instalação de estação\n"
-        "PRINTGEST_API_URL=192.168.0.10:8000\n"
+        "PRINTGEST_API_URL=192.168.0.10:8765\n"
         "PRINTGEST_MODO_ESTACAO=sim\n",
         encoding="utf-8",
     )
 
     mod._carregar_env_do_executavel(ini)
 
-    assert os.environ["PRINTGEST_API_URL"] == "192.168.0.10:8000"
+    assert os.environ["PRINTGEST_API_URL"] == "192.168.0.10:8765"
     assert os.environ["PRINTGEST_MODO_ESTACAO"] == "sim"
 
 
 def test_env_do_executavel_nao_sobrescreve_variavel_real(app, monkeypatch, tmp_path):
     from printgest import main as mod
 
-    monkeypatch.setenv("PRINTGEST_API_URL", "http://real:8000")
+    monkeypatch.setenv("PRINTGEST_API_URL", "http://real:8765")
     ini = tmp_path / ".env"
-    ini.write_text("PRINTGEST_API_URL=http://arquivo:8000\n", encoding="utf-8")
+    ini.write_text("PRINTGEST_API_URL=http://arquivo:8765\n", encoding="utf-8")
 
     mod._carregar_env_do_executavel(ini)
 
-    assert os.environ["PRINTGEST_API_URL"] == "http://real:8000"
+    assert os.environ["PRINTGEST_API_URL"] == "http://real:8765"
 
 
 def test_env_do_executavel_tolerante(app, tmp_path):

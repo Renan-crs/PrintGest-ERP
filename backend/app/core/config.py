@@ -9,7 +9,12 @@ class Settings(BaseSettings):
     # 127.0.0.1; uma instalação que servira ESTAÇÕES em rede local sobrescreve
     # com PRINTGEST_API_HOST (ex.: 0.0.0.0) conscientemente.
     api_host: str = "127.0.0.1"
-    api_port: int = 8000
+    api_port: int = 8765
+    # D-LAN-02 (Opção A): TLS local habilitado pelo instalador do servidor.
+    # Padrão desligado para desenvolvimento/CI; uma instalação de produção
+    # NUNCA deve subir com `tls_habilitado=false` (RF-LAN-02/03).
+    tls_habilitado: bool = False
+    tls_diretorio: str = ""
     database_url: str = (
         "postgresql+psycopg://printgest:printgest@127.0.0.1:5432/printgest"
     )

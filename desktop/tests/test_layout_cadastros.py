@@ -119,7 +119,7 @@ def _principal() -> TelaPrincipal:
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     principal.setMinimumSize(0, 0)
     return principal
 
@@ -244,7 +244,7 @@ def test_estado_vazio_aparece_quando_lista_vazia(app, pumpar):
             },
         }
     )
-    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8000")
+    principal = TelaPrincipal(api, usuario=api.usuario, base_url="127.0.0.1:8765")
     principal.setMinimumSize(0, 0)
     principal.resize(1280, 720)
     principal.show()

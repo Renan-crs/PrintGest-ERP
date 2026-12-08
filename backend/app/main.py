@@ -404,4 +404,21 @@ app.include_router(api)
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": settings.app_name, "version": settings.version}
+    """Saúde mínima + identificadores para a tela de conexão (RF-LAN-42).
+
+    O pin do certificado é público (hash do certificado) e permite que o
+    instalador da estação configure a confiança sem ler a chave privada.
+    """
+    dados = {
+        "status": "ok",
+        "service": settings.app_name,
+        "version": settings.version,
+        "api_version": "v1",
+    }
+    if settings.tls_habilitado:
+        from app.core.tls_local import garantir_certificado
+
+        dados["tls_pin"] = garantir_certificado(
+            diretorio=settings.tls_diretorio or None
+        ).pin
+    return dados

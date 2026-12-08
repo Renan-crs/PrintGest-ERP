@@ -999,7 +999,7 @@ class TelaPrincipal(QMainWindow):
         api: Api,
         usuario: dict,
         modo_leitura: bool = False,
-        base_url: str = "127.0.0.1:8000",
+        base_url: str = "127.0.0.1:8765",
         situacao_licenca: dict | None = None,
         estacao: bool = False,
     ) -> None:
@@ -1834,7 +1834,7 @@ class TelaPrincipal(QMainWindow):
         else:
             ips = _ips_da_rede()
             porta = (
-                self._base_url.rsplit(":", 1)[-1] if ":" in self._base_url else "8000"
+                self._base_url.rsplit(":", 1)[-1] if ":" in self._base_url else "8765"
             )
             servidor_txt = f"{ips[0]}:{porta}" if ips else f"127.0.0.1:{porta}"
             dica = (

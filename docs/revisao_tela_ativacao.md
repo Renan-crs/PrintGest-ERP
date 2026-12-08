@@ -138,7 +138,7 @@ ficaria para uma revisão própria).
 
 `ConexaoWindow` (`ui/conexao.py`): mesma linguagem visual da ativação —
 coluna única de 560 px, marca, "Conectar ao servidor", campo "Endereço do
-servidor" (normaliza `192.168.0.10:8000/` → `http://192.168.0.10:8000`),
+servidor" (normaliza `192.168.0.10:8765/` → `http://192.168.0.10:8765`),
 erro junto do campo, botões **Conectar (F10)** / **Testar conexão** / **Sair
 (Esc)** ≥ 40 px, status "Servidor: conectado/sem resposta", confirmação ao
 sair. O endereço usado com sucesso é persistido (QSettings) e volta

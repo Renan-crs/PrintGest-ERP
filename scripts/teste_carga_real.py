@@ -12,7 +12,7 @@ criptográficas em memória), este script exercita o servidor HTTP de verdade:
 
 Uso:
     backend/.venv/Scripts/python.exe scripts/teste_carga_real.py \
-        --url http://127.0.0.1:8000 --usuarios 10 --requisicoes 5
+        --url http://127.0.0.1:8765 --usuarios 10 --requisicoes 5
 
 A senha do admin é lida de backend/.env (PRINTGEST_ADMIN_INICIAL_SENHA) ou
 da variável de ambiente, e nunca é impressa. Nenhum dado é alterado: todas
@@ -134,7 +134,7 @@ def _usuario(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="http://127.0.0.1:8000")
+    parser.add_argument("--url", default="http://127.0.0.1:8765")
     parser.add_argument("--usuarios", type=int, default=10)
     parser.add_argument("--requisicoes", type=int, default=5)
     parser.add_argument("--p95-max-ms", type=float, default=2000.0)

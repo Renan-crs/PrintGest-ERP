@@ -134,6 +134,26 @@ def main() -> None:
 
     from app.core.config import settings
 
+    # D-LAN-02: o instalador provisiona o certificado chamando o exe com
+    # `--gerar-certificado=<arquivo>`. O arquivo recebe o caminho do certificado
+    # e o pin (SHA-256 do DER), sem segredos. Nenhum banco é acessado aqui.
+    for argumento in sys.argv[1:]:
+        if argumento.startswith("--gerar-certificado"):
+            from app.core.tls_local import garantir_certificado
+
+            certificado = garantir_certificado(
+                diretorio=settings.tls_diretorio or None
+            )
+            conteudo = certificado.certfile + "\n" + certificado.pin + "\n"
+            if "=" in argumento:
+                Path(argumento.split("=", 1)[1]).write_text(
+                    conteudo, encoding="ascii"
+                )
+            else:
+                print(certificado.certfile)
+                print(certificado.pin)
+            return
+
     if settings.pg_embarcado:
         logger.info("Iniciando PostgreSQL embarcado...")
         from app.core.postgres_embarcado import garantir_postgres
@@ -173,12 +193,29 @@ def main() -> None:
         )
     else:
         logger.info("Servidor ouvindo em %s:%s", host, settings.api_port)
+    # D-LAN-02: em produção o transporte é HTTPS/TLS também na LAN. O default
+    # é desligado para desenvolvimento/CI; o instalador do servidor liga.
+    tls_kwargs: dict[str, str] = {}
+    if settings.tls_habilitado:
+        from app.core.tls_local import garantir_certificado
+
+        certificado = garantir_certificado(diretorio=settings.tls_diretorio or None)
+        tls_kwargs = {
+            "ssl_certfile": certificado.certfile,
+            "ssl_keyfile": certificado.keyfile,
+        }
+        logger.info(
+            "TLS local habilitado na porta %s (pin do certificado: %s)",
+            settings.api_port,
+            certificado.pin,
+        )
     uvicorn.run(
         app,
         host=host,
         port=settings.api_port,
         reload=False,
         log_config=None,
+        **tls_kwargs,
     )
 
 
