@@ -9,6 +9,23 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.3] - 2026-12-09 — Firewall pede elevação no instalador (beta)
+
+### Corrigido
+
+- **Instalação do servidor não criava a regra de firewall**: o setup roda com
+  privilégio mínimo e o `netsh` exige Administrador, então a instalação
+  mostrava o comando manual. Agora `GarantirRegraFirewall` tenta sem elevação
+  e, se falhar, pede o **UAC uma vez** (`ShellExec 'runas'` num único `cmd`
+  que apaga e recria a regra `PrintGest Local API`). Recusar o UAC mantém o
+  comando assistido; em `/VERYSILENT` nenhum prompt é mostrado e a regra
+  existente é preservada.
+
+### Validação (beta)
+
+- `validar_regra_instalador.ps1` OK, incluindo a compilação do `[Code]` no
+  ISCC e as novas asserções de elevação/silencioso.
+
 ## [0.6.2] - 2026-12-09 — Cruzamento Usuários × Funcionários (beta)
 
 ### Corrigido

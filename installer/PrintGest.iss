@@ -11,7 +11,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.2"
+  #define VersaoApp "0.6.3"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -466,22 +466,41 @@ begin
 end;
 
 { RF-FW-01/03/04/06/07: regra unica, nome estavel, somente perfil Privado e
-  escopo limitado a sub-rede local. Reinsalar ATUALIZA (apaga e recria) em vez
+  escopo limitado a sub-rede local. Reinstalar ATUALIZA (apaga e recria) em vez
   de duplicar. Falha e sempre visivel - nunca silenciosa (RF-FW-15). }
 function GarantirRegraFirewall(const Porta: Integer): Boolean;
 var
   Codigo: Integer;
   Netsh: String;
+  ApagarParams: String;
+  AdicionarParams: String;
 begin
   Result := False;
   Netsh := ExpandConstant('{sys}\netsh.exe');
-  Exec(Netsh, 'advfirewall firewall delete rule name="' + NomeRegraFirewall +
-    '"', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
-  if Exec(Netsh, 'advfirewall firewall add rule name="' + NomeRegraFirewall +
-    '" dir=in action=allow protocol=TCP localport=' + IntToStr(Porta) +
-    ' profile=Private remoteip=LocalSubnet', '', SW_HIDE,
-    ewWaitUntilTerminated, Codigo) and (Codigo = 0) then
+  ApagarParams := 'advfirewall firewall delete rule name="' +
+    NomeRegraFirewall + '"';
+  AdicionarParams := 'advfirewall firewall add rule name="' +
+    NomeRegraFirewall + '" dir=in action=allow protocol=TCP localport=' +
+    IntToStr(Porta) + ' profile=Private remoteip=LocalSubnet';
+
+  { Ja elevado (ou regra pre-existente com permissao): apaga e recria seco. }
+  Exec(Netsh, ApagarParams, '', SW_HIDE, ewWaitUntilTerminated, Codigo);
+  if Exec(Netsh, AdicionarParams, '', SW_HIDE, ewWaitUntilTerminated,
+    Codigo) and (Codigo = 0) then
+  begin
     Result := True;
+    Exit;
+  end;
+
+  { Sem elevacao o netsh falha (o setup roda com privilegio minimo): pede o
+    UAC UMA vez, executando apagar+criar num unico cmd elevado. Recusar o UAC
+    cai no comando assistido do chamador (RF-FW-08/15). Em instalacao
+    silenciosa nenhum prompt e mostrado - a regra existente e preservada. }
+  if WizardSilent then
+    Exit;
+  Result := ShellExec('runas', ExpandConstant('{sys}\cmd.exe'),
+    '/c netsh ' + ApagarParams + ' & netsh ' + AdicionarParams, '',
+    SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -673,8 +692,8 @@ begin
         + 'PIN para as estacoes antes de conecta-las.', mbError, MB_OK);
 
     { RF-FW: somente o modo SERVIDOR abre porta. Perfil Privado, escopo
-      LocalSubnet e nome estavel. O instalador roda com privilegio minimo: se
-      nao houver administrador, mostra o comando assistido (RF-FW-08). }
+      LocalSubnet e nome estavel. Sem elevacao, o instalador pede o UAC uma
+      vez; se o usuario recusar, mostra o comando assistido (RF-FW-08). }
     if GarantirRegraFirewall(PortaDoDaemon) then
       Log('PrintGest: regra ' + NomeRegraFirewall + ' criada (TCP ' +
         IntToStr(PortaDoDaemon) + ', Privado, LocalSubnet).')

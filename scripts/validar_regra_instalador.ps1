@@ -128,6 +128,8 @@ Exigir 'regra de firewall nao e limitada a sub-rede local' 'remoteip=LocalSubnet
 Exigir 'regra de firewall nao e recriada de forma idempotente' 'firewall delete rule'
 Exigir 'desinstalacao nao remove a regra do produto' 'RemoveRegraFirewall'
 Exigir 'falha de firewall nao e visivel ao usuario' 'Nao foi possivel criar a regra de firewall'
+Exigir 'instalador nao pede elevacao (UAC) para criar a regra de firewall' 'runas'
+Exigir 'elevacao nao e suprimida em instalacao silenciosa' 'if WizardSilent then'
 
 # 9) O [Code] do instalador COMPILA (quando o Inno Setup esta disponivel).
 #    Sem este check, um erro de Pascal Script (ou de preprocessor) so
