@@ -22,6 +22,9 @@ _FUNCIONARIOS = [
         "e_producao": True,
         "comissao_pct": "0",
         "data_admissao": "2023-03-01",
+        "ativo": True,
+        "nivel_acesso": "operador",
+        "primeiro_acesso": True,
     },
     {
         "id": 2,
@@ -75,6 +78,7 @@ def test_carrega_grade_e_total(app, pumpar):
     assert "de 2 registros" in pagina._paginador._info.text()
     assert pagina._tabela.item(0, 1).text() == "Marta Souza"
     assert pagina._tabela.item(0, 5).text() == "Atend. / Prod."
+    assert pagina._tabela.item(0, 6).text() == "marta.souza · Operador · 1º acesso"
 
 
 def test_selecionar_linha_preenche_formulario(app, pumpar):
@@ -110,6 +114,7 @@ def test_salvar_existente_envia_put_e_datapara_iso(app, pumpar):
     assert enviado["data_nascimento"] is None
     assert enviado["e_atendente"] is True
     assert enviado["comissao_pct"] == "0"
+    assert enviado["ativo"] is True
     # Login é imutável: não deve ser reenviado no PUT.
     assert "login" not in enviado
     assert pagina._login.valor() == "marta.souza"
@@ -147,6 +152,7 @@ def test_criar_novo_aplica_padroes_e_envia_post(app, pumpar, monkeypatch):
     assert enviado["nome"] == "Junia Lima"
     assert enviado["cargo"] == "Acabamento"
     assert enviado["login"] == "junia.lima"
+    assert "ativo" not in enviado  # nasce ativo no backend; campo só na edição
     assert float(enviado["comissao_pct"].replace(",", ".")) == 2.5
     assert enviado["data_nascimento"] is None
     assert enviado["e_vendedor"] is False
@@ -171,6 +177,17 @@ def test_criar_exige_login_valido(app, pumpar):
 
     pagina._login.definir("sem_login")
     assert pagina._validar() is None
+
+
+def test_filtro_todos_pede_inativos_ao_servidor(app, pumpar):
+    _GETS.clear()
+    pagina = _pagina()
+    pumpar(lambda: pagina._tabela.rowCount() == 2)
+
+    pagina._btn_filtros["all"].click()
+    pumpar(lambda: len(_GETS) >= 2 and "ativo=all" in str(_GETS[-1].url))
+
+    assert "ativo=all" in str(_GETS[-1].url)
 
 
 def test_modo_leitura_nao_salva(app, pumpar):

@@ -17,6 +17,10 @@ from app.schemas.usuarios import UsuarioCreate, UsuarioOut, UsuarioUpdate
 from app.services import tenants
 from app.services.auth_service import revogar_sessoes
 from app.services.crud import atualizar, criar, desativar
+from app.services.funcionario_service import (
+    aplicar_estado_ativo,
+    sincronizar_para_funcionario,
+)
 
 router = APIRouter(
     prefix="/usuarios",
@@ -159,6 +163,11 @@ def atualizar_usuario(
     dados = body.model_dump(exclude_unset=True)
     # Trocar de filial moveria o usuário para outro inquilino — proibido.
     dados.pop("filial_id", None)
+    # Nome/e-mail são a mesma pessoa nas duas telas: espelha no funcionário.
+    sincronizar_para_funcionario(db, alvo, dados)
+    # Ativar/desativar a conta ativa/desativa o funcionário vinculado (e vice-versa).
+    if "ativo" in dados:
+        aplicar_estado_ativo(db, usuario=alvo, ativo=bool(dados.get("ativo")))
     redefine_senha = "senha" in dados
     if redefine_senha:
         dados["senha_hash"] = hash_password(dados.pop("senha"))
@@ -204,4 +213,7 @@ def remover(item_id: int, db: DbDep, usuario: UsuarioDep) -> None:
             detail="Você não pode excluir o próprio usuário.",
         )
     alvo = _buscar_no_escopo(db, item_id, usuario)  # 404 se fora do inquilino
+    # Ciclo único: excluir a conta também desativa o funcionário vinculado e
+    # encerra as sessões (o commit é o de `desativar`, na mesma transação).
+    aplicar_estado_ativo(db, usuario=alvo, ativo=False)
     desativar(db, Usuario, item_id, item=alvo)

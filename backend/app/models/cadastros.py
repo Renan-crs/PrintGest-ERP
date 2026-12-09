@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.models.enums import (
+    NivelAcesso,
     OrigemMov,
     TipoMovEstoque,
     TipoPessoa,
@@ -196,6 +197,16 @@ class Funcionario(Base):
         login).
         """
         return self.usuario.login if self.usuario is not None else None
+
+    @property
+    def nivel_acesso(self) -> NivelAcesso | None:
+        """Nível RBAC da conta vinculada (exposto em `FuncionarioOut`)."""
+        return self.usuario.nivel_acesso if self.usuario is not None else None
+
+    @property
+    def primeiro_acesso(self) -> bool | None:
+        """`True` enquanto a conta vinculada ainda não definiu a senha."""
+        return self.usuario.primeiro_acesso if self.usuario is not None else None
 
 
 class ProdutoCategoria(Base):

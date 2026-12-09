@@ -13,6 +13,7 @@ reverte; no Reajuste, F8 simula e F9 aplica). Escrita bloqueada em modo leitura.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 from PySide6.QtCore import Qt
@@ -764,9 +765,29 @@ class PaginaUsuarios(PaginaCrud):
     GRUPO_LISTA = "USUÁRIOS"
     LUGAR_BUSCA = "Buscar por nome, login ou e-mail..."
     CAMPO_NOME = "nome"
-    CHAVES = ["id", "nome", "login", "nivel_acesso", "email", "ativo"]
-    COLUNAS = ["Nº", "Nome", "Login", "Nível", "E-mail", "Ativo"]
-    PESOS = [1, 4, 3, 2, 4, 1]
+    CHAVES = [
+        "id",
+        "nome",
+        "login",
+        "nivel_acesso",
+        "email",
+        "ativo",
+        "funcionario_id",
+        "primeiro_acesso",
+        "bloqueado_em",
+    ]
+    COLUNAS = [
+        "Nº",
+        "Nome",
+        "Login",
+        "Nível",
+        "E-mail",
+        "Ativo",
+        "Funcionário",
+        "1º acesso",
+        "Bloqueado",
+    ]
+    PESOS = [1, 4, 3, 2, 4, 1, 2, 2, 2]
     CHAVE_FILTRO = "nivel_acesso"
     FILTROS = [
         ("", "Todos"),
@@ -800,10 +821,16 @@ class PaginaUsuarios(PaginaCrud):
         self._senha.widget.setPlaceholderText(
             "Deixe em branco para manter a senha atual"
         )
+        if hasattr(self, "_btn_desbloquear"):
+            self._btn_desbloquear.setEnabled(
+                not self._modo_leitura and self._bloqueado_ate(dado.get("bloqueado_em")) is not None
+            )
 
     def _padroes_do_form(self) -> None:
         self._nivel.definir("operador")
         self._ativo.definir(True)
+        if hasattr(self, "_btn_desbloquear"):
+            self._btn_desbloquear.setEnabled(False)
         self._login.habilitar(not self._modo_leitura)
         self._senha.widget.setPlaceholderText("Mínimo de 8 caracteres")
 
@@ -835,11 +862,61 @@ class PaginaUsuarios(PaginaCrud):
             dados["senha"] = senha
         return dados
 
+    @staticmethod
+    def _bloqueado_ate(valor: object) -> datetime | None:
+        """Instante do bloqueio se ainda estiver vigente; senão `None`."""
+        if not valor:
+            return None
+        try:
+            momento = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if momento.tzinfo is None:
+            momento = momento.replace(tzinfo=UTC)
+        agora = datetime.now(UTC)
+        return momento if momento > agora else None
+
+    def _acao_extra(self):
+        botao = QPushButton("Desbloquear")
+        botao.setMinimumHeight(40)
+        botao.setAccessibleName("Desbloquear usuário")
+        botao.setToolTip("Limpa o bloqueio por excesso de tentativas de login")
+        botao.clicked.connect(self._desbloquear)
+        self._btn_desbloquear = botao
+        return [botao]
+
+    def _desbloquear(self) -> None:
+        if self._modo_leitura or self._editando_id is None:
+            return
+        item_id = self._editando_id
+
+        def ok(_saida) -> None:
+            QMessageBox.information(self, "Usuários", "Usuário desbloqueado.")
+            self.recarregar(self._busca.texto(), self._offset)
+
+        def erro(msg: str) -> None:
+            QMessageBox.warning(self, "Usuários", msg)
+
+        tarefas.rodar(
+            lambda: self._api.acao("usuarios", item_id, "desbloquear", {}),
+            ok,
+            erro,
+            dono=self,
+        )
+
     def _formatar_texto(self, dado: dict, chave: str) -> str:
         if chave == "nivel_acesso":
             return _NIVEL_ROTULO.get(dado.get(chave), str(dado.get(chave) or ""))
         if chave == "ativo":
             return "Sim" if dado.get(chave) else "Não"
+        if chave == "funcionario_id":
+            valor = dado.get(chave)
+            return f"#{valor:05d}" if isinstance(valor, int) else "Não"
+        if chave == "primeiro_acesso":
+            return "Pendente" if dado.get(chave) else "—"
+        if chave == "bloqueado_em":
+            ate = self._bloqueado_ate(dado.get(chave))
+            return ate.strftime("%d/%m %H:%M") if ate is not None else "—"
         return super()._formatar_texto(dado, chave)
 
 

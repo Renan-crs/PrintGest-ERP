@@ -28,8 +28,8 @@ from printgest.ui.modulos.pagina_crud import PaginaCrud
 
 ENTIDADE = "funcionarios"
 
-CHAVES = ["id", "nome", "cargo", "cpf", "contato", "funcoes"]
-COLUNAS = ["Cód.", "Funcionário", "Cargo", "CPF", "Contato", "Funções"]
+CHAVES = ["id", "nome", "cargo", "cpf", "contato", "funcoes", "login"]
+COLUNAS = ["Cód.", "Funcionário", "Cargo", "CPF", "Contato", "Funções", "Acesso"]
 _LOGIN_VALIDO = re.compile(r"^[a-zA-Z0-9_.-]{3,60}$")
 
 
@@ -42,6 +42,9 @@ class PaginaFuncionarios(PaginaCrud):
     COLUNAS = COLUNAS
     LUGAR_BUSCA = "Buscar por nome, cargo ou CPF..."
     CAMPO_NOME = "nome"
+    # Ciclo único com a conta de login: inativos aparecem na própria tela.
+    CHAVE_FILTRO = "ativo"
+    FILTROS = [("", "Ativos"), ("all", "Todos"), ("false", "Inativos")]
 
     # ----------------------------------------------------------- formulário
 
@@ -55,6 +58,7 @@ class PaginaFuncionarios(PaginaCrud):
         self._cargo = CampoTexto("Cargo / Função", maximo=60)
         self._admissao = CampoData("Data de Admissão")
         self._comissao = CampoValor("Comissão (%)", prefixo="%")
+        self._ativo = CampoCheck("Ativo (também ativa/desativa o login)")
 
         self._e_vendedor = CampoCheck("Vendedor")
         self._e_atendente = CampoCheck("Atendente")
@@ -79,7 +83,7 @@ class PaginaFuncionarios(PaginaCrud):
             ),
             (
                 "Vínculo & Função",
-                [self._cargo, self._admissao, self._comissao],
+                [self._cargo, self._admissao, self._comissao, self._ativo],
             ),
             (
                 "Acesso ao Sistema",
@@ -93,6 +97,7 @@ class PaginaFuncionarios(PaginaCrud):
 
     def _padroes_do_form(self) -> None:
         self._comissao.definir("0")
+        self._ativo.definir(True)
         # O login é escolhido no cadastro e não muda depois (como em Usuários).
         self._login.habilitar(not self._modo_leitura)
 
@@ -114,6 +119,17 @@ class PaginaFuncionarios(PaginaCrud):
             return " / ".join(papéis)
         if chave == "nome":
             return dado.get("nome") or ""
+        if chave == "login":
+            login = dado.get("login")
+            if not login:
+                return "—"
+            partes = [str(login)]
+            nivel = dado.get("nivel_acesso")
+            if nivel:
+                partes.append(str(nivel).capitalize())
+            if dado.get("primeiro_acesso"):
+                partes.append("1º acesso")
+            return " · ".join(partes)
         return super()._formatar_texto(dado, chave)
 
     def _preencher_campos(self, dado: dict) -> None:
@@ -125,6 +141,7 @@ class PaginaFuncionarios(PaginaCrud):
         self._cargo.definir(dado.get("cargo"))
         self._admissao.definir(dado.get("data_admissao"))
         self._comissao.definir(dado.get("comissao_pct"))
+        self._ativo.definir(bool(dado.get("ativo", True)))
         self._e_vendedor.definir(dado.get("e_vendedor"))
         self._e_atendente.definir(dado.get("e_atendente"))
         self._e_producao.definir(dado.get("e_producao"))
@@ -166,6 +183,9 @@ class PaginaFuncionarios(PaginaCrud):
         }
         if self._editando_id is None:
             dados["login"] = self._login.valor().strip()
+        else:
+            # Ciclo único: gravar Ativo aqui também ativa/desativa o login.
+            dados["ativo"] = self._ativo.valor()
         return dados
 
     def _salvo(self, dado: dict) -> None:

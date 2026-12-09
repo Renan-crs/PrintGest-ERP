@@ -30,11 +30,13 @@ class UsuarioUpdate(ORMModel):
 class UsuarioOut(ORMModel):
     id: int
     filial_id: int | None
+    funcionario_id: int | None
     nome: str
     login: str
     email: str | None
     nivel_acesso: NivelAcesso
     ativo: bool
+    primeiro_acesso: bool
     falhas_login: int
     bloqueado_em: datetime | None
     ultimo_login: datetime | None

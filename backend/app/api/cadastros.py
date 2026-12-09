@@ -6,6 +6,7 @@ Níveis de acesso (PRD v2.0 §5):
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import or_
 
 from app.api.crud_factory import criar_router_crud
 from app.deps import DbDep, FilialDep, UsuarioDep, require_nivel
@@ -16,7 +17,6 @@ from app.models.cadastros import (
     Produto,
     ProdutoCategoria,
 )
-from app.models.core import Usuario
 from app.models.enums import NivelAcesso
 from app.schemas import ItemResponse
 from app.schemas.cadastros import (
@@ -38,9 +38,11 @@ from app.schemas.cadastros import (
     ProdutoUpdate,
 )
 from app.services import tenants
-from app.services.auth_service import revogar_sessoes
-from app.services.crud import listar
-from app.services.funcionario_service import criar_com_usuario
+from app.services.funcionario_service import (
+    aplicar_estado_ativo,
+    criar_com_usuario,
+    sincronizar_para_usuario,
+)
 
 # Sem prefixo de grupo: as rotas são `/v1/clientes`, `/v1/produtos`,
 # `/v1/funcionarios`... — é o contrato consumido pelo desktop
@@ -93,17 +95,45 @@ def listar_funcionarios(
     q: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    ativo: str | None = None,
 ) -> dict:
-    items, total = listar(
-        db, Funcionario, filial_id=filial, q=q, limit=limit, offset=offset
+    """Lista com busca por nome/cargo/CPF.
+
+    `ativo` ausente/`true` = somente ativos (combos operacionais);
+    `ativo=false` = somente inativos; `ativo=all` = todos (tela de cadastro).
+    """
+    query = db.query(Funcionario).filter(
+        tenants.criterio_filial(db, Funcionario.filial_id, filial)
+    )
+    if ativo != "all":
+        query = query.filter(Funcionario.ativo.is_(ativo != "false"))
+    termo = (q or "").strip()
+    if termo:
+        busca = f"%{termo}%"
+        query = query.filter(
+            or_(
+                Funcionario.nome.ilike(busca),
+                Funcionario.cargo.ilike(busca),
+                Funcionario.cpf.ilike(busca),
+            )
+        )
+    limite = max(1, int(limit))
+    desloc = max(0, int(offset))
+    total = query.count()
+    items = (
+        query.order_by(Funcionario.id.desc()).limit(limite).offset(desloc).all()
     )
     return {
         "data": [FuncionarioOut.model_validate(f) for f in items],
-        "meta": {"total": total, "limit": limit, "offset": offset},
+        "meta": {"total": total, "limit": limite, "offset": desloc},
     }
 
 
-@router.post("/funcionarios")
+# Criar funcionário também cria a conta de login: só GERENTE+ (a tela continua
+# visível ao operador para consulta/edição dos cadastros existentes).
+@router.post(
+    "/funcionarios", dependencies=[Depends(require_nivel(NivelAcesso.GERENTE))]
+)
 def criar_funcionario(
     body: FuncionarioCreate,
     db: DbDep,
@@ -140,7 +170,6 @@ def atualizar_funcionario(
         .filter(
             Funcionario.id == item_id,
             tenants.criterio_filial(db, Funcionario.filial_id, filial),
-            Funcionario.ativo.is_(True),
         )
         .first()
     )
@@ -148,6 +177,13 @@ def atualizar_funcionario(
         raise HTTPException(status_code=404, detail="Funcionário não encontrado.")
     for campo, valor in dados.items():
         setattr(item, campo, valor)
+    # Nome/e-mail são a mesma pessoa nas duas telas: espelha na conta de login.
+    sincronizar_para_usuario(db, item, dados)
+    # Ativar/desativar aqui ativa/desativa a conta vinculada na mesma transação.
+    if "ativo" in dados:
+        aplicar_estado_ativo(
+            db, funcionario=item, ativo=bool(dados.get("ativo"))
+        )
     db.commit()
     db.refresh(item)
     return ItemResponse(data=FuncionarioOut.model_validate(item))
@@ -168,22 +204,9 @@ def deletar_funcionario(
         .first()
     )
     if item:
-        item.ativo = False
-        # A5: desativar o funcionário precisa desativar também a conta de login
-        # vinculada e revogar suas sessões — senão o ex-funcionário continua
-        # acessando o sistema com o usuário órfão. A busca cobre as duas pontas
-        # do vínculo (Funcionario.usuario_id e Usuario.funcionario_id) para
-        # tolerar registros antigos com as FKs divergentes (A6).
-        usuario = None
-        if item.usuario_id:
-            usuario = db.get(Usuario, item.usuario_id)
-        if usuario is None:
-            usuario = (
-                db.query(Usuario).filter(Usuario.funcionario_id == item.id).first()
-            )
-        if usuario is not None:
-            usuario.ativo = False
-            revogar_sessoes(db, usuario.id)
+        # A5/A6: ciclo único — desativa funcionário + conta vinculada (ambas as
+        # pontas da FK) e encerra as sessões, na mesma transação.
+        aplicar_estado_ativo(db, funcionario=item, ativo=False)
         db.commit()
 
 

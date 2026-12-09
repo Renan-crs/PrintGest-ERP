@@ -102,6 +102,7 @@ def _reset() -> None:
                     },
                 ],
             },
+            "desbloqueados": [],
             "usuarios": [
                 {
                     "id": 1,
@@ -110,6 +111,9 @@ def _reset() -> None:
                     "email": "ana@pg.com",
                     "nivel_acesso": "admin",
                     "ativo": True,
+                    "funcionario_id": 10,
+                    "primeiro_acesso": True,
+                    "bloqueado_em": "2099-01-01T10:00:00+00:00",
                 },
                 {
                     "id": 2,
@@ -118,6 +122,9 @@ def _reset() -> None:
                     "email": None,
                     "nivel_acesso": "caixa",
                     "ativo": False,
+                    "funcionario_id": None,
+                    "primeiro_acesso": False,
+                    "bloqueado_em": "2000-01-01T10:00:00+00:00",
                 },
             ],
         }
@@ -208,6 +215,13 @@ def _handler(request: httpx.Request) -> httpx.Response:
         }
         ESTADO["usuarios"].insert(0, novo)
         return _item(novo)
+
+    if path.startswith("/v1/usuarios/") and path.endswith("/desbloquear"):
+        item_id = int(path.rsplit("/", 2)[-2])
+        alvo = next(u for u in ESTADO["usuarios"] if u["id"] == item_id)
+        alvo["bloqueado_em"] = None
+        ESTADO.setdefault("desbloqueados", []).append(item_id)
+        return _item(alvo)
 
     if path.startswith("/v1/usuarios/"):
         item_id = int(path.rsplit("/", 1)[-1])
@@ -543,10 +557,21 @@ def test_usuarios_lista_e_formata(app, pumpar):
     assert pagina._tabela.item(0, 3).text() == "Administrador"
     assert pagina._tabela.item(1, 5).text() == "Não"
 
+    # Vínculo/estado: Ana tem funcionário, 1º acesso pendente e bloqueio vigente.
+    assert pagina._tabela.item(0, 6).text() == "#00010"
+    assert pagina._tabela.item(0, 7).text() == "Pendente"
+    assert pagina._tabela.item(0, 8).text() == "01/01 10:00"
+    assert pagina._tabela.item(1, 6).text() == "Não"
+    assert pagina._tabela.item(1, 7).text() == "—"
+    pagina._tabela.selectRow(0)
+    app.processEvents()
+    assert pagina._btn_desbloquear.isEnabled()
+
     pagina._tabela.selectRow(1)
     app.processEvents()
     assert pagina._nome.valor() == "Caio Caixa"
     assert not pagina._login.widget.isEnabled()  # login é imutável na edição
+    assert not pagina._btn_desbloquear.isEnabled()
 
 
 def test_usuarios_cria_com_login_e_senha(app, pumpar):

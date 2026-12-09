@@ -9,6 +9,35 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.2] - 2026-12-09 — Cruzamento Usuários × Funcionários (beta)
+
+### Corrigido
+
+- **Sincronização nome/e-mail:** editar nome ou e-mail em Funcionários espelha
+  na conta de login, e editar em Usuários espelha no funcionário — mesma
+  transação, tolerando FKs legadas divergentes nos dois sentidos.
+- **Ciclo de vida único:** desativar/excluir funcionário desativa a conta
+  vinculada e encerra sessões; desativar/excluir usuário desativa o
+  funcionário. Reativar por qualquer uma das telas reativa o par.
+- **Exibição de vínculo/estado:** Usuários mostra funcionário vinculado,
+  1º acesso pendente e bloqueio vigente (com data), além do botão
+  **Desbloquear**; Funcionários mostra login, nível e 1º acesso.
+- **Busca de funcionários corrigida:** a lista filtra por nome/cargo/CPF e
+  aceita `ativo=true|false|all` (a tela ganhou filtros Ativos/Todos/Inativos);
+  sem o parâmetro, os combos operacionais seguem vendo só ativos.
+- **Criação de conta:** `POST /v1/funcionarios` (que cria o login) passou a
+  exigir GERENTE+; operador mantém consulta/edição dos cadastros existentes.
+
+### Validação (beta)
+
+- Desktop: **676 passed, 4 xfailed**; focados de usuários/funcionários verdes.
+- Backend: testes novos de sincronização/ciclo/busca/permissão adicionados,
+  mas a suíte exige PostgreSQL local (indisponível neste ambiente);
+  `py_compile` e import de `app.main` OK.
+
+> A seção **[0.6.1]** abaixo é a release anterior; esta versão carrega as
+> correções do cruzamento Usuários × Funcionários sobre a mesma base.
+
 ## [0.6.1] - 2026-12-08 — Fallback de filial, atualização segura, LAN/TLS e CI verde (beta)
 
 ### Adicionado (beta 08/12/2026)

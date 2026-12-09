@@ -12,8 +12,95 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.cadastros import Funcionario
-from app.models.core import Usuario
+from app.models.core import Usuario, UsuarioSessao
 from app.services import tenants
+
+
+def usuario_vinculado(db: Session, funcionario: Funcionario) -> Usuario | None:
+    """Usuário de login do funcionário, tolerando FKs legadas divergentes."""
+    if funcionario.usuario_id:
+        usuario = db.get(Usuario, funcionario.usuario_id)
+        if usuario is not None:
+            return usuario
+    return (
+        db.query(Usuario)
+        .filter(Usuario.funcionario_id == funcionario.id)
+        .first()
+    )
+
+
+def funcionario_vinculado(db: Session, usuario: Usuario) -> Funcionario | None:
+    """Funcionário vinculado ao usuário, tolerando FKs legadas divergentes."""
+    if usuario.funcionario_id:
+        funcionario = db.get(Funcionario, usuario.funcionario_id)
+        if funcionario is not None:
+            return funcionario
+    return (
+        db.query(Funcionario)
+        .filter(Funcionario.usuario_id == usuario.id)
+        .first()
+    )
+
+
+def _propagar_identidade(origem: dict[str, Any], destino: object) -> None:
+    """Copia somente os campos presentes (permite limpar e-mail com `None`)."""
+    for campo in ("nome", "email"):
+        if campo in origem:
+            setattr(destino, campo, origem[campo])
+
+
+def sincronizar_para_usuario(
+    db: Session, funcionario: Funcionario, dados: dict[str, Any]
+) -> Usuario | None:
+    """PUT /funcionarios: nome/e-mail novos também valem na conta de login."""
+    usuario = usuario_vinculado(db, funcionario)
+    if usuario is not None:
+        _propagar_identidade(dados, usuario)
+    return usuario
+
+
+def sincronizar_para_funcionario(
+    db: Session, usuario: Usuario, dados: dict[str, Any]
+) -> Funcionario | None:
+    """PUT /usuarios: nome/e-mail novos também valem no cadastro do funcionário."""
+    funcionario = funcionario_vinculado(db, usuario)
+    if funcionario is not None:
+        _propagar_identidade(dados, funcionario)
+    return funcionario
+
+
+def aplicar_estado_ativo(
+    db: Session,
+    *,
+    funcionario: Funcionario | None = None,
+    usuario: Usuario | None = None,
+    ativo: bool,
+) -> Usuario | None:
+    """Ciclo de vida único do par funcionário+usuário.
+
+    Desativar um lado desativa o outro e encerra as sessões abertas;
+    reativar um lado reativa o outro (sessões encerradas não voltam).
+    Não comita: a transação é de quem chamou.
+    """
+    if funcionario is None and usuario is not None:
+        funcionario = funcionario_vinculado(db, usuario)
+    if usuario is None and funcionario is not None:
+        usuario = usuario_vinculado(db, funcionario)
+    if funcionario is not None:
+        funcionario.ativo = ativo
+    if usuario is not None:
+        usuario.ativo = ativo
+        if not ativo:
+            for sessao in (
+                db.query(UsuarioSessao)
+                .filter(
+                    UsuarioSessao.usuario_id == usuario.id,
+                    UsuarioSessao.encerrada.is_(False),
+                )
+                .all()
+            ):
+                sessao.encerrada = True
+    return usuario
 
 
 def criar_com_usuario(

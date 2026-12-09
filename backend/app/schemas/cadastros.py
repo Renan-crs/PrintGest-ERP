@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.models.enums import TipoPessoa, TipoProduto
+from app.models.enums import NivelAcesso, TipoPessoa, TipoProduto
 from app.schemas.common import ORMModel
 
 
@@ -113,12 +113,17 @@ class FuncionarioCreate(FuncionarioBase):
 
 class FuncionarioUpdate(FuncionarioBase):
     nome: str | None = Field(default=None, min_length=1, max_length=120)
+    # Ciclo de vida único com a conta: ativar/desativar aqui espelha no usuário.
+    ativo: bool | None = None
 
 
 class FuncionarioOut(FuncionarioBase):
     id: int
     filial_id: int
     ativo: bool
+    usuario_id: int | None = None
+    nivel_acesso: NivelAcesso | None = None
+    primeiro_acesso: bool | None = None
     login: str | None = None
     created_at: datetime
     updated_at: datetime
