@@ -181,7 +181,7 @@ class LoginWindow(QMainWindow):
         linha_top = QHBoxLayout()
         linha_top.addWidget(badge(f"Build {__version__}", "primary"))
         linha_top.addStretch(1)
-        daemon = QLabel("Local API Service: 127.0.0.1:8765")
+        daemon = QLabel(f"Local API Service: {self._api.base_url_display}")
         estado_muted(daemon)
         linha_top.addWidget(daemon)
         cabeçalho.addLayout(linha_top)

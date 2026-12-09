@@ -7,6 +7,8 @@ espelho no Neon.
 
 from __future__ import annotations
 
+import html
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
@@ -20,8 +22,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest.core import tarefas
-from printgest.core.api import Api
+from printgest.core import rede, tarefas
+from printgest.core.api import Api, modo_estacao
 from printgest.ui.formulario import CampoCheck, CampoTexto, em_volta
 from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import (
@@ -253,6 +255,17 @@ class PaginaDiagnostico(_PaginaSimples):
         self._dados: dict = {}
         self._carregar()
 
+    def _linhas_conexao(self) -> list[tuple[str, str]]:
+        """Máquina local (este desktop) + máquina do servidor (backend)."""
+        servidor = self._dados.get("servidor")
+        return rede.linhas_conexao(
+            base_url=self._api.base_url_display,
+            modo_estacao=modo_estacao(),
+            hostname=rede.hostname_local(),
+            ips=rede.ips_da_rede(),
+            servidor=servidor if isinstance(servidor, dict) else None,
+        )
+
     def _carregar(self) -> None:
         def ok(resp: dict) -> None:
             self._dados = resp.get("data", resp) if isinstance(resp, dict) else {}
@@ -265,6 +278,12 @@ class PaginaDiagnostico(_PaginaSimples):
                     valor = "Sim" if valor else "Não"
                 linhas.append(
                     f"<b>{rotulo}:</b> {valor if valor not in (None, '') else '—'}"
+                )
+            linhas.append("<b>Diagnóstico de conexão:</b>")
+            for rotulo, valor in self._linhas_conexao():
+                linhas.append(
+                    f"&nbsp;&nbsp;<b>{html.escape(rotulo)}:</b> "
+                    f"{html.escape(str(valor))}"
                 )
             eventos = self._dados.get("eventos") or []
             if eventos:
@@ -285,6 +304,8 @@ class PaginaDiagnostico(_PaginaSimples):
     def _copiar(self) -> None:
         dados = self._dados or {}
         linhas = [f"{rotulo}: {dados.get(chave, '—')}" for chave, rotulo in self.CAMPOS]
+        linhas.append("Diagnóstico de conexão:")
+        linhas.extend(f"{rotulo}: {valor}" for rotulo, valor in self._linhas_conexao())
         for ev in (dados.get("eventos") or [])[:20]:
             linhas.append(
                 f"Evento {_quando(ev.get('em'))}: {ev.get('tipo')} "

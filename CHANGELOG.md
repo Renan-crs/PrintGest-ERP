@@ -9,6 +9,33 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.4] - 2026-12-09 — Diagnóstico de conexão e padrão IPv4 (beta)
+
+### Adicionado
+
+- **Diagnóstico de conexão** na tela Diagnóstico: modo da instalação, hostname
+  e IPs deste computador, endereço configurado, e da máquina do servidor —
+  hostname, IP, porta, bind, versão e TLS (pin truncado). Tudo incluído no
+  texto de **Copiar diagnóstico**, sem segredos. Backend expõe o bloco
+  `servidor` no diagnóstico (`diagnostico_service`), com schema dedicado.
+
+### Corrigido
+
+- **Padrão IPv4 (D-LAN-01):** `ips_da_rede` (desktop) e `ip_lan` (backend)
+  passam a aceitar somente IPv4 unicast roteável, rejeitando loopback,
+  APIPA/link-local (`169.254.*`), multicast, reservados e `0.0.0.0`.
+  A tela de conexão rejeita `0.0.0.0` e literais IPv6 com mensagem acionável.
+  Porta do rodapé extraída via `urlparse` (`porta_de_url`), sem `rsplit`.
+- **Rótulos de endereço dinâmicos:** login, modo leitura e o aviso de daemon
+  indisponível mostram `api.base_url_display` em vez de `127.0.0.1:8765` fixo.
+
+### Validação (beta)
+
+- Desktop: **677 passed, 4 xfailed**; focados de rede/IP/diagnóstico verdes.
+- Backend: `test_tls_local` verde (inclui filtro IPv4); suíte com banco exige
+  PostgreSQL local (indisponível neste ambiente) — teste
+  `test_diagnostico_servidor` adicionado para o CI local.
+
 ## [0.6.3] - 2026-12-09 — Firewall pede elevação no instalador (beta)
 
 ### Corrigido

@@ -41,17 +41,37 @@ def pin_do_certificado(pem: bytes) -> str:
     return hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest()
 
 
+def ipv4_utilizavel(valor: object) -> str | None:
+    """IPv4 unicast roteável no padrão LAN (D-LAN-01); `None` se fora dele.
+
+    Rejeita loopback, link-local/APIPA (`169.254.*`), multicast, reservado e
+    não-especificado — o SAN do certificado e o diagnóstico só exibem IPv4
+    que uma estação realmente consegue usar.
+    """
+    try:
+        ip = ipaddress.IPv4Address(str(valor).strip())
+    except ValueError:
+        return None
+    if (
+        ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    ):
+        return None
+    return str(ip)
+
+
 def ip_lan() -> str | None:
     """IP provável da interface LAN (sem tráfego: `connect` UDP é local)."""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.connect(("192.0.2.1", 80))  # TEST-NET-1: nunca roteia de fato
             endereco = sock.getsockname()[0]
-        if endereco and not endereco.startswith("127."):
-            return endereco
     except OSError:
-        pass
-    return None
+        return None
+    return ipv4_utilizavel(endereco)
 
 
 def _reaproveitar(certfile: Path, keyfile: Path) -> CertificadoLocal | None:

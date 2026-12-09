@@ -8,12 +8,14 @@ diagnóstico" é montado no desktop a partir deste objeto.
 from __future__ import annotations
 
 import re
+import socket
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.tls_local import ip_lan
 from app.models.plataforma import LicencaEvento
 from app.services import licensa_service
 
@@ -99,6 +101,29 @@ def diagnosticar(db: Session) -> dict:
     def _dt(valor):
         return valor.isoformat() if hasattr(valor, "isoformat") else valor
 
+    # Diagnóstico de conexão (tela de Diagnóstico): quem é o servidor DESTA
+    # instalação. Hostname/IP/porta são dados de suporte, não segredos; o pin
+    # do certificado é um hash público (o mesmo exposto em `/health`).
+    tls_pin = None
+    if settings.tls_habilitado:
+        try:
+            from app.core.tls_local import garantir_certificado
+
+            tls_pin = garantir_certificado(
+                diretorio=settings.tls_diretorio or None
+            ).pin
+        except Exception:  # noqa: BLE001 - diagnóstico nunca falha por isso
+            tls_pin = None
+    servidor = {
+        "hostname": socket.gethostname() or None,
+        "lan_ip": ip_lan(),
+        "host": settings.api_host,
+        "porta": settings.api_port,
+        "tls_habilitado": bool(settings.tls_habilitado),
+        "tls_pin": tls_pin,
+        "versao": str(settings.version),
+    }
+
     return {
         "estado": estado,
         "modo_leitura": bool(sit.get("modo_leitura")),
@@ -123,6 +148,7 @@ def diagnosticar(db: Session) -> dict:
         "licenca_id": getattr(lic, "licenca_redgest_id", None),
         "diferenca_relogio_segundos": None,
         "versao": str(settings.version),
+        "servidor": servidor,
         "correlation_ids": correlation_ids[:20],
         "eventos": [
             {

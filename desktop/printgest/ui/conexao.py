@@ -249,6 +249,25 @@ class ConexaoWindow(QMainWindow):
             self._erro_campo.show()
             self._campo.setFocus()
             return False
+        if host == "0.0.0.0":
+            self._erro_campo.setText(
+                "0.0.0.0 é o endereço de bind do servidor, não o IP para "
+                "conectar. Informe o IPv4 da máquina servidora na rede "
+                "(ex.: 192.168.0.10:8765)."
+            )
+            self._erro_campo.show()
+            self._campo.setFocus()
+            return False
+        if ":" in host:
+            # Padrão da homologação: IPv4 (o certificado TLS só tem SAN de
+            # hostname + IPv4). Literal IPv6 não resolve neste cliente.
+            self._erro_campo.setText(
+                "Use o IPv4 da máquina servidora na rede (ex.: "
+                "192.168.0.10:8765) ou o hostname dela — IPv6 não é suportado."
+            )
+            self._erro_campo.show()
+            self._campo.setFocus()
+            return False
         self._erro_campo.hide()
         self._erro_campo.setText("")
         return True

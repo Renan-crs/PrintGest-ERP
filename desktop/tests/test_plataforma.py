@@ -14,6 +14,7 @@ import pytest
 from printgest.core.api import Api
 from printgest.ui.modulos.plataforma import (
     PaginaConsolidacao,
+    PaginaDiagnostico,
     PaginaEstacoes,
     PaginaFiliais,
 )
@@ -63,6 +64,28 @@ def _handler(request: httpx.Request) -> httpx.Response:
         CONFIG["configurado"] = bool(url)
         CONFIG["url_mascarada"] = "***" + url[-8:] if url else None
         return httpx.Response(200, json={"data": dict(CONFIG)})
+    if path == "/v1/plataforma/diagnostico" and metodo == "GET":
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "estado": "ativa",
+                    "modo_leitura": False,
+                    "plano": "PARCERIA",
+                    "versao": "0.6.3",
+                    "servidor": {
+                        "hostname": "SERVIDOR-01",
+                        "lan_ip": "192.168.0.10",
+                        "host": "0.0.0.0",
+                        "porta": 8765,
+                        "tls_habilitado": True,
+                        "tls_pin": "a" * 64,
+                        "versao": "0.6.3",
+                    },
+                    "eventos": [],
+                }
+            },
+        )
     if path in (
         "/v1/plataforma/consolidacao/relatorio",
         "/v1/plataforma/consolidacao/conflitos",
@@ -138,3 +161,30 @@ def test_consolidacao_erro_503_nao_vira_popup(app, monkeypatch):
     # Outros status continuam com aviso ao operador.
     monkeypatch.setattr(QMessageBox, "warning", lambda *_a, **_k: None)
     pagina._erro_operacao("falha de rede", 500)
+
+
+def test_diagnostico_exibe_conexao_local_e_do_servidor(app, monkeypatch):
+    from printgest.core import rede as rede_mod
+    from PySide6.QtWidgets import QApplication
+
+    monkeypatch.setattr(rede_mod, "hostname_local", lambda: "ESTACAO-TESTE")
+    monkeypatch.setattr(rede_mod, "ips_da_rede", lambda: ["192.168.0.55"])
+    monkeypatch.setattr(QMessageBox, "information", lambda *_a, **_k: None)
+
+    pagina = PaginaDiagnostico(_api())
+    texto = pagina._lbl.text()
+    assert "Diagnóstico de conexão" in texto
+    assert "ESTACAO-TESTE" in texto
+    assert "192.168.0.55" in texto
+    assert "daemon.test" in texto
+    assert "SERVIDOR-01" in texto
+    assert "192.168.0.10" in texto
+    assert "8765" in texto
+    # Pin TLS é hash público: exibido truncado, nunca os 64 caracteres.
+    assert "aaaaaaaa" in texto
+    assert "a" * 64 not in texto
+
+    pagina._copiar()
+    copiado = QApplication.clipboard().text()
+    assert "IP do servidor: 192.168.0.10" in copiado
+    assert "Máquina do servidor: SERVIDOR-01" in copiado

@@ -95,6 +95,18 @@ class LicencaEventoOut(ORMModel):
     detalhe: dict | None = None
 
 
+class ServidorDiagnosticoOut(BaseModel):
+    """Máquina que hospeda o Local API Service (sem segredos)."""
+
+    hostname: str | None = None
+    lan_ip: str | None = None
+    host: str | None = None
+    porta: int | None = None
+    tls_habilitado: bool = False
+    tls_pin: str | None = None
+    versao: str | None = None
+
+
 class DiagnosticoOut(BaseModel):
     estado: str
     modo_leitura: bool
@@ -118,6 +130,7 @@ class DiagnosticoOut(BaseModel):
     licenca_id: str | None = None
     diferenca_relogio_segundos: int | None = None
     versao: str
+    servidor: ServidorDiagnosticoOut | None = None
     correlation_ids: list[str] = Field(default_factory=list)
     eventos: list[LicencaEventoOut] = Field(default_factory=list)
     # Nunca preenchido com valor real (RF-DG-02 / RF-SG-04).

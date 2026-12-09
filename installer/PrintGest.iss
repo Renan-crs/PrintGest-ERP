@@ -11,7 +11,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.3"
+  #define VersaoApp "0.6.4"
 #endif
 
 #define NomeApp "PrintGest ERP"

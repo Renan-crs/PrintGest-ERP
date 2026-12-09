@@ -346,7 +346,8 @@ class _Roteador:
         caixa.setWindowTitle("Local API Service indisponível")
         caixa.setText("Não foi possível consultar o estado da licença.")
         caixa.setInformativeText(
-            f"{mensagem_segura(msg)}\n\nVerifique se o daemon (127.0.0.1:8765) "
+            f"{mensagem_segura(msg)}\n\nVerifique se o daemon "
+            f"({self._api.base_url_display}) "
             "está em execução e tente novamente."
         )
         caixa.addButton("Tentar Novamente", QMessageBox.ButtonRole.AcceptRole)

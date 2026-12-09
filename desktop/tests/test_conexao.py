@@ -157,6 +157,20 @@ def test_localhost_e_rejeitado_com_explicacao(app, monkeypatch, tmp_path):
     assert "esta estação" in janela._erro_campo.text().lower()
 
 
+def test_ipv6_e_zero_rejeitados_padrao_ipv4(app, monkeypatch, tmp_path):
+    """D-LAN-01: homologação é IPv4 — literal IPv6 e 0.0.0.0 não conectam."""
+    ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
+    janela = _janela(monkeypatch, ajustes, _handler_caminhos(["/health"]))
+
+    janela._campo.setText("[fe80::1]:8765")
+    janela._conectar()
+    assert "IPv4" in janela._erro_campo.text()
+
+    janela._campo.setText("0.0.0.0:8765")
+    janela._conectar()
+    assert "bind" in janela._erro_campo.text()
+
+
 def test_sem_endereco_configurado_campo_comeca_vazio(app, monkeypatch, tmp_path):
     monkeypatch.delenv("PRINTGEST_API_URL", raising=False)
     ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)

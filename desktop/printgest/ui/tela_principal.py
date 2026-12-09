@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
 )
 
 from printgest import APP_NAME, __version__
+from printgest.core import rede
 from printgest.core.api import Api, modo_estacao
 from printgest.core.notificacao import mensagem_segura
 from printgest.core.rbac import (
@@ -121,33 +122,8 @@ _ITEM_CURTO = {
 
 
 def _ips_da_rede() -> list[str]:
-    """IPs IPv4 locais que as estações podem usar para alcançar este servidor.
-
-    `127.0.0.1` é loopback (aponta para a própria estação) e é sempre
-    descartado — era exatamente o valor que o operador copiava e causava
-    "erro de conexão" no instalador da estação.
-    """
-    ips: list[str] = []
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = str(info[4][0])
-            if not ip.startswith("127.") and ip not in ips:
-                ips.append(ip)
-    except OSError:
-        pass
-    if not ips:
-        # Fallback sem enviar pacote: descobre o IP da interface de saída.
-        sonda = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            sonda.connect(("192.0.2.1", 80))  # rede de documentação, sem tráfego
-            ip = str(sonda.getsockname()[0])
-            if not ip.startswith("127."):
-                ips.append(ip)
-        except OSError:
-            pass
-        finally:
-            sonda.close()
-    return ips
+    """IPs IPv4 locais (delegado a `core.rede`, fonte única do diagnóstico)."""
+    return rede.ips_da_rede()
 
 
 def _rotulo_curto(item_id: str, rotulo: str) -> str:
@@ -1833,9 +1809,7 @@ class TelaPrincipal(QMainWindow):
             dica = f"Endereço do servidor configurado nesta estação: {servidor_txt}"
         else:
             ips = _ips_da_rede()
-            porta = (
-                self._base_url.rsplit(":", 1)[-1] if ":" in self._base_url else "8765"
-            )
+            porta = rede.porta_de_url(self._base_url, 8765)
             servidor_txt = f"{ips[0]}:{porta}" if ips else f"127.0.0.1:{porta}"
             dica = (
                 "Endereço para as ESTAÇÕES deste servidor. "
