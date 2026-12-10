@@ -9,6 +9,31 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.5] - 2026-12-10 — TLS do servidor empacotado e 500 ao salvar O.S. (beta)
+
+### Corrigido
+
+- **Servidor empacotado subia em HTTP, não HTTPS**: o instalador/template
+  gravam `PRINTGEST_TLS=true`, mas o campo do backend era `tls_habilitado`
+  (env `PRINTGEST_TLS_HABILITADO`) e nunca ligava — estações com TLS
+  configurado falhariam contra um daemon HTTP. O campo passou a `tls`
+  (env `PRINTGEST_TLS`, com propriedade `tls_habilitado` compatível). O
+  instalador agora grava também TLS/cert/pin no `.env` do desktop da própria
+  máquina servidora, para o loopback falar HTTPS com o certificado local.
+- **`PUT /v1/os/{id}` retornava 500** (`UniqueViolation` em
+  `ordem_servico_item (ordem_servico_id, seq)`) ao trocar o item por um novo
+  sem `id`: `_mesclar_itens` reenumerava os `seq` para negativos só em
+  memória, e o UnitOfWork inseria o item novo antes de atualizar/apagar os
+  antigos. Agora dá `flush()` após negativar, liberando os `seq` no banco
+  antes de qualquer INSERT. Regressão coberta por
+  `test_atualizar_troca_item_por_item_novo_sem_id`.
+
+### Validação (beta)
+
+- Backend: `test_tls_local` verde (inclui a env `PRINTGEST_TLS`); o teste da
+  O.S. exige PostgreSQL local (indisponível neste ambiente).
+- Instalador: `validar_regra_instalador.ps1` OK com compilação do `[Code]`.
+
 ## [0.6.4] - 2026-12-09 — Diagnóstico de conexão e padrão IPv4 (beta)
 
 ### Adicionado

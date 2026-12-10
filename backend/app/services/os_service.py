@@ -226,6 +226,12 @@ def _mesclar_itens(
     # a constraint no meio de uma reordenação (ex.: trocar item 1 pelo 2).
     for posicao, item in enumerate(atuais, start=1):
         item.seq = -posicao
+    if db is not None:
+        # O flush precisa ir ao BANCO, não só ao objeto em memória: sem ele, o
+        # UnitOfWork insere os itens novos (seq positivo) ANTES de atualizar/
+        # apagar os antigos e viola a UNIQUE (ordem_servico_id, seq) — era o
+        # 500 ao trocar o único item da OS por um item novo sem `id`.
+        db.flush()
 
     por_id = {item.id: item for item in atuais}
     usados: set[int] = set()

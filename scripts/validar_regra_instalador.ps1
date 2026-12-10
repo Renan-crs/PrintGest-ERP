@@ -114,6 +114,7 @@ if ($mLeia.Success -and $mLeia.Value -match 'admin123') {
 # 8b) D-LAN-02 — distribuicao do certificado TLS e do PIN pelo instalador.
 Exigir 'instalador nao habilita TLS no servidor' 'PRINTGEST_TLS'
 Exigir 'instalador nao grava o PIN da estacao' 'PRINTGEST_TLS_PIN'
+Exigir 'desktop do servidor nao recebe o certificado local (loopback TLS)' 'PrintGestAPI\\servidor\.crt'
 Exigir 'instalador nao grava o caminho do certificado da estacao' 'PRINTGEST_TLS_CERT'
 Exigir 'assistente nao pede o certificado publico do servidor' 'Certificado publico do servidor'
 Exigir 'CLI de provisionamento do certificado ausente no instalador' '--gerar-certificado'

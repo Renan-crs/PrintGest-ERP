@@ -175,6 +175,37 @@ def test_numero_os_incrementa(client, admin_token):
     assert second["numero"] > first["numero"]
 
 
+def test_atualizar_troca_item_por_item_novo_sem_id(client, admin_token):
+    """Regressão (log 10/12): PUT trocando o único item por um novo SEM `id`
+    estourava UNIQUE (ordem_servico_id, seq)=(10,1) -> 500. O INSERT do item
+    novo acontecia antes do UPDATE/DELETE dos antigos no flush."""
+    cliente = _criar_cliente(client, admin_token)
+    criado = client.post(
+        "/v1/os", headers=auth(client, admin_token), json=_min_payload(cliente)
+    )
+    assert criado.status_code == 200, criado.text
+    os_id = criado.json()["data"]["id"]
+
+    resp = client.put(
+        f"/v1/os/{os_id}",
+        headers=auth(client, admin_token),
+        json={
+            "itens": [
+                {
+                    "descricao_avulsa": "Adesivo Vinil",
+                    "quantidade": 24,
+                    "dimensoes": "5X5",
+                    "tipo": "fornecedor",
+                }
+            ]
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    itens = resp.json()["data"]["itens"]
+    assert [i["descricao_avulsa"] for i in itens] == ["Adesivo Vinil"]
+    assert [i["seq"] for i in itens] == [1]
+
+
 def test_orcamento_converte_em_os(client, admin_token):
     cliente = _criar_cliente(client, admin_token)
     orc = client.post(

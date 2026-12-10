@@ -9,6 +9,19 @@ from app.core.tls_local import (
 )
 
 
+def test_env_printgest_tls_liga_o_tls_do_backend(monkeypatch):
+    """Regressão (log 10/12): o instalador grava PRINTGEST_TLS=true, mas o
+    campo se chamava `tls_habilitado` (env PRINTGEST_TLS_HABILITADO) e o
+    servidor empacotado subia em HTTP puro."""
+    from app.core.config import Settings
+
+    monkeypatch.setenv("PRINTGEST_TLS", "true")
+    monkeypatch.delenv("PRINTGEST_TLS_HABILITADO", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.tls is True
+    assert settings.tls_habilitado is True
+
+
 def test_certificado_tem_san_e_pin_estavel(tmp_path):
     primeiro = garantir_certificado(diretorio=tmp_path, hostname="servidor-01")
 

@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     app_name: str = "PrintGest Local API Service"
-    version: str = "0.6.4"
+    version: str = "0.6.5"
     env: str = "dev"
     # Seguro por padrão: bind apenas em localhost. O instalador fixa
     # 127.0.0.1; uma instalação que servira ESTAÇÕES em rede local sobrescreve
@@ -11,10 +11,22 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8765
     # D-LAN-02 (Opção A): TLS local habilitado pelo instalador do servidor.
-    # Padrão desligado para desenvolvimento/CI; uma instalação de produção
-    # NUNCA deve subir com `tls_habilitado=false` (RF-LAN-02/03).
-    tls_habilitado: bool = False
+    # O campo chama-se `tls` para a env ser PRINTGEST_TLS — o mesmo nome que
+    # o instalador, o template do build e o cliente desktop já gravam/lêem.
+    # (Como `tls_habilitado`, a env era PRINTGEST_TLS_HABILITADO e o servidor
+    # empacotado nunca ligava o TLS.) Padrão desligado para desenvolvimento/CI;
+    # instalação de produção NUNCA deve subir com TLS desligado (RF-LAN-02/03).
+    tls: bool = False
     tls_diretorio: str = ""
+
+    @property
+    def tls_habilitado(self) -> bool:
+        """Compatibilidade: leituras antigas de `settings.tls_habilitado`."""
+        return self.tls
+
+    @tls_habilitado.setter
+    def tls_habilitado(self, valor: bool) -> None:
+        self.tls = valor
     database_url: str = (
         "postgresql+psycopg://printgest:printgest@127.0.0.1:5432/printgest"
     )

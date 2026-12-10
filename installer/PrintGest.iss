@@ -11,7 +11,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.4"
+  #define VersaoApp "0.6.5"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -680,6 +680,22 @@ begin
             SaveStringToFile(ExpandConstant('{app}\PrintGestAPI\tls_pin.txt'),
               Pin, False);
             Log('PrintGest: certificado TLS provisionado (pin ' + Pin + ').');
+            { O desktop DESTA maquina (modo servidor) tambem fala HTTPS em
+              loopback: sem isto ele continuaria em HTTP contra um daemon
+              que so serve TLS. So variaveis publicas (cert + hash do pin). }
+            if not FileExists(EnvPath) then
+              SaveStringToFile(EnvPath,
+                'PRINTGEST_TLS=true' + #13#10 +
+                'PRINTGEST_TLS_CERT='
+                  + ExpandConstant('{app}\PrintGestAPI\servidor.crt') + #13#10 +
+                'PRINTGEST_TLS_PIN=' + Pin + #13#10, False)
+            else
+            begin
+              GarantirLinhaEnv(EnvPath, 'PRINTGEST_TLS', 'true');
+              GarantirLinhaEnv(EnvPath, 'PRINTGEST_TLS_CERT',
+                ExpandConstant('{app}\PrintGestAPI\servidor.crt'));
+              GarantirLinhaEnv(EnvPath, 'PRINTGEST_TLS_PIN', Pin);
+            end;
           end;
         end;
       finally
