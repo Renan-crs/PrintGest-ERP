@@ -98,7 +98,7 @@ class QuadroLista(Base):
     )
     status_os: Mapped[StatusOs | None] = mapped_column(pg_enum(StatusOs))
     usuario_dono_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("usuario.id")
+        BigInteger, ForeignKey("usuario.id", ondelete="SET NULL")
     )
     fornecedor_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("fornecedor.id")
@@ -150,7 +150,7 @@ class Cartao(Base):
         BigInteger, ForeignKey("ordem_servico.id", ondelete="SET NULL")
     )
     ultimo_responsavel_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("usuario.id")
+        BigInteger, ForeignKey("usuario.id", ondelete="SET NULL")
     )
     terceiro_fornecedor_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("fornecedor.id")
@@ -162,7 +162,9 @@ class Cartao(Base):
     )
     # Controle otimista de edição (§10): texto com versão; conflito => 409.
     versao: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
-    criado_por: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
+    criado_por: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("usuario.id", ondelete="SET NULL")
+    )
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -208,7 +210,7 @@ class CartaoMembro(Base):
         server_default=OrigemMembro.MANUAL.value,
     )
     adicionado_por: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("usuario.id")
+        BigInteger, ForeignKey("usuario.id", ondelete="SET NULL")
     )
     adicionado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -297,7 +299,7 @@ class CartaoChecklistItem(Base):
         Boolean, nullable=False, server_default="false"
     )
     responsavel_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("usuario.id")
+        BigInteger, ForeignKey("usuario.id", ondelete="SET NULL")
     )
     data_entrega: Mapped[date | None] = mapped_column(Date)
     posicao: Mapped[Decimal] = mapped_column(Numeric(24, 12), nullable=False)
@@ -352,7 +354,9 @@ class CartaoAtividade(Base):
     cartao_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("cartao.id", ondelete="CASCADE"), nullable=False
     )
-    usuario_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
+    usuario_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("usuario.id", ondelete="SET NULL")
+    )
     tipo: Mapped[str] = mapped_column(String(40), nullable=False)
     dados: Mapped[dict | None] = mapped_column(JSONB)
     criado_em: Mapped[datetime] = mapped_column(
