@@ -122,6 +122,12 @@ if ($empacotar -notmatch 'PRINTGEST_TLS') {
   $falhas += 'empacotar.ps1 nao grava PRINTGEST_TLS=true no template do servidor'
 }
 
+# 8bb) Program Files (0.6.6+): instalacao por maquina com dados migrados de AppData.
+Exigir 'instalador nao usa mais Program Files' 'DefaultDirName=\{pf\}\\PrintGest'
+Exigir 'instalador nao roda elevado (admin)' 'PrivilegesRequired=admin'
+Exigir 'dados mutaveis sem ACL users-modify' 'users-modify'
+Exigir 'migracao do .env antigo (AppData) ausente' 'MigrarEnvAntigo'
+
 # 8c) RF-FW — regra de firewall privada, idempotente, removida na desinstalacao.
 Exigir 'regra de firewall do produto ausente' 'PrintGest Local API'
 Exigir 'regra de firewall nao e restrita ao perfil Privado' 'profile=Private'

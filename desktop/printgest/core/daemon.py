@@ -66,6 +66,16 @@ def saude(timeout: float = 1.0) -> bool:
         if resp.status_code == 200:
             logger.debug("Health check OK - status 200")
             return True
+        if resp.status_code == 503:
+            # Degradado (sem banco/offline): processo NO AR, só não opera.
+            # Contar como "pronto" evita ressuscitar um segundo daemon.
+            try:
+                corpo = resp.json()
+            except ValueError:
+                corpo = {}
+            if isinstance(corpo, dict) and corpo.get("status") == "degraded":
+                logger.debug("Health check degradado (banco indisponível)")
+                return True
         logger.debug("Health check retornou status %s", resp.status_code)
         return False
     except PermissionError:

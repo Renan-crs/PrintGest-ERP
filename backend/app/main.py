@@ -145,6 +145,16 @@ def _caminho_permitido(path: str) -> bool:
     return path.startswith(_CAMINHOS_PERMITIDOS)
 
 
+# Banco (Neon) indisponível no startup — ex.: máquina sem internet. O daemon
+# NÃO morre: sobe degradado, `/health` responde 503 e as rotas `/v1/*` são
+# barradas com 503 até o retry em background reconectar (ver `_loop_banco`).
+_BANCO_DISPONIVEL = {"ok": True}
+_MSG_BANCO_INDISPONIVEL = (
+    "Servidor sem acesso ao banco de dados (Neon). Verifique a internet "
+    "neste computador e tente novamente — o sistema se reconecta sozinho."
+)
+
+
 async def _loop_fechamento_automatico_caixa() -> None:
     """Fecha caixas abertos automaticamente às 23:00 (hora local) se não fechados."""
     ultimo_dia: date | None = None
@@ -233,20 +243,52 @@ async def _loop_sync_agent() -> None:
         )
 
 
+async def _loop_banco() -> None:
+    """Retenta migrations+bootstrap enquanto o banco estiver indisponível.
+
+    Sem internet o Neon não responde e o startup não pode morrer: o daemon
+    fica no ar em modo degradado (health 503 + `/v1/*` barrado) e volta sozinho
+    quando a rede retornar, sem reiniciar o processo.
+    """
+    while not _BANCO_DISPONIVEL["ok"]:
+        await asyncio.sleep(60)
+        try:
+            aplicar_migrations()
+            rodar_bootstrap()
+        except Exception:  # noqa: BLE001 - segue tentando a cada minuto
+            logger.warning("Banco ainda indisponível; nova tentativa em 60 s")
+            continue
+        _BANCO_DISPONIVEL["ok"] = True
+        from app.db import iniciar_keepalive
+
+        iniciar_keepalive()
+        logger.info("Banco reconectado — daemon operacional novamente.")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # P17: falha cedo quando defaults de desenvolvimento estão ativos em produção.
     settings.validar_producao()
-    # Aplica migrations pendentes (idempotente) — evita drift de schema do banco.
-    aplicar_migrations()
-    # Fase 1: garantia de empresa/filial/admin de fábrica no primeiro start.
-    rodar_bootstrap()
+    tarefa_banco = None
+    try:
+        # Aplica migrations pendentes (idempotente) — evita drift de schema do banco.
+        aplicar_migrations()
+        # Fase 1: garantia de empresa/filial/admin de fábrica no primeiro start.
+        rodar_bootstrap()
+    except Exception:  # noqa: BLE001 - offline não pode derrubar o daemon
+        logger.exception(
+            "Banco indisponível no startup (sem internet?) — subindo em modo "
+            "degradado; reconexão automática em background."
+        )
+        _BANCO_DISPONIVEL["ok"] = False
+        tarefa_banco = asyncio.create_task(_loop_banco())
     # Mantém o banco (Neon) acordado: sem o ping, o scale-to-zero do compute
     # derrubava as conexões do pool após ~5 min parado e a primeira ação do
     # usuário esperava o cold start (lentidão ao salvar / sessão "perdida").
     from app.db import iniciar_keepalive
 
-    iniciar_keepalive()
+    if _BANCO_DISPONIVEL["ok"]:
+        iniciar_keepalive()
     # Fase 4: mantém a licença renovada; sem ativação, apenas recalcula o modo.
     tarefa_renovacao = asyncio.create_task(licensa_service.loop_renovacao())
     tarefa_fechamento = asyncio.create_task(_loop_fechamento_automatico_caixa())
@@ -256,6 +298,8 @@ async def lifespan(_: FastAPI):
     tarefa_sync.cancel()
     tarefa_fechamento.cancel()
     tarefa_renovacao.cancel()
+    if tarefa_banco is not None:
+        tarefa_banco.cancel()
 
 
 app = FastAPI(title=settings.app_name, version=settings.version, lifespan=lifespan)
@@ -372,6 +416,25 @@ async def controle_modo_leitura(request: Request, call_next):
 
 
 @app.middleware("http")
+async def banco_indisponivel(request: Request, call_next):
+    """Offline: `/v1/*` responde 503 imediato (sem esperar timeout de conexão).
+
+    `/health` e a documentação seguem livres para o diagnóstico de conexão.
+    """
+    if not _BANCO_DISPONIVEL["ok"] and request.url.path.startswith("/v1/"):
+        logger.warning(
+            "HTTP 503 %s %s | motivo=banco_indisponivel",
+            request.method,
+            request.url.path,
+        )
+        return JSONResponse(
+            status_code=503,
+            content={"detail": _MSG_BANCO_INDISPONIVEL},
+        )
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def contexto_requisicao(request: Request, call_next):
     """Correlaciona a requisição (X-Request-ID) e aplica security headers (P15/P20)."""
     rid = request.headers.get("X-Request-ID") or uuid.uuid4().hex
@@ -403,14 +466,27 @@ app.include_router(api)
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health():
     """Saúde mínima + identificadores para a tela de conexão (RF-LAN-42).
 
     O pin do certificado é público (hash do certificado) e permite que o
     instalador da estação configure a confiança sem ler a chave privada.
+    Sem banco (offline), responde **503 degradado**: processo no ar, dados fora.
     """
+    if not _BANCO_DISPONIVEL["ok"]:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "degraded",
+                "banco_disponivel": False,
+                "service": settings.app_name,
+                "version": settings.version,
+                "api_version": "v1",
+            },
+        )
     dados = {
         "status": "ok",
+        "banco_disponivel": True,
         "service": settings.app_name,
         "version": settings.version,
         "api_version": "v1",

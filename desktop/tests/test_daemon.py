@@ -13,6 +13,30 @@ def test_saude_indisponivel_canal_fechado(monkeypatch):
     assert daemon.saude() is False
 
 
+def test_saude_degradado_conta_como_processo_vivo(monkeypatch):
+    """Offline: health 503 degraded = daemon no ar (não ressuscita outro)."""
+    import httpx
+
+    class _Resp:
+        status_code = 503
+
+        def json(self):
+            return {"status": "degraded", "banco_disponivel": False}
+
+    monkeypatch.setattr(daemon, "SAUDE_URL", "http://127.0.0.1:8765/health")
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: _Resp())
+    assert daemon.saude() is True
+
+    class _RespOutro503:
+        status_code = 503
+
+        def json(self):
+            return {"detail": "fora"}
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: _RespOutro503())
+    assert daemon.saude() is False
+
+
 def test_garantir_curto_circuito_quando_saudavel(monkeypatch):
     chamado = {"v": False}
 

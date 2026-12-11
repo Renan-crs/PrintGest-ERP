@@ -9,6 +9,29 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.6] - 2026-12-10 — Instalador em Program Files e daemon offline (beta)
+
+### Corrigido
+
+- **Instalador do servidor não instala mais em AppData**: `DefaultDirName`
+  passou para `{pf}\PrintGest` (x64), `PrivilegesRequired=admin`, com
+  `[Dirs]` `users-modify` nos diretórios de dados mutáveis (logs, TLS,
+  backups). O `.env` e o certificado/PIN da instalação antiga em
+  `%LOCALAPPDATA%\Programs\PrintGest` são **migrados** automaticamente
+  (nunca sobrescreve um `.env` novo), preservando tenant e PIN das estações.
+- **Daemon não morre mais offline**: se migrations/bootstrap falharem no
+  startup (Neon inalcançável), o Local API Service sobe em modo degradado —
+  `/health` responde 503 `degraded`, `/v1/*` é barrado com 503 imediato e um
+  loop retenta a cada 60 s até reconectar, sem reiniciar o processo. A sonda
+  do desktop trata o degradado como "processo vivo" (sem ressuscitar daemon).
+
+### Validação (beta)
+
+- Desktop: `test_daemon` verde (probe degradado); instalador validado com
+  compilação do `[Code]` no ISCC (Program Files, ACLs, migração AppData).
+- Backend: teste de health degradado adicionado; suíte com banco não roda
+  neste ambiente (PostgreSQL local indisponível).
+
 ## [0.6.5] - 2026-12-10 — TLS do servidor empacotado e 500 ao salvar O.S. (beta)
 
 ### Corrigido

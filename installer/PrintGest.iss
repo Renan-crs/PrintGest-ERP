@@ -7,11 +7,12 @@
 ;             grava PRINTGEST_API_URL / PRINTGEST_MODO_ESTACAO no .env do
 ;             desktop. Nenhuma credencial do backend e gravada.
 ;
-; Instalacao por usuario (sem UAC), com desinstalador e dados preservados.
+; Instalacao por maquina em Program Files (UAC), com desinstalador e dados
+; preservados. Diretorios de dados mutaveis tem ACL users-modify via [Dirs].
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.5"
+  #define VersaoApp "0.6.6"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -22,12 +23,14 @@
 ; AppId e pasta do antigo pacote Servidor: atualizacoes sobre servidor mantem
 ; a identidade. Maquinas com o antigo pacote Estacao devem desinstalar antes.
 AppId={{9B3D4C0E-6D2A-4D47-8C11-3C79AB5F01A4}
-DefaultDirName={localappdata}\Programs\PrintGest
+DefaultDirName={pf}\PrintGest
 DefaultGroupName=PrintGest ERP
 AppName={#NomeExibicao}
 AppVersion={#VersaoApp}
 AppPublisher={#Editora}
-PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequired=admin
 DisableProgramGroupPage=yes
 Compression=lzma2/max
 SolidCompression=yes
@@ -44,6 +47,14 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 
 [Tasks]
 Name: "icone_area_trabalho"; Description: "Criar atalho na area de trabalho"; GroupDescription: "Atalhos:"
+
+[Dirs]
+; Dados mutaveis sob o exe (logs, TLS, backups padrao): gravaveis pelos
+; usuarios mesmo com os binarios em Program Files (somente leitura).
+Name: "{app}\PrintGestAPI\logs"; Permissions: users-modify
+Name: "{app}\PrintGestAPI\tls"; Permissions: users-modify
+Name: "{app}\PrintGestAPI\.dev\backups"; Permissions: users-modify
+Name: "{app}\PrintGest\logs"; Permissions: users-modify
 
 [Files]
 ; Os DOIS binarios viajam no Setup; a decisao de gravar credenciais e do wizard.
@@ -503,6 +514,34 @@ begin
     SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0);
 end;
 
+{ Migracao AppData -> Program Files (0.6.6+): copia o .env da instalacao
+  antiga por-usuario quando a nova ainda nao tem um. Nunca sobrescreve. }
+function MigrarEnvAntigo(const NovoArquivo, AntigoArquivo: String): Boolean;
+var
+  ElevadoAntigo: String;
+  AntigoTls: String;
+  NovoTls: String;
+begin
+  Result := False;
+  ElevadoAntigo := ExpandConstant(AntigoArquivo);
+  if FileExists(ElevadoAntigo) and not FileExists(NovoArquivo) then
+  begin
+    Result := FileCopy(ElevadoAntigo, NovoArquivo, False);
+    if Result then
+      Log('PrintGest: .env migrado da instalacao antiga em AppData.');
+  end;
+  { Certificado antigo acompanham para nao trocar o PIN das estacoes
+    (so existe na instalacao SERVIDOR antiga: pasta tls ao lado do .env). }
+  AntigoTls := ExtractFilePath(ElevadoAntigo) + 'tls';
+  NovoTls := ExpandConstant('{app}\PrintGestAPI\tls');
+  if DirExists(AntigoTls) then
+  begin
+    ForceDirectories(NovoTls);
+    FileCopy(AntigoTls + '\servidor.crt', NovoTls + '\servidor.crt', False);
+    FileCopy(AntigoTls + '\servidor.key', NovoTls + '\servidor.key', False);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   EnvPath: String;
@@ -548,6 +587,10 @@ begin
   begin
     if FileExists(Template) then
       DeleteFile(Template);
+
+    { Migracao AppData -> Program Files: preserva o endereco ja configurado. }
+    MigrarEnvAntigo(EnvPath,
+      '{localappdata}\Programs\PrintGest\PrintGest\.env');
 
     Endereco := Trim(EdEndereco.Text);
 
@@ -623,6 +666,9 @@ begin
   begin
     { Servidor: credenciais gravadas SOMENTE aqui, e nunca sobre um .env
       existente (atualizacao preserva tenant/credenciais ajustadas). }
+    { Migracao AppData -> Program Files: o .env (tenant) antigo vence o template. }
+    MigrarEnvAntigo(EnvApiPath,
+      '{localappdata}\Programs\PrintGest\PrintGestAPI\.env');
     if FileExists(Template) then
     begin
       if (not FileExists(EnvApiPath)) and

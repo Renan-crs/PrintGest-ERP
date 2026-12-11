@@ -29,6 +29,22 @@ def test_request_id_ecoado_quando_informado(client):
     assert resp.headers["x-request-id"] == "correlacao-123"
 
 
+def test_health_degradado_e_v1_barrado_quando_banco_indisponivel(client, monkeypatch):
+    """Offline: daemon sobe degradado — health 503 e /v1/* 503 imediato."""
+    from app import main as main_mod
+
+    monkeypatch.setitem(main_mod._BANCO_DISPONIVEL, "ok", False)
+
+    health = client.get("/health")
+    assert health.status_code == 503
+    assert health.json()["status"] == "degraded"
+    assert health.json()["banco_disponivel"] is False
+
+    resp = client.get("/v1/clientes")
+    assert resp.status_code == 503
+    assert "banco" in resp.json()["detail"].lower()
+
+
 def test_reset_senha_por_admin_revoga_sessoes(client, admin_token):
     login = _login_unico("rst")
     senha = "senhaInicial1"
