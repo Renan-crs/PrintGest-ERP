@@ -147,7 +147,7 @@ class Cartao(Base):
     )
     concluido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ordem_servico_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("ordem_servico.id")
+        BigInteger, ForeignKey("ordem_servico.id", ondelete="SET NULL")
     )
     ultimo_responsavel_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("usuario.id")
