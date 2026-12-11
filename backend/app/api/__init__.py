@@ -13,6 +13,7 @@ from app.api import (
     precificacao,
     producao,
     projetos,
+    relatorios,
     variacoes,
 )
 from app.api.auth import router as auth_router
@@ -43,6 +44,7 @@ api.include_router(balcao_router)
 api.include_router(estoque_router)
 api.include_router(pdv_router)
 api.include_router(usuarios_router)
+api.include_router(relatorios.router)
 api.include_router(licenca_router)
 api.include_router(dashboard_router)
 

@@ -574,3 +574,74 @@ def test_v1_os_segue_intacto(client, admin_token):
     """Aditivo: o quadro antigo (`/v1/os`) continua respondendo."""
     resp = client.get("/v1/os", headers=auth(client, admin_token))
     assert resp.status_code == 200
+
+
+# ------------------------------------------------- usuários do quadro + RN2 (OS)
+
+
+def test_usuarios_quadro_operador_lista(client, admin_token):
+    """Operador vê atribuíveis do quadro (mas `/v1/usuarios` segue admin-only)."""
+    token_op, uid_op = _criar_usuario(client, admin_token, "operador")
+
+    resp = client.get("/v1/projetos/usuarios", headers=auth(client, token_op))
+    assert resp.status_code == 200, resp.text
+    ids = {u["id"] for u in resp.json()["data"]}
+    assert uid_op in ids
+    assert all(set(u) == {"id", "nome", "login"} for u in resp.json()["data"])
+
+    assert (
+        client.get("/v1/usuarios", headers=auth(client, token_op)).status_code == 403
+    )
+
+
+def _criar_os(client, token, cliente_id):
+    resp = client.post(
+        "/v1/os",
+        headers=auth(client, token),
+        json={
+            "tipo": "os",
+            "cliente_id": cliente_id,
+            "itens": [{"descricao_avulsa": "Adesivo Vinil", "quantidade": 24}],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()["data"]
+
+
+def test_os_cria_cartao_e_mudar_status_move(client, admin_token):
+    """RN2: criar OS gera cartão vinculado; pronta move p/ lista Pronta; cancelar arquiva."""
+    headers = auth(client, admin_token)
+    cliente = client.post(
+        "/v1/clientes",
+        headers=headers,
+        json={"nome_razao": f"Cliente RN2 {_u()}", "tipo_pessoa": "pf"},
+    ).json()["data"]
+    os_data = _criar_os(client, admin_token, cliente["id"])
+    os_id = os_data["id"]
+
+    cartoes = client.get(
+        "/v1/projetos/cartoes", headers=headers, params={"limit": 500}
+    ).json()["data"]
+    cartao = next(c for c in cartoes if c.get("ordem_servico_id") == os_id)
+    assert f"OS Nº {os_data['numero']}" in cartao["titulo"]
+    quadro = _quadro(client, headers)
+    assert cartao["lista_id"] == _lista_id(quadro, "Orçamento")
+
+    resp = client.patch(
+        f"/v1/os/{os_id}/status", headers=headers, json={"status": "pronta"}
+    )
+    assert resp.status_code == 200, resp.text
+    cartoes = client.get(
+        "/v1/projetos/cartoes", headers=headers, params={"limit": 500}
+    ).json()["data"]
+    movido = next(c for c in cartoes if c["id"] == cartao["id"])
+    assert movido["lista_id"] == _lista_id(quadro, "Pronta")
+
+    resp = client.delete(f"/v1/os/{os_id}", headers=headers)
+    assert resp.status_code == 204, resp.text
+    arquivados = client.get(
+        "/v1/projetos/cartoes",
+        headers=headers,
+        params={"arquivado": "true", "limit": 500},
+    ).json()["data"]
+    assert any(c["id"] == cartao["id"] for c in arquivados)

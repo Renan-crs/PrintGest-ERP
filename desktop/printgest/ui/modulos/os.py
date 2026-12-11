@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QPoint, Qt
+from PySide6.QtCore import QDate, QPoint, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -215,11 +215,7 @@ class DialogoCotacoes(QDialog):
             return
 
         def _chamar() -> dict:
-            resposta = self._api._cliente.get(
-                f"/v1/os/{self._os_id}/itens/{item_id}/cotacoes",
-                headers=self._api._headers(self._api.token),
-            )
-            return resposta.json()
+            return self._api.listar_cotacoes_completo(self._os_id, item_id)
 
         tarefas.rodar(
             _chamar,
@@ -459,11 +455,7 @@ class DialogoCotacoes(QDialog):
             self.accept()
 
         def chamar() -> dict:
-            resposta = self._api._cliente.get(
-                f"/v1/os/{self._os_id}/itens/{self._item['id']}/cotacoes",
-                headers=self._api._headers(self._api.token),
-            )
-            return resposta.json()
+            return self._api.listar_cotacoes_completo(self._os_id, self._item["id"])
 
         tarefas.rodar(chamar, on_ok=ok, on_erro=lambda _msg: self.accept())
 
@@ -766,6 +758,76 @@ class DialogoArte(QDialog):
             lambda: self._api.link_arte(os_id),
             on_ok=ok,
             on_erro=erro,
+        )
+
+
+class DialogoTerceirizado(QDialog):
+    """Rastreio de item terceirizado (M4): envio, retorno e conferência.
+
+    Consome `GET/PUT /v1/os/{os_id}/itens/{item_id}/terceirizado[/receber|/conferir]`.
+    """
+
+    atualizado = Signal()
+
+    def __init__(self, api, os_id: int, item_id: int, modo_leitura: bool = False, parent=None) -> None:
+        super().__init__(parent)
+        self._api = api
+        self._os_id = os_id
+        self._item_id = item_id
+        self._modo_leitura = modo_leitura
+        self.setWindowTitle("Terceirizado")
+        self.setMinimumWidth(420)
+        layout = QVBoxLayout(self)
+        self._lbl = QLabel("Carregando…")
+        self._lbl.setWordWrap(True)
+        layout.addWidget(self._lbl)
+        linha = QHBoxLayout()
+        self._btn_receber = QPushButton("Receber hoje")
+        self._btn_receber.clicked.connect(lambda: self._acao(lambda: self._api.receber_terceirizado(os_id, item_id)))
+        self._btn_ok = QPushButton("Conferir: OK")
+        self._btn_ok.clicked.connect(lambda: self._acao(lambda: self._api.conferir_terceirizado(os_id, item_id, "ok")))
+        self._btn_refacao = QPushButton("Conferir: refação")
+        self._btn_refacao.clicked.connect(lambda: self._acao(lambda: self._api.conferir_terceirizado(os_id, item_id, "refacao")))
+        fechar = QPushButton("Fechar")
+        fechar.clicked.connect(self.accept)
+        for botao in (self._btn_receber, self._btn_ok, self._btn_refacao):
+            botao.setEnabled(not modo_leitura)
+            linha.addWidget(botao)
+        linha.addWidget(fechar)
+        layout.addLayout(linha)
+        self._carregar()
+
+    def _carregar(self) -> None:
+        tarefas.rodar(
+            lambda: self._api.ver_terceirizado(self._os_id, self._item_id),
+            self._preencher,
+            lambda msg: self._lbl.setText(f"Erro ao carregar: {msg}"),
+        )
+
+    def _preencher(self, dado: dict) -> None:
+        dado = dado if isinstance(dado, dict) else {}
+        def _data(chave):
+            valor = dado.get(chave)
+            return formatar_data_iso(valor) if valor else "—"
+        atrasado = " · ATRASADO" if dado.get("atrasado") else ""
+        self._lbl.setText(
+            f"<b>Item:</b> {dado.get('descricao_item') or '—'}{atrasado}<br>"
+            f"<b>Envio:</b> {_data('data_envio')}<br>"
+            f"<b>Previsão de retorno:</b> {_data('previsao_retorno')}<br>"
+            f"<b>Retorno:</b> {_data('data_retorno')}<br>"
+            f"<b>Conferência:</b> {dado.get('conferencia') or 'pendente'}"
+        )
+        retorno = bool(dado.get("data_retorno"))
+        self._btn_receber.setEnabled(not self._modo_leitura and not retorno)
+        conferido = bool(dado.get("conferencia"))
+        self._btn_ok.setEnabled(not self._modo_leitura and retorno and not conferido)
+        self._btn_refacao.setEnabled(not self._modo_leitura and retorno and not conferido)
+
+    def _acao(self, chamada) -> None:
+        tarefas.rodar(
+            chamada,
+            lambda dado: (self._preencher(dado), self.atualizado.emit()),
+            lambda msg: QMessageBox.warning(self, "Terceirizado", msg),
         )
 
 
@@ -1232,6 +1294,13 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
     def _padroes_do_form(self) -> None:
         from datetime import datetime
 
+        # Novo registro nunca nasce bloqueado por status.
+        self._fluxo_bloqueado = False
+        if not self._modo_leitura:
+            for campo in self._campos():
+                campo.habilitar(True)
+            if hasattr(self, "_btn_salvar"):
+                self._btn_salvar.setEnabled(True)
         self._desconto.definir(None)
         if hasattr(self, "_valor_sinal"):
             self._valor_sinal.definir(None)
@@ -1463,6 +1532,26 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         self._pagamento_confirmado.definir(False)
         self._itens.definir(dado.get("itens") or [])
         self._atualizar_totais_os()
+        # Situação terminal (backend rejeita o PUT com 400): trava já na tela
+        # em vez de deixar digitar à toa e falhar só no Salvar.
+        status = str(dado.get("status") or "")
+        self._fluxo_bloqueado = status in {"entregue", "cancelado", "convertido"}
+        if self._fluxo_bloqueado:
+            for campo in self._campos():
+                campo.habilitar(False)
+            self._btn_salvar.setEnabled(False)
+            self._btn_excluir.setEnabled(False)
+            for botao in (
+                getattr(self, "_btn_avancar", None),
+                getattr(self, "_btn_cancelar_os", None),
+                getattr(self, "_btn_arte", None),
+                getattr(self, "_btn_cotacoes", None),
+            ):
+                if botao is not None:
+                    botao.setEnabled(False)
+            titulo = self._form_titulo.text()
+            if not titulo.endswith("(somente leitura)"):
+                self._form_titulo.setText(f"{titulo} (somente leitura)")
 
     # ---------------------------------------------------------------- salvar
 
@@ -1516,6 +1605,13 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
 
     def _salvar(self) -> None:
         """Cria o cliente marcado como novo antes de salvar a O.S./Orçamento."""
+        if getattr(self, "_fluxo_bloqueado", False):
+            QMessageBox.information(
+                self,
+                "Somente leitura",
+                "O.S. entregue, cancelada ou convertida não pode ser alterada.",
+            )
+            return
         nome = self._cliente.texto
         sem_cliente = self._cliente.valor() is None
         # Cadastro rápido: se o operador digitou nome/contato mas não marcou o
@@ -1683,7 +1779,13 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             "Criar orçamento a partir da O.S.", ""
         )
         self._btn_orcamento.clicked.connect(self._novo_orcamento_da_os)
-        for oculto in (avancar, arte, cancelar, orcamento):
+        repetir, self._btn_repetir = botao_com_atalho("Repetir pedido", "")
+        self._btn_repetir.clicked.connect(self._repetir_os)
+        refacao, self._btn_refacao = botao_com_atalho("Criar refação", "")
+        self._btn_refacao.clicked.connect(self._criar_refacao)
+        terceirizado, self._btn_terceirizado = botao_com_atalho("Terceirizado", "")
+        self._btn_terceirizado.clicked.connect(self._abrir_terceirizado)
+        for oculto in (avancar, arte, cancelar, orcamento, repetir, refacao, terceirizado):
             oculto.setVisible(False)
             layout.addWidget(oculto)
 
@@ -1701,6 +1803,13 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         act_cancelar.triggered.connect(self._btn_cancelar_os.click)
         act_orcamento = menu.addAction("Criar orçamento a partir da O.S.")
         act_orcamento.triggered.connect(self._btn_orcamento.click)
+        menu.addSeparator()
+        self._act_repetir = menu.addAction("Repetir pedido")
+        self._act_repetir.triggered.connect(self._btn_repetir.click)
+        self._act_refacao = menu.addAction("Criar refação")
+        self._act_refacao.triggered.connect(self._btn_refacao.click)
+        self._act_terceirizado = menu.addAction("Terceirizado do item (M4)")
+        self._act_terceirizado.triggered.connect(self._btn_terceirizado.click)
         btn_mais.setMenu(menu)
         layout.addWidget(btn_mais)
         self._btn_mais_acoes = btn_mais
@@ -1719,6 +1828,96 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             os_id = self._editando_id
         if os_id is not None:
             self.navegar_com_contexto.emit("orcamento", {"os_id": os_id})
+
+    def _id_os_atual(self, titulo: str, msg: str) -> int | None:
+        if self._editando_id is not None:
+            return self._editando_id
+        dado = self._selecionado_ou_aviso(titulo, msg)
+        return dado.get("id") if dado else None
+
+    def _repetir_os(self) -> None:
+        """Novo pedido com os mesmos itens (`POST /v1/os/{id}/repetir`)."""
+        os_id = self._id_os_atual(
+            "Repetir pedido", "Selecione uma O.S. na lista para repetir o pedido."
+        )
+        if os_id is None:
+            return
+
+        def ok(dado: dict) -> None:
+            self.recarregar(self._busca.texto())
+            QMessageBox.information(
+                self, "Repetir pedido", f"Novo pedido Nº {dado.get('numero')} criado."
+            )
+
+        tarefas.rodar(
+            lambda: self._api.repetir_os(os_id),
+            ok,
+            lambda msg, status=None: self._erro_salvar(msg, status),
+        )
+
+    def _criar_refacao(self) -> None:
+        """O.S. filha de refação (`POST /v1/os/{id}/refacao`, M3 §3.10)."""
+        os_id = self._id_os_atual(
+            "Refação", "Selecione uma O.S. na lista para criar a refação."
+        )
+        if os_id is None:
+            return
+        motivo, ok = QInputDialog.getText(self, "Refação", "Motivo da refação:")
+        if not ok or not motivo.strip():
+            return
+        erro, ok = QInputDialog.getItem(
+            self, "Refação", "De quem foi o erro:", ["grafica", "cliente"], editable=False
+        )
+        if not ok:
+            return
+        custo_txt, ok = QInputDialog.getText(
+            self, "Refação", "Custo (opcional, ex.: 120,50):"
+        )
+        if not ok:
+            return
+        custo = para_decimal(custo_txt.strip()) if custo_txt.strip() else None
+        payload = {
+            "motivo": motivo.strip(),
+            "erro": erro,
+            "responsavel_id": None,
+            "custo": str(custo) if custo is not None else None,
+        }
+
+        def ok_ref(dado: dict) -> None:
+            self.recarregar(self._busca.texto())
+            QMessageBox.information(
+                self, "Refação", f"Refação Nº {dado.get('numero')} criada."
+            )
+
+        tarefas.rodar(
+            lambda: self._api.criar_refacao(os_id, payload),
+            ok_ref,
+            lambda msg, status=None: self._erro_salvar(msg, status),
+        )
+
+    def _abrir_terceirizado(self) -> None:
+        """Rastreio do item terceirizado selecionado na grade (M4, §3.6)."""
+        os_id = self._editando_id
+        item = self._itens.item_selecionado
+        if os_id is None or not item:
+            QMessageBox.information(
+                self,
+                "Terceirizado",
+                "Abra uma O.S. salva e selecione um item de fornecedor na grade.",
+            )
+            return
+        if (item.get("tipo") or "proprio") != "fornecedor":
+            QMessageBox.information(
+                self,
+                "Terceirizado",
+                "O rastreio existe apenas para itens de fornecedor.",
+            )
+            return
+        dialogo = DialogoTerceirizado(
+            self._api, os_id, item["id"], modo_leitura=self._modo_leitura, parent=self
+        )
+        dialogo.atualizado.connect(lambda: self.recarregar(self._busca.texto()))
+        dialogo.exec()
 
     def _abrir_arte(self) -> None:
         """Diálogo de arte, prova e aprovação da O.S. selecionada (M3, §3.5)."""
@@ -1863,11 +2062,7 @@ class PaginaOrcamento(PaginaOS):
                     self._itens.aplicar_cotacao(item_id, snapshot)
 
             def _chamar(item_id=item_id) -> dict:
-                resposta = self._api._cliente.get(
-                    f"/v1/os/{os_id}/itens/{item_id}/cotacoes",
-                    headers=self._api._headers(self._api.token),
-                )
-                return resposta.json()
+                return self._api.listar_cotacoes_completo(os_id, item_id)
 
             tarefas.rodar(_chamar, ok, lambda *_: None)
 

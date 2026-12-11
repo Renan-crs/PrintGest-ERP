@@ -6,6 +6,7 @@ Regra central: orçamento e OS são registros de `ordem_servico` distinguidos po
 `convertido`. Todos os valores monetários são `Decimal` (nunca float).
 """
 
+import logging
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -40,11 +41,22 @@ from app.services.precificacao_documento import (
 )
 from app.services.regra_preco_service import RegraResolvida
 
+logger = logging.getLogger(__name__)
+
 _TWO = Decimal("0.01")
 
 
 def _q(v: Decimal) -> Decimal:
     return v.quantize(_TWO, rounding=ROUND_HALF_UP)
+
+
+def _sincronizar_quadro(db: Session, os_obj, usuario_id: int | None = None, *, origem_os_id: int | None = None) -> None:
+    """RN2: espelha a OS no quadro de Projetos (import local evita ciclo)."""
+    from app.services import projetos_service
+
+    projetos_service.sincronizar_cartao_da_os(
+        db, os_obj=os_obj, usuario_id=usuario_id, origem_os_id=origem_os_id
+    )
 
 
 def _erro_integridade() -> HTTPException:
@@ -406,6 +418,14 @@ def criar(db: Session, *, filial_id: int, usuario_id: int, dados: OsCreate) -> O
         db.rollback()
         raise _erro_integridade() from exc
     db.refresh(os_obj)
+    # RN2: cartão no quadro (best-effort após o commit — nunca derruba a OS).
+    try:
+        _sincronizar_quadro(db, os_obj, usuario_id)
+        db.commit()
+        db.refresh(os_obj)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.exception("Falha ao sincronizar OS %s no quadro", os_obj.id)
     return _para_out(os_obj)
 
 
@@ -468,6 +488,7 @@ def atualizar(
     os_obj.valor_itens = valor_itens
     os_obj.valor_total = valor_total
 
+    _sincronizar_quadro(db, os_obj, os_obj.criado_por)
     db.commit()
     db.refresh(os_obj)
     return _para_out(os_obj)
@@ -568,6 +589,7 @@ def mudar_status(
         os_obj.data_conclusao = hoje
     if novo == StatusOs.ENTREGUE and not os_obj.data_entrega:
         os_obj.data_entrega = hoje
+    _sincronizar_quadro(db, os_obj, os_obj.criado_por)
     db.commit()
     db.refresh(os_obj)
     return _para_out(os_obj)
@@ -693,6 +715,14 @@ def converter_em_os(
         db.rollback()
         raise _erro_integridade() from exc
     db.refresh(nova)
+    # RN2: o cartão do orçamento é reassociado à nova OS (best-effort pós-commit).
+    try:
+        _sincronizar_quadro(db, nova, usuario_id, origem_os_id=orcamento.id)
+        db.commit()
+        db.refresh(nova)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.exception("Falha ao sincronizar conversão %s no quadro", nova.id)
     return _para_out(nova)
 
 
@@ -1015,4 +1045,5 @@ def cancelar(db: Session, *, filial_id: int, os_id: int) -> None:
             detail=f"Registro {os_obj.status.value} não pode ser cancelado.",
         )
     os_obj.status = StatusOs.CANCELADO
+    _sincronizar_quadro(db, os_obj, os_obj.criado_por)
     db.commit()

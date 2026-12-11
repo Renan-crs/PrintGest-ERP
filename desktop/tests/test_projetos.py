@@ -63,6 +63,10 @@ def _cartao(ident: int, lista_id: int, titulo: str, **extra) -> dict:
         "arquivado": False,
         "versao": 1,
         "membros": [],
+        "etiquetas": [],
+        "checklist_total": 0,
+        "checklist_concluidos": 0,
+        "comentarios_total": 0,
         "criado_por": 1,
         "criado_em": "2026-01-01T09:00:00",
         "atualizado_em": "2026-01-01T09:00:00",
@@ -103,6 +107,53 @@ def _dados_limpos():
             "cartoes": copy.deepcopy(_CARTOES),
             "usuarios": copy.deepcopy(_USUARIOS),
             "requisicoes": [],
+            "etiquetas": [{"id": 5, "filial_id": 1, "nome": "Urgente", "cor": "#FF0000"}],
+            "checklists": [
+                {
+                    "id": 20,
+                    "cartao_id": 10,
+                    "titulo": "Produção",
+                    "posicao": "1.000000000000",
+                    "total": 1,
+                    "concluidos": 0,
+                    "itens": [
+                        {
+                            "id": 30,
+                            "checklist_id": 20,
+                            "texto": "Imprimir prova",
+                            "concluido": False,
+                            "responsavel_id": None,
+                            "responsavel_nome": None,
+                            "data_entrega": None,
+                            "posicao": "1.000000000000",
+                        }
+                    ],
+                }
+            ],
+            "comentarios": [
+                {
+                    "id": 40,
+                    "cartao_id": 10,
+                    "usuario_id": 1,
+                    "usuario_nome": "Ana",
+                    "texto": "Combinado com o cliente",
+                    "resposta_a_id": None,
+                    "excluido": False,
+                    "criado_em": "2026-01-01T09:00:00",
+                    "editado_em": None,
+                }
+            ],
+            "atividade": [
+                {
+                    "id": 60,
+                    "cartao_id": 10,
+                    "usuario_id": 1,
+                    "usuario_nome": "Ana",
+                    "tipo": "criado",
+                    "dados": {},
+                    "criado_em": "2026-01-01T09:00:00",
+                }
+            ],
         }
     )
     yield
@@ -139,6 +190,18 @@ def _handler(request: httpx.Request) -> httpx.Response:
 
     if caminho == "/v1/usuarios":
         return httpx.Response(200, json=_pagina_json(ESTADO["usuarios"]))
+
+    if caminho == "/v1/projetos/usuarios" and metodo == "GET":
+        return httpx.Response(200, json=_pagina_json(ESTADO["usuarios"]))
+
+    if caminho == "/v1/projetos/etiquetas" and metodo == "GET":
+        return httpx.Response(200, json=_pagina_json(ESTADO["etiquetas"]))
+
+    if caminho == "/v1/projetos/etiquetas" and metodo == "POST":
+        dados = json.loads(request.content)
+        novo = {"id": 99, "filial_id": 1, "nome": dados.get("nome"), "cor": dados.get("cor")}
+        ESTADO["etiquetas"].append(novo)
+        return httpx.Response(201, json={"data": novo})
 
     if caminho == "/v1/projetos/quadro" and metodo == "GET":
         return httpx.Response(200, json={"data": _quadro_json()})
@@ -232,6 +295,90 @@ def _handler(request: httpx.Request) -> httpx.Response:
                 )
             cartao["versao"] += 1
             return httpx.Response(200, json={"data": cartao})
+
+        if acao == "etiquetas" and metodo == "POST":
+            etiqueta_id = json.loads(request.content)["etiqueta_id"]
+            et = next((e for e in ESTADO["etiquetas"] if e["id"] == etiqueta_id), None)
+            aplicadas = cartao.setdefault("etiquetas", [])
+            if et is not None and not any(e["id"] == etiqueta_id for e in aplicadas):
+                aplicadas.append(et)
+            return httpx.Response(200, json={"data": cartao})
+
+        if acao == "etiquetas" and metodo == "DELETE":
+            etiqueta_id = int(partes[6])
+            cartao["etiquetas"] = [
+                e for e in cartao.get("etiquetas", []) if e["id"] != etiqueta_id
+            ]
+            return httpx.Response(200, json={"data": cartao})
+
+        if acao == "checklists" and metodo == "GET":
+            return httpx.Response(200, json=_pagina_json(ESTADO["checklists"]))
+
+        if acao == "checklists" and metodo == "POST":
+            dados = json.loads(request.content)
+            novo = {
+                "id": 21,
+                "cartao_id": cartao_id,
+                "titulo": dados["titulo"],
+                "posicao": "2.000000000000",
+                "total": 0,
+                "concluidos": 0,
+                "itens": [],
+            }
+            ESTADO["checklists"].append(novo)
+            return httpx.Response(201, json={"data": novo})
+
+        if acao == "checklists" and len(partes) > 7 and partes[7] == "itens" and metodo == "POST":
+            ck = next(c for c in ESTADO["checklists"] if c["id"] == int(partes[6]))
+            dados = json.loads(request.content)
+            novo = {
+                "id": 31,
+                "checklist_id": ck["id"],
+                "texto": dados["texto"],
+                "concluido": False,
+                "responsavel_id": None,
+                "responsavel_nome": None,
+                "data_entrega": None,
+                "posicao": "2.000000000000",
+            }
+            ck["itens"].append(novo)
+            return httpx.Response(201, json={"data": novo})
+
+        if acao == "checklists" and len(partes) > 8 and partes[7] == "itens" and metodo == "PATCH":
+            ck = next(c for c in ESTADO["checklists"] if c["id"] == int(partes[6]))
+            item = next(i for i in ck["itens"] if i["id"] == int(partes[8]))
+            item["concluido"] = bool(json.loads(request.content).get("concluido"))
+            return httpx.Response(200, json={"data": item})
+
+        if acao == "comentarios" and metodo == "GET":
+            return httpx.Response(200, json=_pagina_json(ESTADO["comentarios"]))
+
+        if acao == "comentarios" and metodo == "POST":
+            dados = json.loads(request.content)
+            novo = {
+                "id": 41,
+                "cartao_id": cartao_id,
+                "usuario_id": 1,
+                "usuario_nome": "Ana",
+                "texto": dados["texto"],
+                "resposta_a_id": None,
+                "excluido": False,
+                "criado_em": "2026-01-01T10:00:00",
+                "editado_em": None,
+            }
+            ESTADO["comentarios"].append(novo)
+            return httpx.Response(201, json={"data": novo})
+
+        if acao == "comentarios" and metodo == "DELETE":
+            cid = int(partes[6])
+            for cm in ESTADO["comentarios"]:
+                if cm["id"] == cid:
+                    cm["excluido"] = True
+                    cm["texto"] = None
+            return httpx.Response(204)
+
+        if acao == "atividade" and metodo == "GET":
+            return httpx.Response(200, json=_pagina_json(ESTADO["atividade"]))
 
         if acao == "membros" and metodo == "POST":
             dados = json.loads(request.content)
@@ -555,6 +702,47 @@ def test_dialogo_modo_leitura_desabilita_salvar():
     cartao = copy.deepcopy(ESTADO["cartoes"][0])
     dialogo = DialogoCartao(api, modo_leitura=True, cartao=cartao, usuarios=[])
     assert dialogo._btn_salvar.isEnabled() is False
+
+
+def test_pagina_carrega_usuarios_do_quadro(pumpar):
+    pagina = _pagina()
+    pumpar(lambda: len(pagina._usuarios) == 2)
+    assert {u["nome"] for u in pagina._usuarios} == {"Ana", "Vina"}
+    assert any(r.url.path == "/v1/projetos/usuarios" for r in ESTADO["requisicoes"])
+    assert not any(r.url.path == "/v1/usuarios" for r in ESTADO["requisicoes"])
+
+
+def test_dialogo_rico_etiqueta_checklist_comentario_atividade():
+    api = _api()
+    cartao = copy.deepcopy(next(c for c in ESTADO["cartoes"] if c["id"] == 10))
+    cartao["ordem_servico_id"] = 77
+    dialogo = DialogoCartao(api, cartao=cartao, usuarios=copy.deepcopy(_USUARIOS))
+
+    # Vínculo RN2 visível e listas ricas carregadas na abertura.
+    assert any("77" in lbl.text() for lbl in dialogo.findChildren(QLabel))
+    assert dialogo._combo_etiqueta.count() == 1
+    assert dialogo._itens_checklist.count() == 1
+    assert "Imprimir prova" in dialogo._itens_checklist.item(0).text()
+    assert dialogo._comentarios_lista.count() == 1
+    assert dialogo._atividade_lista.count() == 1
+
+    # Aplicar etiqueta via UI atualiza o cartão no handler.
+    dialogo._combo_etiqueta.setCurrentIndex(0)
+    dialogo._aplicar_etiqueta()
+    atual = next(c for c in ESTADO["cartoes"] if c["id"] == 10)
+    assert any(e["id"] == 5 for e in atual.get("etiquetas", []))
+
+    # Concluir item do checklist.
+    dialogo._itens_checklist.setCurrentRow(0)
+    dialogo._alternar_item_checklist()
+    assert ESTADO["checklists"][0]["itens"][0]["concluido"] is True
+
+    # Comentar.
+    dialogo._novo_comentario.setText("Novo comentário via teste")
+    dialogo._comentar()
+    assert any(
+        cm.get("texto") == "Novo comentário via teste" for cm in ESTADO["comentarios"]
+    )
 
 
 # --------------------------------------------------------------- listas

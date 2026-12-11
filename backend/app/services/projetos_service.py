@@ -453,6 +453,33 @@ def _buscar_usuario_ativo(db: Session, usuario_id: int, filial_id: int) -> Usuar
     return alvo
 
 
+def listar_usuarios_quadro(
+    db: Session, *, usuario: Usuario, filial_id: int | None
+) -> list[dict]:
+    """Usuários atribuíveis do quadro (operador+), sem passar pelo admin-only.
+
+    A tela de Projetos é de operação (admin/gerente/operador), mas o
+    responsável/membros precisam escolher usuários: `/v1/usuarios` é restrito
+    a admin e devolveria 403 para gerente/operador. Este recorte é o mesmo
+    escopo de tenant da gestão de usuários, só com id/nome/login de ativos.
+    """
+    consulta = db.query(Usuario).filter(Usuario.ativo.is_(True))
+    if tenants.inquilino_configurado():
+        condicoes = []
+        filiais = tenants.filiais_do_tenant(db)
+        if filiais:
+            condicoes.append(Usuario.filial_id.in_(filiais))
+        if usuario.filial_id is None:
+            condicoes.append(Usuario.id == usuario.id)
+        if not condicoes:
+            return []
+        consulta = consulta.filter(or_(*condicoes))
+    linhas = consulta.order_by(Usuario.nome.asc(), Usuario.id.asc()).limit(500).all()
+    return [
+        {"id": u.id, "nome": u.nome, "login": u.login} for u in linhas
+    ]
+
+
 # -------------------------------------------------------------------- cartões
 
 
@@ -652,6 +679,152 @@ def restaurar_cartao(
     db.commit()
     db.refresh(cartao)
     return _para_cartao(db, cartao)
+
+
+def sincronizar_cartao_da_os(
+    db: Session,
+    *,
+    os_obj,
+    usuario_id: int | None = None,
+    origem_os_id: int | None = None,
+) -> Cartao | None:
+    """RN2: espelha OS/orçamento no cartão vinculado (`ordem_servico_id` único).
+
+    - cria o cartão na lista cujo `status_os` é o status atual (seed: ABERTO ->
+      "Orçamento", APROVADO -> "Aguardando", PRODUCAO -> "Em produção", ...);
+    - ao converter, o cartão da origem é reassociado à nova OS (`origem_os_id`);
+    - cancelada -> arquiva o cartão; convertida (origem) não mexe no cartão
+      já reassociado à nova OS.
+    Não comita: a transação é de quem chamou.
+    """
+    status_txt = str(getattr(os_obj.status, "value", os_obj.status))
+    cartao = (
+        db.query(Cartao)
+        .filter(Cartao.ordem_servico_id == os_obj.id)
+        .first()
+    )
+    if cartao is None and origem_os_id is not None:
+        cartao = (
+            db.query(Cartao)
+            .filter(Cartao.ordem_servico_id == origem_os_id)
+            .first()
+        )
+    if status_txt == "convertido":
+        return cartao
+    if status_txt == "cancelado":
+        if cartao is not None and not cartao.arquivado:
+            cartao.arquivado = True
+            cartao.versao += 1
+            _registrar_atividade(
+                db,
+                cartao.id,
+                usuario_id or os_obj.criado_por,
+                "arquivado",
+                {"origem": "os_status", "ordem_servico_id": os_obj.id},
+            )
+        return cartao
+    try:
+        status_os = StatusOs(status_txt)
+    except ValueError:
+        return cartao
+    quadro = obter_quadro(db, os_obj.filial_id)
+    lista = (
+        db.query(QuadroLista)
+        .filter(
+            QuadroLista.quadro_id == quadro.id,
+            QuadroLista.status_os == status_os,
+            QuadroLista.arquivada.is_(False),
+        )
+        .order_by(QuadroLista.posicao.asc())
+        .first()
+    )
+    if lista is None:
+        return cartao
+    cliente_nome = (
+        os_obj.cliente.nome_razao
+        if getattr(os_obj, "cliente", None) is not None
+        else (os_obj.cliente_nome_avulso or "—")
+    )
+    tipo_txt = str(getattr(os_obj.tipo, "value", os_obj.tipo))
+    rotulo = "Orçamento" if tipo_txt == "orcamento" else "OS"
+    titulo = f"{rotulo} Nº {os_obj.numero} — {cliente_nome}"[:200]
+    ator_id = usuario_id or os_obj.criado_por
+    ator = db.get(Usuario, ator_id) if ator_id else None
+    if cartao is None:
+        posicoes = _posicoes_cartao(db, lista.id)
+        cartao = Cartao(
+            filial_id=os_obj.filial_id,
+            lista_id=lista.id,
+            posicao=_posicao_para_indice(posicoes, len(posicoes)),
+            titulo=titulo,
+            descricao=os_obj.observacoes,
+            data_entrega=os_obj.data_previsao_entrega,
+            criado_por=ator_id,
+            ordem_servico_id=os_obj.id,
+        )
+        db.add(cartao)
+        db.flush()
+        if ator is not None:
+            _sincronizar_membro_lista(db, cartao, lista, ator)
+        _registrar_atividade(
+            db,
+            cartao.id,
+            ator_id,
+            "criado",
+            {"origem": "os", "ordem_servico_id": os_obj.id, "status_os": status_txt},
+        )
+        return cartao
+    alterados: list[str] = []
+    if cartao.ordem_servico_id != os_obj.id:
+        cartao.ordem_servico_id = os_obj.id
+        alterados.append("ordem_servico_id")
+    for campo, valor in (
+        ("titulo", titulo),
+        ("descricao", os_obj.observacoes),
+        ("data_entrega", os_obj.data_previsao_entrega),
+    ):
+        if getattr(cartao, campo) != valor:
+            setattr(cartao, campo, valor)
+            alterados.append(campo)
+    if cartao.arquivado:
+        cartao.arquivado = False
+        alterados.append("arquivado")
+    lista_anterior = cartao.lista_id
+    if cartao.lista_id != lista.id:
+        posicoes = _posicoes_cartao(db, lista.id, exceto_id=cartao.id)
+        try:
+            cartao.posicao = _posicao_para_indice(posicoes, len(posicoes))
+        except _EspacoEsgotado:
+            _rebalancear_cartoes(db, lista.id)
+            posicoes = _posicoes_cartao(db, lista.id, exceto_id=cartao.id)
+            cartao.posicao = _posicao_para_indice(posicoes, len(posicoes))
+        cartao.lista_id = lista.id
+        if ator is not None:
+            _sincronizar_membro_lista(db, cartao, lista, ator)
+        _registrar_atividade(
+            db,
+            cartao.id,
+            ator_id,
+            "movido",
+            {
+                "origem": "os_status",
+                "ordem_servico_id": os_obj.id,
+                "lista_origem": lista_anterior,
+                "lista_destino": lista.id,
+                "status_os": status_txt,
+            },
+        )
+    elif alterados:
+        _registrar_atividade(
+            db,
+            cartao.id,
+            ator_id,
+            "atualizado",
+            {"origem": "os", "campos": alterados},
+        )
+    if alterados or lista_anterior != lista.id:
+        cartao.versao += 1
+    return cartao
 
 
 def atribuir_cartao(

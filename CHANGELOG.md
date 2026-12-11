@@ -9,6 +9,39 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.7] - 2026-12-10 — OS × Projetos integrados e Relatórios funcionais (beta)
+
+### Adicionado
+
+- **Relatórios de verdade** (a tela era placeholder): Vendas por Período
+  (série do dashboard, 7/30 dias), Clientes que Mais Compram, Serviços Mais
+  Executados e Aniversariantes do Mês — novos endpoints
+  `/v1/relatorios/*` (gerente+), com seletor de período/mês e resumo.
+- **RN2 — cartão espelhado da OS**: criar/atualizar/mudar status/converter/
+  cancelar a OS reflete no cartão vinculado (lista por `status_os`, título com
+  número/cliente, arquivo ao cancelar), com a ficha exibindo o vínculo.
+
+### Corrigido
+
+- **Responsável/membros do Kanban** voltam a funcionar para gerente/operador:
+  novo `GET /v1/projetos/usuarios` (operador+) em vez do admin-only
+  `/v1/usuarios`, que devolvia 403 e deixava os combos vazios.
+- **OS entregue/cancelada/convertida abre somente leitura** na tela (antes o
+  formulário aceitava digitar e só o backend rejeitava no salvar).
+
+### UI sobre APIs existentes
+
+- Cartão rico em abas: etiquetas, checklists (concluir/excluir itens),
+  comentários e atividade.
+- OS: ações Repetir pedido, Criar refação e Terceirizado do item
+  (receber/conferir); diálogo de cotações via métodos públicos da Api.
+
+### Validação (beta)
+
+- Desktop: **710 passed, 4 xfailed** (suíte completa).
+- Backend: testes novos de usuários do quadro, RN2 e relatórios; suíte com
+  banco não roda neste ambiente (PostgreSQL local indisponível).
+
 ## [0.6.6] - 2026-12-10 — Instalador em Program Files e daemon offline (beta)
 
 ### Corrigido

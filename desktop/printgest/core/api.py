@@ -315,6 +315,30 @@ class Api:
         )
         return self._tratar(resp)
 
+    def repetir_os(self, os_id: int, tipo: str | None = None) -> dict:
+        """Nova OS/orçamento com os itens da original: `POST /v1/os/{id}/repetir`."""
+        return self._post(f"/v1/os/{os_id}/repetir", {"tipo": tipo} if tipo else {}, self._token)
+
+    def criar_refacao(self, os_id: int, payload: dict) -> dict:
+        """O.S. filha de refação: `POST /v1/os/{id}/refacao`."""
+        return self._post(f"/v1/os/{os_id}/refacao", payload, self._token)
+
+    def ver_terceirizado(self, os_id: int, item_id: int) -> dict:
+        return self._get(f"/v1/os/{os_id}/itens/{item_id}/terceirizado", self._token)
+
+    def receber_terceirizado(self, os_id: int, item_id: int, data_retorno: str | None = None) -> dict:
+        corpo = {"data_retorno": data_retorno} if data_retorno else {}
+        return self._put(
+            f"/v1/os/{os_id}/itens/{item_id}/terceirizado/receber", corpo, self._token
+        )
+
+    def conferir_terceirizado(self, os_id: int, item_id: int, conferencia: str, observacoes: str | None = None) -> dict:
+        return self._put(
+            f"/v1/os/{os_id}/itens/{item_id}/terceirizado/conferir",
+            {"conferencia": conferencia, "observacoes": observacoes},
+            self._token,
+        )
+
     # ----------------------------------------------------------- projetos
     # Módulo Quadro Kanban (PRD Módulo Projetos). Namespace `/v1/projetos`,
     # independente de `/v1/os`: o cartão é a unidade (não mais "1 projeto = 1
@@ -324,6 +348,14 @@ class Api:
     def obter_quadro(self) -> dict:
         """Quadro da filial com as listas ativas: `GET /v1/projetos/quadro`."""
         return self._get("/v1/projetos/quadro", self._token)
+
+    def usuarios_quadro(self) -> list:
+        """Atribuíveis do cartão (operador+): `GET /v1/projetos/usuarios`.
+
+        Não usa `/v1/usuarios` (admin-only): gerente/operador também montam
+        a tela de Projetos e precisam escolher responsável/membros.
+        """
+        return self._get("/v1/projetos/usuarios", self._token)
 
     def listar_cartoes(
         self,
@@ -408,6 +440,87 @@ class Api:
 
     def excluir_lista(self, lista_id: int) -> None:
         self._delete(f"/v1/projetos/quadro/listas/{lista_id}", self._token)
+
+    # --- Fase 2 do cartão rico (etiquetas, checklists, comentários, atividade)
+    def listar_etiquetas(self) -> list:
+        return self._get("/v1/projetos/etiquetas", self._token)
+
+    def criar_etiqueta(self, payload: dict) -> dict:
+        return self._post("/v1/projetos/etiquetas", payload, self._token)
+
+    def aplicar_etiqueta(self, cartao_id: int, etiqueta_id: int) -> dict:
+        return self._post(
+            f"/v1/projetos/cartoes/{cartao_id}/etiquetas",
+            {"etiqueta_id": etiqueta_id},
+            self._token,
+        )
+
+    def remover_etiqueta(self, cartao_id: int, etiqueta_id: int) -> dict:
+        return self._delete_data(
+            f"/v1/projetos/cartoes/{cartao_id}/etiquetas/{etiqueta_id}", self._token
+        )
+
+    def listar_checklists(self, cartao_id: int) -> list:
+        return self._get(f"/v1/projetos/cartoes/{cartao_id}/checklists", self._token)
+
+    def criar_checklist(self, cartao_id: int, titulo: str) -> dict:
+        return self._post(
+            f"/v1/projetos/cartoes/{cartao_id}/checklists",
+            {"titulo": titulo},
+            self._token,
+        )
+
+    def excluir_checklist(self, cartao_id: int, checklist_id: int) -> None:
+        self._delete(
+            f"/v1/projetos/cartoes/{cartao_id}/checklists/{checklist_id}",
+            self._token,
+        )
+
+    def criar_item_checklist(
+        self, cartao_id: int, checklist_id: int, texto: str
+    ) -> dict:
+        return self._post(
+            f"/v1/projetos/cartoes/{cartao_id}/checklists/{checklist_id}/itens",
+            {"texto": texto},
+            self._token,
+        )
+
+    def atualizar_item_checklist(
+        self, cartao_id: int, checklist_id: int, item_id: int, payload: dict
+    ) -> dict:
+        return self._patch(
+            f"/v1/projetos/cartoes/{cartao_id}/checklists/{checklist_id}/itens/{item_id}",
+            payload,
+            self._token,
+        )
+
+    def excluir_item_checklist(
+        self, cartao_id: int, checklist_id: int, item_id: int
+    ) -> None:
+        self._delete(
+            f"/v1/projetos/cartoes/{cartao_id}/checklists/{checklist_id}/itens/{item_id}",
+            self._token,
+        )
+
+    def listar_comentarios(self, cartao_id: int) -> list:
+        return self._get(f"/v1/projetos/cartoes/{cartao_id}/comentarios", self._token)
+
+    def criar_comentario(self, cartao_id: int, texto: str) -> dict:
+        return self._post(
+            f"/v1/projetos/cartoes/{cartao_id}/comentarios",
+            {"texto": texto},
+            self._token,
+        )
+
+    def excluir_comentario(self, cartao_id: int, comentario_id: int) -> None:
+        # Backend faz soft-delete (texto vira nulo/excluido) — ver service.
+        self._delete(
+            f"/v1/projetos/cartoes/{cartao_id}/comentarios/{comentario_id}",
+            self._token,
+        )
+
+    def listar_atividade(self, cartao_id: int) -> list:
+        return self._get(f"/v1/projetos/cartoes/{cartao_id}/atividade", self._token)
 
     # --------------------------------------------------------- agendamento
 
@@ -979,6 +1092,25 @@ class Api:
         """KPIs da Tela Inicial: `GET /v1/dashboard/resumo?dias=`."""
         return self._get("/v1/dashboard/resumo", self._token, params={"dias": dias})
 
+    # ------------------------------------------------------------- relatórios
+    def clientes_mais_compram(self, dias: int = 90, limite: int = 20) -> list:
+        return self._get(
+            "/v1/relatorios/clientes",
+            self._token,
+            params={"dias": dias, "limite": limite},
+        )
+
+    def servicos_mais_executados(self, dias: int = 90, limite: int = 20) -> list:
+        return self._get(
+            "/v1/relatorios/servicos",
+            self._token,
+            params={"dias": dias, "limite": limite},
+        )
+
+    def aniversariantes(self, mes: int | None = None) -> list:
+        params = {"mes": mes} if mes else None
+        return self._get("/v1/relatorios/aniversariantes", self._token, params=params)
+
     # ------------------------------------------------------------- cotações (M1)
     # Item de fornecedor: o comparativo e o lançamento são rotas de OS.
 
@@ -988,6 +1120,20 @@ class Api:
         VF/snapshot **omitidos** pelo servidor para Operador/Caixa.
         """
         return self._get(f"/v1/os/{os_id}/itens/{item_id}/cotacoes", self._token)
+
+    def listar_cotacoes_completo(self, os_id: int, item_id: int) -> dict:
+        """Mesma rota, mas devolve o corpo inteiro (`data` + estado/selecionado).
+
+        O endpoint de cotações não usa o envelope ItemResponse: devolve
+        `{data, estado_cotacao, selecionado, ...}`. `_get` desembrulharia só o
+        `data` e perderia o estado — por isso o acesso direto via `_enviar`.
+        """
+        resp = self._enviar(
+            "get",
+            f"/v1/os/{os_id}/itens/{item_id}/cotacoes",
+            headers=self._headers(self._token),
+        )
+        return self._resposta_completa(resp)
 
     def lancar_cotacao(self, os_id: int, item_id: int, corpo: dict) -> dict:
         """`POST /v1/os/{os_id}/itens/{item_id}/cotacoes` — Gerente/Admin."""

@@ -160,6 +160,48 @@ def _handler(request: httpx.Request) -> httpx.Response:
     if request.method == "POST" and request.url.path == "/v1/os/6/converter":
         _ESCRITAS.append(("POST", "6/converter", ""))
         return httpx.Response(200, json={"data": {"id": 7, "numero": 1046}})
+    if request.method == "POST" and request.url.path == "/v1/os/1/repetir":
+        _ESCRITAS.append(("POST", "1/repetir", request.read().decode()))
+        return httpx.Response(
+            201, json={"data": {"id": 99, "numero": 2001, "status": "aberto"}}
+        )
+    if request.url.path == "/v1/os/1/itens/10/terceirizado" and request.method == "GET":
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "id": 3,
+                    "os_id": 1,
+                    "item_id": 10,
+                    "data_envio": "2026-12-01",
+                    "previsao_retorno": "2026-12-05",
+                    "data_retorno": None,
+                    "conferencia": None,
+                    "observacoes": None,
+                    "atrasado": True,
+                    "descricao_item": "Adesivo Vinil",
+                }
+            },
+        )
+    if request.url.path == "/v1/os/1/itens/10/terceirizado/receber" and request.method == "PUT":
+        _ESCRITAS.append(("PUT", "1/terceirizado/receber", request.read().decode()))
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "id": 3,
+                    "os_id": 1,
+                    "item_id": 10,
+                    "data_envio": "2026-12-01",
+                    "previsao_retorno": "2026-12-05",
+                    "data_retorno": "2026-12-10",
+                    "conferencia": None,
+                    "observacoes": None,
+                    "atrasado": False,
+                    "descricao_item": "Adesivo Vinil",
+                }
+            },
+        )
     return httpx.Response(404, json={"detail": "rota não esperada"})
 
 
@@ -808,4 +850,43 @@ def test_detalhe_422_listado_de_forma_legivel():
     texto = _detalhe(resposta)
     assert "cliente_nome_avulso" in texto
     assert "itens" in texto
-    assert "{" not in texto  # não é repr cru de dict
+    assert "{" not in texto
+
+
+def test_os_convertida_abre_somente_leitura(app, pagina, monkeypatch):
+    """Status terminal trava o formulário já na tela (backend só rejeita no PUT)."""
+    import copy
+
+    _sem_dialogos(monkeypatch)
+    dado = copy.deepcopy(_OSS[0])
+    dado["status"] = "convertido"
+    pagina._editando_id = dado["id"]
+    pagina._preencher_campos(dado)
+
+    assert pagina._fluxo_bloqueado is True
+    assert pagina._btn_salvar.isEnabled() is False
+    assert pagina._cliente.widget.isEnabled() is False
+    assert "(somente leitura)" in pagina._form_titulo.text()
+
+    escritas_antes = len(_ESCRITAS)
+    pagina._salvar()
+    assert len(_ESCRITAS) == escritas_antes
+
+
+def test_repetir_os_dispara_post(app, pagina, monkeypatch):
+    _sem_dialogos(monkeypatch)
+    pagina._tabela.selectRow(0)
+    pagina._act_repetir.trigger()
+    assert ("POST", "1/repetir", "{}") in _ESCRITAS
+
+
+def test_dialogo_terceirizado_recebe_e_exibe(app, pagina, monkeypatch):
+    from printgest.ui.modulos.os import DialogoTerceirizado
+
+    _sem_dialogos(monkeypatch)
+    dialogo = DialogoTerceirizado(pagina._api, 1, 10)
+    assert "Adesivo Vinil" in dialogo._lbl.text()
+    assert "ATRASADO" in dialogo._lbl.text()
+    dialogo._btn_receber.click()
+    assert any(e[1] == "1/terceirizado/receber" for e in _ESCRITAS)
+    assert "2026-12-10" in dialogo._lbl.text() or "10/12/2026" in dialogo._lbl.text()

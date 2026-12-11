@@ -20,6 +20,14 @@ from app.models.enums import OrigemMembro, StatusOs, TipoLista
 from app.schemas.common import ORMModel
 
 
+class UsuarioQuadroOut(ORMModel):
+    """Resumo de usuário para responsável/membros do cartão (operador+)."""
+
+    id: int
+    nome: str
+    login: str
+
+
 class ListaCreate(BaseModel):
     nome: str
     tipo: TipoLista = TipoLista.LIVRE

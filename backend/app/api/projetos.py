@@ -45,6 +45,7 @@ from app.schemas.projetos import (
     MembroIn,
     MoverCartaoIn,
     QuadroOut,
+    UsuarioQuadroOut,
     VersaoIn,
 )
 from app.services import projetos_service as svc
@@ -71,6 +72,16 @@ _somente_admin = Depends(require_perfis(NivelAcesso.ADMIN))
 def obter_quadro(db: DbDep, filial: FilialDep, usuario: UsuarioDep):
     quadro = svc.obter_quadro(db, filial)
     return ItemResponse(data=svc.quadro_out(db, usuario, quadro))
+
+
+@router.get("/usuarios", response_model=ListaResponse[UsuarioQuadroOut])
+def listar_usuarios_quadro(db: DbDep, filial: FilialDep, usuario: UsuarioDep):
+    """Atribuíveis do quadro (operador+): responsável e membros do cartão."""
+    itens = svc.listar_usuarios_quadro(db, usuario=usuario, filial_id=filial)
+    return ListaResponse(
+        data=itens,
+        meta=MetaPaginacao(total=len(itens), limit=len(itens), offset=0),
+    )
 
 
 @router.post(
