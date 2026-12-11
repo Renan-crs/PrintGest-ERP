@@ -475,9 +475,7 @@ def listar_usuarios_quadro(
             return []
         consulta = consulta.filter(or_(*condicoes))
     linhas = consulta.order_by(Usuario.nome.asc(), Usuario.id.asc()).limit(500).all()
-    return [
-        {"id": u.id, "nome": u.nome, "login": u.login} for u in linhas
-    ]
+    return [{"id": u.id, "nome": u.nome, "login": u.login} for u in linhas]
 
 
 # -------------------------------------------------------------------- cartões
@@ -698,16 +696,10 @@ def sincronizar_cartao_da_os(
     Não comita: a transação é de quem chamou.
     """
     status_txt = str(getattr(os_obj.status, "value", os_obj.status))
-    cartao = (
-        db.query(Cartao)
-        .filter(Cartao.ordem_servico_id == os_obj.id)
-        .first()
-    )
+    cartao = db.query(Cartao).filter(Cartao.ordem_servico_id == os_obj.id).first()
     if cartao is None and origem_os_id is not None:
         cartao = (
-            db.query(Cartao)
-            .filter(Cartao.ordem_servico_id == origem_os_id)
-            .first()
+            db.query(Cartao).filter(Cartao.ordem_servico_id == origem_os_id).first()
         )
     if status_txt == "convertido":
         return cartao

@@ -333,7 +333,9 @@ def test_put_funcionario_sincroniza_nome_email_no_usuario(client, admin_token):
     )
     assert resp.status_code == 200, resp.text
 
-    resp = client.get("/v1/usuarios", headers=auth(client, admin_token), params={"q": login})
+    resp = client.get(
+        "/v1/usuarios", headers=auth(client, admin_token), params={"q": login}
+    )
     usuario = next(u for u in resp.json()["data"] if u["login"] == login)
     assert usuario["nome"] == "Nome Novo"
     assert usuario["email"] == "novo@pg.local"
@@ -360,7 +362,8 @@ def test_put_usuario_sincroniza_nome_email_no_funcionario(client, admin_token):
     assert resp.status_code == 200, resp.text
 
     funcionario = next(
-        f for f in _funcionarios(client, admin_token, ativo="all", limit=1000)
+        f
+        for f in _funcionarios(client, admin_token, ativo="all", limit=1000)
         if f["id"] == func_id
     )
     assert funcionario["nome"] == "Nome Via Usuario"
@@ -394,8 +397,13 @@ def test_ciclo_unico_desativa_e_reativa_funcionario_e_usuario(client, admin_toke
     )
     assert resp.status_code == 200, resp.text
     assert client.get("/v1/auth/me", headers=auth(client, token)).status_code == 401
-    assert any(f["id"] == func_id for f in _funcionarios(client, admin_token, ativo="false", limit=1000))
-    assert all(f["id"] != func_id for f in _funcionarios(client, admin_token, limit=1000))
+    assert any(
+        f["id"] == func_id
+        for f in _funcionarios(client, admin_token, ativo="false", limit=1000)
+    )
+    assert all(
+        f["id"] != func_id for f in _funcionarios(client, admin_token, limit=1000)
+    )
 
     resp = client.put(
         f"/v1/funcionarios/{func_id}",
@@ -403,9 +411,12 @@ def test_ciclo_unico_desativa_e_reativa_funcionario_e_usuario(client, admin_toke
         json={"ativo": True},
     )
     assert resp.status_code == 200, resp.text
-    assert client.post(
-        "/v1/auth/login", json={"login": login, "senha": "acesso12345"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/v1/auth/login", json={"login": login, "senha": "acesso12345"}
+        ).status_code
+        == 200
+    )
 
 
 def test_desativar_usuario_desativa_funcionario(client, admin_token):
@@ -425,7 +436,10 @@ def test_desativar_usuario_desativa_funcionario(client, admin_token):
         json={"ativo": False},
     )
     assert resp.status_code == 200, resp.text
-    assert any(f["id"] == func_id for f in _funcionarios(client, admin_token, ativo="false", limit=1000))
+    assert any(
+        f["id"] == func_id
+        for f in _funcionarios(client, admin_token, ativo="false", limit=1000)
+    )
 
     resp = client.put(
         f"/v1/usuarios/{usuario_id}",
@@ -433,7 +447,10 @@ def test_desativar_usuario_desativa_funcionario(client, admin_token):
         json={"ativo": True},
     )
     assert resp.status_code == 200, resp.text
-    assert any(f["id"] == func_id for f in _funcionarios(client, admin_token, ativo="true", limit=1000))
+    assert any(
+        f["id"] == func_id
+        for f in _funcionarios(client, admin_token, ativo="true", limit=1000)
+    )
 
 
 def test_excluir_usuario_desativa_funcionario(client, admin_token):
@@ -451,7 +468,10 @@ def test_excluir_usuario_desativa_funcionario(client, admin_token):
         f"/v1/usuarios/{usuario_id}", headers=auth(client, admin_token)
     )
     assert resp.status_code == 204, resp.text
-    assert any(f["id"] == func_id for f in _funcionarios(client, admin_token, ativo="false", limit=1000))
+    assert any(
+        f["id"] == func_id
+        for f in _funcionarios(client, admin_token, ativo="false", limit=1000)
+    )
 
 
 def test_busca_funcionarios_filtra_por_cargo_e_ativo(client, admin_token):
@@ -490,7 +510,9 @@ def test_gerente_cria_conta_pela_tela_de_funcionarios(client, admin_token):
     assert resp.status_code == 200, resp.text
     assert resp.json()["data"]["login"] == login_func
 
-    login_operador, senha_operador = _criar_usuario_nivel(client, admin_token, "operador")
+    login_operador, senha_operador = _criar_usuario_nivel(
+        client, admin_token, "operador"
+    )
     token_operador = client.post(
         "/v1/auth/login", json={"login": login_operador, "senha": senha_operador}
     ).json()["data"]["token"]

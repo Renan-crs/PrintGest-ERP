@@ -50,7 +50,13 @@ def _q(v: Decimal) -> Decimal:
     return v.quantize(_TWO, rounding=ROUND_HALF_UP)
 
 
-def _sincronizar_quadro(db: Session, os_obj, usuario_id: int | None = None, *, origem_os_id: int | None = None) -> None:
+def _sincronizar_quadro(
+    db: Session,
+    os_obj,
+    usuario_id: int | None = None,
+    *,
+    origem_os_id: int | None = None,
+) -> None:
     """RN2: espelha a OS no quadro de Projetos (import local evita ciclo)."""
     from app.services import projetos_service
 
@@ -423,7 +429,7 @@ def criar(db: Session, *, filial_id: int, usuario_id: int, dados: OsCreate) -> O
         _sincronizar_quadro(db, os_obj, usuario_id)
         db.commit()
         db.refresh(os_obj)
-    except Exception:  # noqa: BLE001
+    except Exception:
         db.rollback()
         logger.exception("Falha ao sincronizar OS %s no quadro", os_obj.id)
     return _para_out(os_obj)
@@ -720,7 +726,7 @@ def converter_em_os(
         _sincronizar_quadro(db, nova, usuario_id, origem_os_id=orcamento.id)
         db.commit()
         db.refresh(nova)
-    except Exception:  # noqa: BLE001
+    except Exception:
         db.rollback()
         logger.exception("Falha ao sincronizar conversão %s no quadro", nova.id)
     return _para_out(nova)

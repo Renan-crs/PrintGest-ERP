@@ -25,7 +25,12 @@ router = APIRouter(
 
 
 @router.get("/clientes", response_model=ListaResponse[ClienteMaisComprouOut])
-def clientes(db: DbDep, filial: FilialDep, dias: int = Query(default=90, ge=1, le=3650), limite: int = Query(default=20, ge=1, le=200)):
+def clientes(
+    db: DbDep,
+    filial: FilialDep,
+    dias: int = Query(default=90, ge=1, le=3650),
+    limite: int = Query(default=20, ge=1, le=200),
+):
     itens = relatorios_service.clientes_mais_compram(
         db, filial_id=filial, dias=dias, limite=limite
     )
@@ -35,7 +40,12 @@ def clientes(db: DbDep, filial: FilialDep, dias: int = Query(default=90, ge=1, l
 
 
 @router.get("/servicos", response_model=ListaResponse[ServicoMaisExecutadoOut])
-def servicos(db: DbDep, filial: FilialDep, dias: int = Query(default=90, ge=1, le=3650), limite: int = Query(default=20, ge=1, le=200)):
+def servicos(
+    db: DbDep,
+    filial: FilialDep,
+    dias: int = Query(default=90, ge=1, le=3650),
+    limite: int = Query(default=20, ge=1, le=200),
+):
     itens = relatorios_service.servicos_mais_executados(
         db, filial_id=filial, dias=dias, limite=limite
     )

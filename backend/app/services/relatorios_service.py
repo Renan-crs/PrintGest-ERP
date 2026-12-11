@@ -80,9 +80,7 @@ def servicos_mais_executados(
         .outerjoin(Produto, OrdemServicoItem.produto_id == Produto.id)
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
-            ~OrdemServico.status.in_(
-                [StatusOs.CANCELADO, StatusOs.CONVERTIDO]
-            ),
+            ~OrdemServico.status.in_([StatusOs.CANCELADO, StatusOs.CONVERTIDO]),
             OrdemServico.data_emissao >= _inicio(dias),
         )
         .group_by(
@@ -125,16 +123,21 @@ def aniversariantes(
         )
         .all()
     )
-    return [
-        {
-            "cliente_id": c.id,
-            "nome": c.nome_razao,
-            "dia": c.data_nascimento.day,
-            "data_nascimento": c.data_nascimento,
-            "idade_no_aniversario": hoje.year - c.data_nascimento.year,
-            "telefone": c.telefone,
-            "celular": c.celular,
-            "email": c.email,
-        }
-        for c in linhas
-    ]
+    resultado: list[dict] = []
+    for c in linhas:
+        nasc = c.data_nascimento
+        if nasc is None:
+            continue
+        resultado.append(
+            {
+                "cliente_id": c.id,
+                "nome": c.nome_razao,
+                "dia": nasc.day,
+                "data_nascimento": nasc,
+                "idade_no_aniversario": hoje.year - nasc.year,
+                "telefone": c.telefone,
+                "celular": c.celular,
+                "email": c.email,
+            }
+        )
+    return resultado

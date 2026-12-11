@@ -141,14 +141,10 @@ def main() -> None:
         if argumento.startswith("--gerar-certificado"):
             from app.core.tls_local import garantir_certificado
 
-            certificado = garantir_certificado(
-                diretorio=settings.tls_diretorio or None
-            )
+            certificado = garantir_certificado(diretorio=settings.tls_diretorio or None)
             conteudo = certificado.certfile + "\n" + certificado.pin + "\n"
             if "=" in argumento:
-                Path(argumento.split("=", 1)[1]).write_text(
-                    conteudo, encoding="ascii"
-                )
+                Path(argumento.split("=", 1)[1]).write_text(conteudo, encoding="ascii")
             else:
                 print(certificado.certfile)
                 print(certificado.pin)

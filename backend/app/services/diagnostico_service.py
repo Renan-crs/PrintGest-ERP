@@ -109,9 +109,7 @@ def diagnosticar(db: Session) -> dict:
         try:
             from app.core.tls_local import garantir_certificado
 
-            tls_pin = garantir_certificado(
-                diretorio=settings.tls_diretorio or None
-            ).pin
+            tls_pin = garantir_certificado(diretorio=settings.tls_diretorio or None).pin
         except Exception:  # noqa: BLE001 - diagnóstico nunca falha por isso
             tls_pin = None
     servidor = {

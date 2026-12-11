@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     @tls_habilitado.setter
     def tls_habilitado(self, valor: bool) -> None:
         self.tls = valor
+
     database_url: str = (
         "postgresql+psycopg://printgest:printgest@127.0.0.1:5432/printgest"
     )

@@ -275,7 +275,7 @@ async def lifespan(_: FastAPI):
         aplicar_migrations()
         # Fase 1: garantia de empresa/filial/admin de fábrica no primeiro start.
         rodar_bootstrap()
-    except Exception:  # noqa: BLE001 - offline não pode derrubar o daemon
+    except Exception:  # offline não pode derrubar o daemon
         logger.exception(
             "Banco indisponível no startup (sem internet?) — subindo em modo "
             "degradado; reconexão automática em background."

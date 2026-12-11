@@ -120,9 +120,7 @@ def listar_funcionarios(
     limite = max(1, int(limit))
     desloc = max(0, int(offset))
     total = query.count()
-    items = (
-        query.order_by(Funcionario.id.desc()).limit(limite).offset(desloc).all()
-    )
+    items = query.order_by(Funcionario.id.desc()).limit(limite).offset(desloc).all()
     return {
         "data": [FuncionarioOut.model_validate(f) for f in items],
         "meta": {"total": total, "limit": limite, "offset": desloc},
@@ -181,9 +179,7 @@ def atualizar_funcionario(
     sincronizar_para_usuario(db, item, dados)
     # Ativar/desativar aqui ativa/desativa a conta vinculada na mesma transação.
     if "ativo" in dados:
-        aplicar_estado_ativo(
-            db, funcionario=item, ativo=bool(dados.get("ativo"))
-        )
+        aplicar_estado_ativo(db, funcionario=item, ativo=bool(dados.get("ativo")))
     db.commit()
     db.refresh(item)
     return ItemResponse(data=FuncionarioOut.model_validate(item))

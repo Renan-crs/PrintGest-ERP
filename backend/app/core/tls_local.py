@@ -132,9 +132,7 @@ def garantir_certificado(
         .serial_number(x509.random_serial_number())
         .not_valid_before(agora - timedelta(minutes=5))
         .not_valid_after(agora + timedelta(days=DIAS_VALIDADE))
-        .add_extension(
-            x509.SubjectAlternativeName(alternativas), critical=False
-        )
+        .add_extension(x509.SubjectAlternativeName(alternativas), critical=False)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
         .sign(chave, hashes.SHA256())
     )
@@ -150,5 +148,10 @@ def garantir_certificado(
         keyfile.chmod(0o600)
     except OSError:
         pass  # Windows: restrição via ACL do diretório de dados na instalação
-    logger.info("Certificado TLS local provisionado (pin=%s)", pin_do_certificado(certfile.read_bytes()))
-    return CertificadoLocal(str(certfile), str(keyfile), pin_do_certificado(certfile.read_bytes()))
+    logger.info(
+        "Certificado TLS local provisionado (pin=%s)",
+        pin_do_certificado(certfile.read_bytes()),
+    )
+    return CertificadoLocal(
+        str(certfile), str(keyfile), pin_do_certificado(certfile.read_bytes())
+    )

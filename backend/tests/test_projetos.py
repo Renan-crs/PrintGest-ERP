@@ -589,9 +589,7 @@ def test_usuarios_quadro_operador_lista(client, admin_token):
     assert uid_op in ids
     assert all(set(u) == {"id", "nome", "login"} for u in resp.json()["data"])
 
-    assert (
-        client.get("/v1/usuarios", headers=auth(client, token_op)).status_code == 403
-    )
+    assert client.get("/v1/usuarios", headers=auth(client, token_op)).status_code == 403
 
 
 def _criar_os(client, token, cliente_id):

@@ -22,11 +22,7 @@ def usuario_vinculado(db: Session, funcionario: Funcionario) -> Usuario | None:
         usuario = db.get(Usuario, funcionario.usuario_id)
         if usuario is not None:
             return usuario
-    return (
-        db.query(Usuario)
-        .filter(Usuario.funcionario_id == funcionario.id)
-        .first()
-    )
+    return db.query(Usuario).filter(Usuario.funcionario_id == funcionario.id).first()
 
 
 def funcionario_vinculado(db: Session, usuario: Usuario) -> Funcionario | None:
@@ -35,11 +31,7 @@ def funcionario_vinculado(db: Session, usuario: Usuario) -> Funcionario | None:
         funcionario = db.get(Funcionario, usuario.funcionario_id)
         if funcionario is not None:
             return funcionario
-    return (
-        db.query(Funcionario)
-        .filter(Funcionario.usuario_id == usuario.id)
-        .first()
-    )
+    return db.query(Funcionario).filter(Funcionario.usuario_id == usuario.id).first()
 
 
 def _propagar_identidade(origem: dict[str, Any], destino: object) -> None:
