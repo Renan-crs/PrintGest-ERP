@@ -32,7 +32,12 @@ from PySide6.QtWidgets import (
 
 from printgest.core.api import Api, base_url_padrao
 from printgest.core.tarefas import rodar
-from printgest.core.tls_cliente import eh_erro_tls, esquema as esquema_tls
+from printgest.core.tls_cliente import (
+    MENSAGEM_PROTOCOLO,
+    eh_erro_protocolo_tls,
+    eh_erro_tls,
+    esquema as esquema_tls,
+)
 from printgest.ui.widgets import (
     EtiquetaQuebra,
     aplicar_estilo,
@@ -75,6 +80,7 @@ class ConexaoWindow(QMainWindow):
         self._validando = False
         self._tentativa = 0
         self._erro_tls = False
+        self._erro_protocolo = False
         self.setWindowTitle("PrintGest ERP — Conectar ao servidor")
         self.setMinimumSize(960, 640)
 
@@ -229,6 +235,7 @@ class ConexaoWindow(QMainWindow):
         try:
             conectado = api.testar_comunicacao()
             self._erro_tls = getattr(api, "ultimo_erro_tls", False)
+            self._erro_protocolo = getattr(api, "ultimo_erro_protocolo", False)
             return conectado
         finally:
             api.fechar()
@@ -325,7 +332,9 @@ class ConexaoWindow(QMainWindow):
                 estado_erro(self._status)
                 aplicar_estilo(self._status)
                 self._erro.setText(
-                    "Certificado do servidor não pôde ser validado. Confira o "
+                    MENSAGEM_PROTOCOLO
+                    if self._erro_protocolo
+                    else "Certificado do servidor não pôde ser validado. Confira o "
                     "certificado instalado e o PIN da estação."
                     if self._erro_tls
                     else "Não foi possível conectar — confira o endereço e se o "
@@ -348,7 +357,9 @@ class ConexaoWindow(QMainWindow):
             estado_erro(self._status)
             aplicar_estilo(self._status)
             self._erro.setText(
-                "Certificado do servidor não pôde ser validado. Confira o "
+                MENSAGEM_PROTOCOLO
+                if eh_erro_protocolo_tls(msg)
+                else "Certificado do servidor não pôde ser validado. Confira o "
                 "certificado instalado e o PIN da estação."
                 if eh_erro_tls(msg)
                 else msg

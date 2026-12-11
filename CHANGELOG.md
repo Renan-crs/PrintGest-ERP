@@ -9,6 +9,30 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.8] - 2026-12-11 — Protocolo TLS desencontrado (diagnóstico e correção)
+
+### Corrigido
+
+- **Estação TLS contra daemon HTTP** (`[SSL: WRONG_VERSION_NUMBER]`, com
+  `Invalid HTTP request` no log do servidor): versões desencontradas
+  estação/servidor agora são **detectadas como protocolo divergente** — a
+  sonda do daemon não cai mais no fallback TCP que mascarava o problema, o
+  `garantir` encerra o processo antigo na porta antes de subir o empacotado,
+  e as telas mostram mensagem acionável (“atualize servidor e estação para a
+  mesma versão”) em vez do erro cru do OpenSSL ou da falsa pista de
+  certificado/PIN.
+- **Health degradado offline**: `/health` 503 `degraded` + `/v1/*` 503
+  imediato enquanto o banco (Neon) estiver indisponível, com retry de
+  migrations/bootstrap a cada 60 s em background (o daemon não morre mais
+  no startup sem internet).
+
+### Validação (beta)
+
+- Desktop: `test_daemon`, `test_tls_cliente` e `test_conexao` verdes
+  (probe de protocolo, encerramento na porta, mensagem na tela de conexão).
+- Backend: compilação/import OK; teste de health degradado adicionado
+  (exige PostgreSQL local, indisponível neste ambiente).
+
 ## [0.6.7] - 2026-12-10 — OS × Projetos integrados e Relatórios funcionais (beta)
 
 ### Adicionado

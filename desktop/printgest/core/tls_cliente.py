@@ -41,6 +41,31 @@ def eh_erro_tls(mensagem: str) -> bool:
     return any(marcador in texto for marcador in _MARCADORES_TLS)
 
 
+# Cliente falando um protocolo e o servidor respondendo no outro (HTTP puro
+# onde se esperava TLS, ou o inverso): NÃO é problema de certificado/PIN, é
+# versão desencontrada entre estação e daemon — a mensagem precisa dizer isso
+# em vez de mostrar o `[SSL: WRONG_VERSION_NUMBER]` cru do OpenSSL.
+_MARCADORES_PROTOCOLO = (
+    "wrong_version_number",
+    "wrong version number",
+    "eof occurred in violation",
+    "unexpected eof",
+)
+
+
+def eh_erro_protocolo_tls(mensagem: str) -> bool:
+    """`True` quando estação e servidor discordam entre HTTP e HTTPS/TLS."""
+    texto = str(mensagem).lower()
+    return any(marcador in texto for marcador in _MARCADORES_PROTOCOLO)
+
+
+MENSAGEM_PROTOCOLO = (
+    "O servidor respondeu em um protocolo diferente do esperado "
+    "(HTTP x HTTPS/TLS). Atualize o Local API Service do servidor e esta "
+    "estação para a mesma versão e tente novamente."
+)
+
+
 def contexto() -> ssl.SSLContext | None:
     """Contexto que confia somente no certificado entregue pela instalação.
 

@@ -46,7 +46,10 @@ class _ApiFake:
         )
 
     def testar_comunicacao(self) -> bool:
-        return self._real.testar_comunicacao()
+        resultado = self._real.testar_comunicacao()
+        self.ultimo_erro_tls = self._real.ultimo_erro_tls
+        self.ultimo_erro_protocolo = self._real.ultimo_erro_protocolo
+        return resultado
 
     def fechar(self) -> None:
         self._real.fechar()
@@ -145,6 +148,19 @@ def test_sem_resposta_mostra_erro_e_nao_emite(app, pumpar, monkeypatch, tmp_path
     assert emitidos == []
     assert janela._botao_conectar.isEnabled()
     assert "sem resposta" in janela._status.text()
+
+
+def test_protocolo_divergente_mostra_mensagem_clara(app, pumpar, monkeypatch, tmp_path):
+    """Cliente TLS contra servidor HTTP: mensagem de protocolo, não de certificado."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("[SSL: WRONG_VERSION_NUMBER] wrong version number")
+
+    ajustes = QSettings(str(tmp_path / "conf.ini"), QSettings.Format.IniFormat)
+    janela = _janela(monkeypatch, ajustes, handler)
+    janela._campo.setText("https://192.168.0.10:8765")
+    janela._conectar()
+    pumpar(lambda: "protocolo diferente" in janela._erro.text())
+    assert "certificado" not in janela._erro.text().lower()
 
 
 def test_localhost_e_rejeitado_com_explicacao(app, monkeypatch, tmp_path):

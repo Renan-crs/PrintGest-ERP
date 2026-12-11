@@ -93,6 +93,14 @@ def saude(timeout: float = 1.0) -> bool:
             logger.debug("OSError ao acessar health endpoint: %s", e)
         return _porta_aberta(url, timeout)
     except httpx.HTTPError as e:
+        # Protocolo desencontrado (TLS x HTTP): porta aberta NÃO significa
+        # daemon saudável — é daemon de outra versão no ar. Sem fallback TCP:
+        # `garantir` encerra o processo da porta e sobe o empacotado.
+        from printgest.core.tls_cliente import eh_erro_protocolo_tls
+
+        if eh_erro_protocolo_tls(str(e)):
+            logger.debug("Health check com protocolo divergente: %s", e)
+            return False
         # Conexao recusada ou timeout - verificar porta como fallback
         logger.debug("HTTPError ao acessar health endpoint: %s", e)
         return _porta_aberta(url, timeout)
@@ -123,6 +131,53 @@ def caminho_do_backend() -> Path | None:
         candidato = irma / "PrintGestAPI" / "PrintGestAPI.exe"
         return candidato if candidato.exists() else None
     return None
+
+
+def encerrar_na_porta(porta: int) -> None:
+    """Encerra o processo que ESCUTA na porta do daemon (best-effort, Windows).
+
+    Usado antes de subir o daemon empacotado quando a sonda falhou: um daemon
+    antigo (outra instalação/versão, outra pasta) sobrevive desanexado ao
+    desktop e seguiria segurando a 8765 — o novo subiria em vão e o cliente
+    falaria com o protocolo da versão velha (erro WRONG_VERSION_NUMBER).
+    """
+    if sys.platform != "win32":
+        return
+    import logging
+
+    logger = logging.getLogger("printgest.daemon")
+    try:
+        saida = subprocess.run(
+            [str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "netstat.exe"), "-ano"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return
+    marca = f":{porta} "
+    for linha in (saida.stdout or "").splitlines():
+        if marca not in linha or "LISTENING" not in linha.upper():
+            continue
+        partes = linha.split()
+        if not partes or not partes[-1].isdigit():
+            continue
+        pid = partes[-1]
+        if pid == "0":
+            continue
+        logger.info("Encerrando daemon antigo na porta %s (PID %s)", porta, pid)
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", pid, "/F"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return
 
 
 def subir(caminho: Path) -> None:
@@ -159,6 +214,10 @@ def garantir(
         logger.debug("Daemon nao empacotado - nada para subir")
         return saude(timeout=3.0)
 
+    # Sonda falhou com o empacotado presente: pode haver daemon antigo de
+    # outra instalação segurando a porta (protocolo/versão velha). Encerra
+    # quem escuta nela antes de subir o nosso — senão o novo nem sobe.
+    encerrar_na_porta(porta_api())
     logger.info("Subindo PrintGestAPI.exe de %s", caminho)
     subir(caminho)
     limite = time.monotonic() + segundos

@@ -37,6 +37,39 @@ def test_saude_degradado_conta_como_processo_vivo(monkeypatch):
     assert daemon.saude() is False
 
 
+def test_saude_protocolo_divergente_nao_usa_fallback_tcp(monkeypatch):
+    """TLS x HTTP: porta aberta é daemon VELHO no ar, não saúde — sem fallback."""
+    import httpx
+
+    def _get_errado(*_a, **_k):
+        raise httpx.ConnectError("[SSL: WRONG_VERSION_NUMBER] wrong version number")
+
+    monkeypatch.setattr(daemon, "SAUDE_URL", "https://127.0.0.1:8765/health")
+    monkeypatch.setattr(httpx, "get", _get_errado)
+    monkeypatch.setattr(daemon, "_porta_aberta", lambda *a, **k: True)
+    assert daemon.saude() is False
+
+
+def test_encerrar_na_porta_mata_quem_escuta(monkeypatch):
+    import sys
+    import types
+
+    chamadas: list[list[str]] = []
+
+    def run_fake(cmd, **_k):
+        chamadas.append([str(c) for c in cmd])
+        if any("netstat" in str(c) for c in cmd):
+            return types.SimpleNamespace(
+                stdout="  TCP    0.0.0.0:8765    0.0.0.0:0    LISTENING    4242\n"
+            )
+        return types.SimpleNamespace(stdout="")
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(daemon.subprocess, "run", run_fake)
+    daemon.encerrar_na_porta(8765)
+    assert any(c[0] == "taskkill" and "4242" in c for c in chamadas)
+
+
 def test_garantir_curto_circuito_quando_saudavel(monkeypatch):
     chamado = {"v": False}
 

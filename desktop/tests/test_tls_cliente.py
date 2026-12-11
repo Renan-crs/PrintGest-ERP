@@ -48,3 +48,10 @@ def test_reconhece_erro_de_certificado():
     assert tls_cliente.eh_erro_tls("[SSL: CERTIFICATE_VERIFY_FAILED]") is True
     assert tls_cliente.eh_erro_tls("certificado inválido") is True
     assert tls_cliente.eh_erro_tls("ConnectError: fora do ar") is False
+
+
+def test_reconhece_protocolo_divergente():
+    assert tls_cliente.eh_erro_protocolo_tls("[SSL: WRONG_VERSION_NUMBER] wrong version number") is True
+    assert tls_cliente.eh_erro_protocolo_tls("EOF occurred in violation of protocol") is True
+    assert tls_cliente.eh_erro_protocolo_tls("[SSL: CERTIFICATE_VERIFY_FAILED]") is False
+    assert tls_cliente.eh_erro_protocolo_tls("ConnectError: fora do ar") is False

@@ -154,6 +154,8 @@ class Api:
         self.ultimo_erro: str = ""
         # D-LAN-02: distingue falha de certificado das demais (RF-LAN-27).
         self.ultimo_erro_tls: bool = False
+        # HTTP x HTTPS desencontrados (versões diferentes estação/servidor).
+        self.ultimo_erro_protocolo: bool = False
 
     @property
     def base_url_display(self) -> str:
@@ -1071,10 +1073,12 @@ class Api:
 
     def testar_comunicacao(self) -> bool:
         self.ultimo_erro_tls = False
+        self.ultimo_erro_protocolo = False
         try:
             resp = self._cliente.get("/health", timeout=3.0)
             return resp.status_code == 200
         except httpx.HTTPError as exc:
+            self.ultimo_erro_protocolo = tls_cliente.eh_erro_protocolo_tls(str(exc))
             self.ultimo_erro_tls = tls_cliente.eh_erro_tls(str(exc))
             return False
 

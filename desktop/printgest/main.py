@@ -21,6 +21,11 @@ from printgest.core.logging_app import configurar_logging, mascarar
 from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.core.sessao import carregar_sessao, limpar_sessao, salvar_sessao
 from printgest.core.tarefas import rodar
+from printgest.core.tls_cliente import (
+    MENSAGEM_PROTOCOLO,
+    eh_erro_protocolo_tls,
+    eh_erro_tls,
+)
 from printgest.ui.ativacao import AtivacaoWindow
 from printgest.ui.conexao import ConexaoWindow
 from printgest.ui.login import LoginWindow
@@ -345,8 +350,19 @@ class _Roteador:
         caixa.setIcon(QMessageBox.Icon.Critical)
         caixa.setWindowTitle("Local API Service indisponível")
         caixa.setText("Não foi possível consultar o estado da licença.")
+        if eh_erro_protocolo_tls(msg):
+            # Estação e servidor em protocolos diferentes: o erro cru do
+            # OpenSSL não ajuda ninguém — a ação é atualizar os dois lados.
+            detalhe = MENSAGEM_PROTOCOLO
+        elif eh_erro_tls(msg):
+            detalhe = (
+                "O certificado do servidor não pôde ser validado. Confira o "
+                "certificado/PIN instalados nesta estação."
+            )
+        else:
+            detalhe = mensagem_segura(msg)
         caixa.setInformativeText(
-            f"{mensagem_segura(msg)}\n\nVerifique se o daemon "
+            f"{detalhe}\n\nVerifique se o daemon "
             f"({self._api.base_url_display}) "
             "está em execução e tente novamente."
         )
