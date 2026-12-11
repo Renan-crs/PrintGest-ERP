@@ -50,6 +50,9 @@ _MARCADORES_PROTOCOLO = (
     "wrong version number",
     "eof occurred in violation",
     "unexpected eof",
+    # Direção inversa (cliente HTTP puro contra servidor HTTPS): o uvicorn
+    # fecha a conexão no meio do handshake e o httpcore resume assim.
+    "server disconnected without sending a response",
 )
 
 

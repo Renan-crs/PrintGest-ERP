@@ -93,12 +93,13 @@ def saude(timeout: float = 1.0) -> bool:
             logger.debug("OSError ao acessar health endpoint: %s", e)
         return _porta_aberta(url, timeout)
     except httpx.HTTPError as e:
-        # Protocolo desencontrado (TLS x HTTP): porta aberta NÃO significa
-        # daemon saudável — é daemon de outra versão no ar. Sem fallback TCP:
-        # `garantir` encerra o processo da porta e sobe o empacotado.
+        # Protocolo desencontrado (TLS x HTTP, nas duas direções): porta
+        # aberta NÃO significa daemon saudável — é daemon de outra versão no
+        # ar. Sem fallback TCP: `garantir` encerra o processo da porta e sobe
+        # o empacotado, que fala o protocolo configurado nesta instalação.
         from printgest.core.tls_cliente import eh_erro_protocolo_tls
 
-        if eh_erro_protocolo_tls(str(e)):
+        if eh_erro_protocolo_tls(str(e)) or isinstance(e, httpx.RemoteProtocolError):
             logger.debug("Health check com protocolo divergente: %s", e)
             return False
         # Conexao recusada ou timeout - verificar porta como fallback

@@ -9,6 +9,22 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.9] - 2026-12-11 — Divergência HTTP×HTTPS nos dois sentidos (beta)
+
+### Corrigido
+
+- **Cliente HTTP puro contra servidor HTTPS** (`Server disconnected without
+  sending a response`): a frase passa a ser reconhecida como divergência de
+  protocolo (antes caía no fallback TCP da sonda e parecia "daemon saudável",
+  estourando depois como traceback opaco no validar sessão). A sonda não usa
+  mais fallback TCP para `RemoteProtocolError`; telas mostram a mensagem
+  acionável de atualizar estação/servidor para a mesma versão.
+
+### Validação (beta)
+
+- Desktop: `test_daemon`/`test_tls_cliente`/`test_conexao*` verdes
+  (45 focados), incluindo o caso da desconexão sem resposta.
+
 ## [0.6.8] - 2026-12-11 — Protocolo TLS desencontrado (diagnóstico e correção)
 
 ### Corrigido
