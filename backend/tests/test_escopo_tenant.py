@@ -136,6 +136,8 @@ def _limpar(db, empresas, filiais, usuarios) -> None:
         f"DELETE FROM cartao_checklist WHERE cartao_id IN (SELECT id FROM cartao WHERE filial_id IN ({fil}))",
         f"DELETE FROM cartao_comentario WHERE cartao_id IN (SELECT id FROM cartao WHERE filial_id IN ({fil}))",
         f"DELETE FROM cartao WHERE filial_id IN ({fil})",
+        # RN2 semeia quadro/listas ao criar a OS — apagar antes da filial.
+        f"DELETE FROM quadro WHERE filial_id IN ({fil})",
         f"DELETE FROM usuario WHERE filial_id IN ({fil}) OR id IN ({usr})",
         f"DELETE FROM filial WHERE id IN ({fil})",
         f"DELETE FROM empresa WHERE id IN ({_lista(empresas)})",
