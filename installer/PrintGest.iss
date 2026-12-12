@@ -13,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.10"
+  #define VersaoApp "0.6.11"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -25,6 +25,7 @@
 ; a identidade. Maquinas com o antigo pacote Estacao devem desinstalar antes.
 AppId={{9B3D4C0E-6D2A-4D47-8C11-3C79AB5F01A4}
 DefaultDirName={pf}\PrintGest
+UsePreviousAppDir=no
 DefaultGroupName=PrintGest ERP
 AppName={#NomeExibicao}
 AppVersion={#VersaoApp}

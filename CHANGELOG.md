@@ -9,6 +9,22 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.11] - 2026-12-11 — Upgrade força Program Files (beta)
+
+### Corrigido
+
+- **Upgrade podia reaproveitar o diretório antigo em AppData**: sem
+  `UsePreviousAppDir=no`, o Inno Setup detecta a instalação anterior
+  por-usuário e mantém seu `AppDir` apesar do novo `DefaultDirName` em
+  Program Files — a máquina seguia executando o binário antigo. Agora o
+  upgrade instala sempre em `{pf}\PrintGest` (x64), migrando `.env` e
+  certificado/PIN da pasta antiga em AppData (comportamento da 0.6.6).
+
+### Validação (beta)
+
+- Validador do instalador OK (compilação do `[Code]` no ISCC + asserção
+  `UsePreviousAppDir=no`).
+
 ## [0.6.10] - 2026-12-11 — PostgreSQL local operacional (PDV offline)
 
 ### Corrigido (premissa do sistema)

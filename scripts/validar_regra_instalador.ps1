@@ -130,6 +130,7 @@ if ($empacotar -notmatch '"PRINTGEST_PG_EMBARCADO"\s*=\s*"true"') {
 
 # 8bb) Program Files (0.6.6+): instalacao por maquina com dados migrados de AppData.
 Exigir 'instalador nao usa mais Program Files' 'DefaultDirName=\{pf\}\\PrintGest'
+Exigir 'upgrade pode reutilizar o AppDir antigo (AppData)' 'UsePreviousAppDir=no'
 Exigir 'instalador nao roda elevado (admin)' 'PrivilegesRequired=admin'
 Exigir 'dados mutaveis sem ACL users-modify' 'users-modify'
 Exigir 'migracao do .env antigo (AppData) ausente' 'MigrarEnvAntigo'
