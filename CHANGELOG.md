@@ -9,6 +9,44 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.16] - 2026-12-12 — P0 de segurança: tenant fail-closed e PG embarcado fechado
+
+### Corrigido
+
+- **Tenant fail-closed para banco remoto**: com `PRINTGEST_DATABASE_URL`
+  apontando fora do loopback e sem CNPJ resolvido (`.env` → cofre local), o
+  daemon **não sobe** e login/primeiro-acesso/sessões são recusados com o 401
+  genérico. Acaba o modo legado que buscava o login global no Neon
+  compartilhado (autenticava usuário de qualquer gráfica e resolvia
+  homônimos para a demo). `dev`/`test` e banco loopback não são afetados.
+  ⚠️ Antes de atualizar um servidor ainda no Neon: preencha o CNPJ no wizard
+  (modo Servidor) ou confirme `licenca.dat` do cofre no perfil do daemon —
+  sem tenant resolvido a API não inicia (mensagem no `printgest-api.log`).
+- **PostgreSQL embarcado fechado**: cluster novo nasce com SCRAM-SHA-256 e
+  senha aleatória por instalação (cofre DPAPI local `postgres.dat`); cluster
+  legado em `trust` é migrado na primeira subida (ALTER ROLE + pg_hba +
+  reload). Nada de conexão local sem senha. A pasta `postgres\` do instalador
+  (dados, logs, dumps de segurança) passa a ter ACL restrita a
+  SYSTEM/Administradores/usuário instalador (`icacls /T`), em vez de
+  `users-modify`.
+- **Template do pacote sem a api_key do RedGest**: `empacotar.ps1` exclui
+  `PRINTGEST_REDGEST_API_KEY` do `config-servidor.txt` embutido no Setup
+  (qualquer portador do instalador extraía a chave). Contrato C passa a ser
+  provisionado por instalação após o install, pelo suporte.
+- Senha de banco fora de argv: `pg_dump` do backup local, `psql`/`pg_restore`
+  da migração Neon→local e do `_garantir_banco` recebem a credencial por
+  `PGPASSWORD` no ambiente, nunca na linha de comando do processo.
+
+### Validação (beta)
+
+- Unitários novos/atualizados (fail-closed, initdb SCRAM+pwfile, upgrade de
+  cluster trust, fluxo da migração) verdes; ruff check/format e mypy verdes
+  (115 arquivos); validador do instalador OK (inclui compilação ISCC e
+  asserções de ACL/template).
+- E2E reais: upgrade de cluster `trust` de dev (ALTER+pg_hba+reload, conexão
+  sem senha recusada) e cluster novo via `--pwfile` em pasta temporária
+  (banco criado e acessível só com a senha do cofre).
+
 ## [0.6.15] - 2026-12-12 — Migração assistida Neon → PostgreSQL embarcado
 
 ### Verificado

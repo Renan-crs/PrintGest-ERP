@@ -293,6 +293,11 @@ async def _loop_banco() -> None:
 async def lifespan(_: FastAPI):
     # P17: falha cedo quando defaults de desenvolvimento estão ativos em produção.
     settings.validar_producao()
+    # P0 fail-closed (fora do try degradado): banco remoto sem tenant
+    # resolvido não sobe — nada de modo legado global no Neon compartilhado.
+    from app.services.tenants import exigir_tenant_para_banco_remoto
+
+    exigir_tenant_para_banco_remoto()
     tarefa_banco = asyncio.create_task(_loop_banco())
     try:
         # Aplica migrations pendentes (idempotente) — evita drift de schema do banco.

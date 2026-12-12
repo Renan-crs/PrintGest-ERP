@@ -5,9 +5,10 @@ deixa o banco pronto para o Local API Service — o usuário final não configur
 nada de banco (PRD §5: instalação única, sem configuração manual). A sequência
 é idempotente e roda no início do `run_server.py` (exe congelado):
 
-1. `initdb` quando `<raiz>\data` não tem `PG_VERSION` — superusuário, locale e
-   encoding iguais ao `scripts/setup_postgres.ps1` usado em dev
-   (locale C, UTF8, `-A trust`, escuta só em 127.0.0.1).
+1. `initdb` quando `<raiz>\data` não tem `PG_VERSION` — locale C, UTF8,
+   autenticação SCRAM-SHA-256 com senha aleatória por instalação (guardada
+   no cofre DPAPI local, `cofre_postgres`), escuta só em 127.0.0.1. Clusters
+   legados em `trust` são fechados na primeira subida (ALTER ROLE + pg_hba).
 2. `pg_ctl start` se o cluster não estiver no ar (porta e endereço vindos do
    `database_url`; log em `<raiz>\postgres.log`).
 3. Espera `pg_isready` aceitar conexões (subida a frio pode levar segundos).
@@ -20,12 +21,15 @@ carrega a chave); em desenvolvimento o flag fica desligado e nada roda.
 from __future__ import annotations
 
 import logging
+import os
 import re
+import secrets
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from app.core.config import settings
 
@@ -74,7 +78,7 @@ def raiz_do_postgres() -> Path:
     return Path(__file__).resolve().parents[3] / ".dev" / "postgres"
 
 
-def _rodar(comando: list[str], etapa: str) -> str:
+def _rodar(comando: list[str], etapa: str, *, env: dict[str, str] | None = None) -> str:
     """Executa uma ferramenta do PostgreSQL; devolve a saída ou explode alto."""
     resultado = subprocess.run(
         [str(c) for c in comando],
@@ -82,6 +86,7 @@ def _rodar(comando: list[str], etapa: str) -> str:
         text=True,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         check=False,
+        env=env,
     )
     if resultado.returncode != 0:
         detalhe = (resultado.stdout or "") + (resultado.stderr or "")
@@ -102,7 +107,7 @@ def _no_ar(bin_dir: Path, data_dir: Path) -> bool:
     return resultado.returncode == 0
 
 
-def _inicializar(bin_dir: Path, data_dir: Path, usuario: str) -> None:
+def _inicializar(bin_dir: Path, data_dir: Path, usuario: str, pwfile: Path) -> None:
     logger.info("Primeira execução: inicializando o banco local (initdb)...")
     _rodar(
         [
@@ -114,7 +119,8 @@ def _inicializar(bin_dir: Path, data_dir: Path, usuario: str) -> None:
             "--locale=C",
             "--encoding=UTF8",
             "-A",
-            "trust",
+            "scram-sha-256",
+            f"--pwfile={pwfile}",
         ],
         "initdb",
     )
@@ -185,9 +191,10 @@ def _aguardar(bin_dir: Path, host: str, porta: int) -> None:
 
 
 def _garantir_banco(
-    bin_dir: Path, host: str, porta: int, usuario: str, banco: str
+    bin_dir: Path, host: str, porta: int, usuario: str, banco: str, senha: str = ""
 ) -> None:
     psql = bin_dir / "psql.exe"
+    env = {**os.environ, "PGPASSWORD": senha} if senha else None
     existe = _rodar(
         [
             psql,
@@ -203,6 +210,7 @@ def _garantir_banco(
             f"SELECT 1 FROM pg_database WHERE datname = '{banco}'",
         ],
         "psql",
+        env=env,
     ).strip()
     if existe != "1":
         logger.info("Criando o banco de dados '%s'...", banco)
@@ -221,14 +229,119 @@ def _garantir_banco(
                 f'CREATE DATABASE "{banco}" OWNER "{usuario}"',
             ],
             "CREATE DATABASE",
+            env=env,
         )
 
 
-def garantir_postgres(url: str | None = None) -> None:
+def _senha_salva() -> str:
+    from app.core import cofre_postgres
+
+    return cofre_postgres.ler()
+
+
+def _salvar_senha(senha: str) -> None:
+    from app.core import cofre_postgres
+
+    cofre_postgres.guardar(senha)
+
+
+def _gerar_senha() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def _ident(nome: str) -> str:
+    return '"' + nome.replace('"', '""') + '"'
+
+
+def _url_com_senha(url: str, senha: str) -> str:
+    """URL loopback com a senha efetiva (forma driver preservada)."""
+    partes = urlsplit(url)
+    usuario = quote(unquote(partes.username or "printgest"), safe="")
+    host = partes.hostname or "127.0.0.1"
+    netloc = f"{usuario}:{quote(senha, safe='')}@{host}"
+    if partes.port:
+        netloc += f":{partes.port}"
+    return urlunsplit(partes._replace(netloc=netloc))
+
+
+def _aplicar_senha_efetiva(url_base: str, senha: str) -> str:
+    """Aponta `settings`/ambiente para a senha real e devolve a URL efetiva.
+
+    Roda antes da criação do engine (`app.db` só é importado depois, no
+    `run_server`), então o pool já nasce com a credencial SCRAM certa.
+    """
+    efetiva = _url_com_senha(url_base, senha)
+    settings.database_url = efetiva
+    os.environ["PRINTGEST_DATABASE_URL"] = efetiva
+    return efetiva
+
+
+def _hba_usa_trust(data_dir: Path) -> bool:
+    hba = data_dir / "pg_hba.conf"
+    if not hba.exists():
+        return False
+    for linha in hba.read_text(encoding="utf-8", errors="replace").splitlines():
+        texto = linha.split("#", 1)[0].strip()
+        if texto and texto.split()[-1] == "trust":
+            return True
+    return False
+
+
+def _fechar_cluster_trust(
+    bin_dir: Path,
+    data_dir: Path,
+    host: str,
+    porta: int,
+    usuario: str,
+    senha_nova: str,
+) -> None:
+    """Cluster pré-P0 (trust): define a senha SCRAM e fecha o pg_hba.
+
+    A conexão do `ALTER ROLE` ainda entra pelo trust vigente; depois o
+    pg_hba é reescrito e recarregado. Chamador garante o servidor no ar.
+    """
+    literal = "'" + senha_nova.replace("'", "''") + "'"
+    _rodar(
+        [
+            bin_dir / "psql.exe",
+            "-h",
+            host,
+            "-p",
+            str(porta),
+            "-d",
+            "postgres",
+            "-U",
+            usuario,
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-tAc",
+            f"ALTER ROLE {_ident(usuario)} PASSWORD {literal}",
+        ],
+        "ALTER ROLE (fechar trust)",
+    )
+    hba = data_dir / "pg_hba.conf"
+    linhas: list[str] = []
+    for linha in hba.read_text(encoding="utf-8", errors="replace").splitlines():
+        texto = linha.split("#", 1)[0]
+        linhas.append(
+            re.sub(r"\btrust\b", "scram-sha-256", texto) + linha[len(texto) :]
+        )
+    hba.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    _rodar(
+        [bin_dir / "pg_ctl.exe", "reload", "-D", data_dir],
+        "pg_ctl reload",
+    )
+    logger.info("PostgreSQL local fechado com SCRAM (cluster legado migrado).")
+
+
+def garantir_postgres(url: str | None = None) -> str:
     """Deixa o PostgreSQL embarcado no ar com o banco da URL criado.
 
     `url` permite preparar o cluster para um destino loopback específico
     (migração Neon→local, onde a URL vigente ainda aponta para a origem).
+    Devolve a URL efetiva (com a senha SCRAM por instalação já aplicada em
+    `settings`/ambiente). A senha fica no cofre DPAPI local — nunca no
+    template nem derivada de valor público.
     """
     raiz = raiz_do_postgres()
     bin_dir = raiz / "pgsql" / "bin"
@@ -239,12 +352,43 @@ def garantir_postgres(url: str | None = None) -> None:
         )
     data_dir = raiz / "data"
     log = raiz / "postgres.log"
-    host, porta, usuario, banco = _partes_url(url)
+    url_base = url or settings.database_url
+    host, porta, usuario, banco = _partes_url(url_base)
 
-    if not (data_dir / "PG_VERSION").exists():
-        _inicializar(bin_dir, data_dir, usuario)
+    senha = _senha_salva()
+    cluster_existe = (data_dir / "PG_VERSION").exists()
+    if not cluster_existe:
+        if not senha:
+            senha = _gerar_senha()
+            _salvar_senha(senha)
+        fd, nome_tmp = tempfile.mkstemp(prefix="printgest-pw-", dir=str(raiz))
+        pwfile = Path(nome_tmp)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(senha + "\n")
+            _inicializar(bin_dir, data_dir, usuario, pwfile)
+        finally:
+            pwfile.unlink(missing_ok=True)
     if not _no_ar(bin_dir, data_dir):
         _iniciar(bin_dir, data_dir, log, host, porta)
     _aguardar(bin_dir, host, porta)
-    _garantir_banco(bin_dir, host, porta, usuario, banco)
+    if cluster_existe and _hba_usa_trust(data_dir):
+        if not senha:
+            senha = _gerar_senha()
+            _salvar_senha(senha)
+        _fechar_cluster_trust(bin_dir, data_dir, host, porta, usuario, senha)
+    if not senha:
+        # Cluster SCRAM sem cofre legível: a senha da URL é a única pista.
+        senha = unquote(urlsplit(url_base).password or "")
+        if senha:
+            _salvar_senha(senha)
+    if not senha:
+        raise RuntimeError(
+            "A senha do PostgreSQL local não foi encontrada no cofre desta "
+            "máquina. Restaure o arquivo postgres.dat do cofre ou peça ao "
+            "suporte para redefinir a senha do cluster."
+        )
+    url_efetiva = _aplicar_senha_efetiva(url_base, senha)
+    _garantir_banco(bin_dir, host, porta, usuario, banco, senha)
     logger.info("PostgreSQL embarcado pronto em %s:%s/%s.", host, porta, banco)
+    return url_efetiva

@@ -61,6 +61,16 @@ def _autenticar(token: str, db: Session) -> Usuario:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuário inativo ou inexistente.",
         )
+    # P0 fail-closed: sessão pré-existente também não atravessa a remoção
+    # do tenant num banco remoto (o daemon nem sobe nesse estado; isto cobre
+    # o estado resolvido em runtime, ex.: cofre apagado com o serviço no ar).
+    from app.services import tenants as _tenants
+
+    if _tenants.banco_remoto_sem_tenant():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sessão inválida. Faça login novamente.",
+        )
     # A2: o bloqueio por tentativas precisa valer em TEMPO REAL também para
     # sessões já abertas. Antes, `verificar_bloqueio` só rodava no login — um
     # usuário bloqueado enquanto estava logado continuava usando o sistema até

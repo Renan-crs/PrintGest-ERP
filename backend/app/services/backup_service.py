@@ -14,9 +14,11 @@ disponível no servidor. Aqui expomos o comando seguro e registramos o resultado
 
 from __future__ import annotations
 
+import os
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -172,7 +174,15 @@ def executar_backup(db: Session, *, filial_id: int, usuario_id: int) -> dict:
 
     url = settings.database_url
     # psycopg/SQLAlchemy → URL aceita pelo pg_dump (sem o driver '+psycopg').
-    url_cli = url.replace("postgresql+psycopg://", "postgresql://", 1)
+    # A senha vai por PGPASSWORD no ambiente, nunca no argv (linha de comando
+    # do processo é legível por outras ferramentas locais).
+    partes = urlsplit(url.replace("postgresql+psycopg://", "postgresql://", 1))
+    host = partes.hostname or ""
+    netloc = f"{host}:{partes.port}" if partes.port else host
+    if partes.username:
+        netloc = f"{partes.username}@{netloc}"
+    url_cli = urlunsplit(partes._replace(netloc=netloc))
+    ambiente = {**os.environ, "PGPASSWORD": unquote(partes.password or "")}
     binario = _pg_bin() / "pg_dump.exe"
     try:
         comando = [str(binario), "-Fc", "-f", str(arquivo), url_cli]
@@ -183,6 +193,7 @@ def executar_backup(db: Session, *, filial_id: int, usuario_id: int) -> dict:
             timeout=600,
             check=False,  # código de retorno é inspecionado logo abaixo
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env=ambiente,
         )
         ok = processo.returncode == 0 and arquivo.exists()
         tamanho = arquivo.stat().st_size if arquivo.exists() else None

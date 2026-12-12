@@ -13,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.15"
+  #define VersaoApp "0.6.16"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -632,6 +632,28 @@ begin
     Log('PrintGest: NAO foi possivel restringir a ACL de ' + Caminho + '.');
 end;
 
+{ A pasta do PostgreSQL embarcado guarda TODOS os dados (data/ com os hashes
+  de senha, logs e dumps de seguranca): users-modify a deixaria legivel por
+  qualquer usuario local. Restringe a arvore inteira a SYSTEM, Administradores
+  e ao usuario instalador (o mesmo perfil que roda o daemon). Best-effort. }
+procedure RestringirPastaPostgres;
+var
+  Codigo: Integer;
+  Pasta: String;
+begin
+  Pasta := ExpandConstant('{app}\postgres');
+  if not DirExists(Pasta) then
+    Exit;
+  if Exec(ExpandConstant('{sys}\icacls.exe'),
+    '"' + Pasta + '" /inheritance:r /grant:r ' +
+    '*S-1-5-18:F *S-1-5-32-544:F "' + ExpandConstant('{username}') + ':F" /T /C',
+    '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+    Log('PrintGest: ACL da pasta do PostgreSQL restrita a SYSTEM/Admin/' +
+      ExpandConstant('{username}') + ' (codigo ' + IntToStr(Codigo) + ').')
+  else
+    Log('PrintGest: NAO foi possivel restringir a ACL da pasta do PostgreSQL.');
+end;
+
 { Migracao AppData -> Program Files (0.6.6+): copia o .env da instalacao
   antiga por-usuario quando a nova ainda nao tem um. Nunca sobrescreve. }
 function MigrarEnvAntigo(const NovoArquivo, AntigoArquivo: String): Boolean;
@@ -701,6 +723,10 @@ begin
   Template := ExpandConstant('{app}\PrintGestAPI\config-servidor.txt');
   EnvApiPath := ExpandConstant('{app}\PrintGestAPI\.env');
   EnvPath := ExpandConstant('{app}\PrintGest\.env');
+
+  { A arvore do PG embarcado (data/logs/dumps) nao fica legivel a qualquer
+    usuario local: so SYSTEM/Admin/usuario instalador (ver RestringirPastaPostgres). }
+  RestringirPastaPostgres;
 
   if ModoEstacaoFinal then
   begin

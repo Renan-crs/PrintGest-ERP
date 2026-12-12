@@ -137,6 +137,13 @@ Exigir 'migracao do .env antigo (AppData) ausente' 'MigrarEnvAntigo'
 Exigir 'ACL do .env nao e restringida apos a instalacao' 'RestringirEnv'
 Exigir 'restricao do .env nao usa icacls' 'icacls\.exe'
 
+# 8bb2) P0 — pasta de dados do PostgreSQL embarcado restrita (data/ tem os
+#       hashes) e api_key do RedGest fora do template embutido no Setup.
+Exigir 'ACL da pasta do PostgreSQL nao e restringida' 'RestringirPastaPostgres'
+if ($empacotar -notmatch 'EMPRESA_FILIAL_NOME\|REDGEST_API_KEY') {
+  $falhas += 'empacotar.ps1 nao exclui REDGEST_API_KEY do template do pacote'
+}
+
 # 8bc) Reinstalacao (login nao reconhecido): o wizard do SERVIDOR pede o CNPJ
 #      da empresa e grava PRINTGEST_EMPRESA_CNPJ no .env quando preenchido.
 #      Sem isso, instalacao limpa nascia sem inquilino (cofre/demo) ou com o

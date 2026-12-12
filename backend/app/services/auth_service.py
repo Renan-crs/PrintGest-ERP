@@ -27,6 +27,14 @@ _STATUS_PRIMEIRO_ACESSO = status.HTTP_407_PROXY_AUTHENTICATION_REQUIRED
 
 def login(db: Session, login_input: str, senha: str) -> tuple[str, datetime, Usuario]:
     agora = datetime.now(UTC)
+    # P0 fail-closed: banco remoto sem tenant resolvido nunca autentica no
+    # modo legado global. Mesma resposta do "não existe" (com hash neutro).
+    if tenants.banco_remoto_sem_tenant():
+        verify_password(senha, _HASH_NEUTRO)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Usuário ou senha inválidos.",
+        )
     # Multi-tenant: o login busca DENTRO do inquilino desta instalação — o
     # mesmo 'admin' pode existir em gráficas distintas do banco compartilhado.
     usuario = tenants.usuario_por_login(db, login_input)
@@ -87,6 +95,11 @@ def primeiro_acesso(
     db: Session, login: str, nova_senha: str, usuario_id: int | None = None
 ) -> tuple[str, datetime, Usuario]:
     """Completa o primeiro acesso: define senha e devolve token de sessão."""
+    if tenants.banco_remoto_sem_tenant():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Login não encontrado ou já possui senha definida.",
+        )
     agora = datetime.now(UTC)
     if usuario_id:
         usuario = db.get(Usuario, usuario_id)

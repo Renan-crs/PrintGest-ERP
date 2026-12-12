@@ -139,6 +139,27 @@ def _url_com_banco(url_cli: str, banco: str) -> str:
     return urlunsplit(urlsplit(url_cli)._replace(path=f"/{banco}"))
 
 
+def _url_sem_senha(url_cli: str) -> str:
+    """Mesma URL sem a senha — subprocessos recebem a senha por PGPASSWORD."""
+    partes = urlsplit(url_cli)
+    host = partes.hostname or ""
+    netloc = host
+    if partes.port:
+        netloc = f"{host}:{partes.port}"
+    if partes.username:
+        netloc = f"{partes.username}@{netloc}"
+    return urlunsplit(partes._replace(netloc=netloc))
+
+
+def _env_com_senhas(segredos: tuple[str, ...]) -> dict[str, str]:
+    ambiente = dict(os.environ)
+    for segredo in segredos:
+        senha = urlsplit(segredo).password
+        if senha:
+            ambiente["PGPASSWORD"] = senha
+    return ambiente
+
+
 def _ident(nome: str) -> str:
     return '"' + nome.replace('"', '""') + '"'
 
@@ -192,6 +213,7 @@ def _executar(
         timeout=900,
         check=False,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        env=_env_com_senhas(segredos),
     )
     if resultado.returncode != 0:
         detalhe = _mascarar((resultado.stderr or "")[-1500:], *segredos)
@@ -212,7 +234,7 @@ def _psql(
             "-v",
             "ON_ERROR_STOP=1",
             "-d",
-            url_manutencao,
+            _url_sem_senha(url_manutencao),
             "-tAc",
             sql,
         ],
@@ -501,7 +523,13 @@ def migrar_neon_para_local(
             "Feche o PrintGest/PrintGestAPI e execute a migração de novo."
         )
     bin_dir = _bin_dir()
-    garantir_postgres(destino_driver)
+    # O cluster pode trocar a senha nominal pela SCRAM da instalação; a URL
+    # efetiva devolvida é a que autentica nas etapas seguintes.
+    retorno = garantir_postgres(destino_driver)
+    if isinstance(retorno, str) and retorno:
+        destino_driver = retorno
+        destino_cli = _url_cli(destino_driver)
+        segredos = (origem_cli, destino_cli)
 
     url_manutencao = _url_com_banco(destino_cli, "postgres")
     existe = (
@@ -531,7 +559,7 @@ def migrar_neon_para_local(
                 "--schema=public",
                 "-f",
                 copia_seguranca,
-                destino_cli,
+                _url_sem_senha(destino_cli),
             ],
             segredos=segredos,
         )
@@ -566,7 +594,7 @@ def migrar_neon_para_local(
                         "--no-privileges",
                         "--exit-on-error",
                         "-d",
-                        destino_cli,
+                        _url_sem_senha(destino_cli),
                         copia_seguranca,
                     ],
                     segredos=segredos,

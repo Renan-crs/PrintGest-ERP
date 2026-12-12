@@ -92,6 +92,8 @@ def test_garantir_postgres_primeira_execucao(tmp_path, monkeypatch):
 
     monkeypatch.setattr(settings, "database_url", TESTE_URL)
     monkeypatch.setattr(settings, "pg_raiz", str(raiz))
+    monkeypatch.setattr(pg, "_senha_salva", lambda: "")
+    monkeypatch.setattr(pg, "_salvar_senha", lambda senha: None)
 
     chamadas: list[list[str]] = []
 
@@ -148,6 +150,8 @@ def test_garantir_postgres_cluster_ja_no_ar_pula_initdb_e_start(tmp_path, monkey
 
     monkeypatch.setattr(settings, "database_url", TESTE_URL)
     monkeypatch.setattr(settings, "pg_raiz", str(raiz))
+    monkeypatch.setattr(pg, "_senha_salva", lambda: "segredo-do-cofre")
+    monkeypatch.setattr(pg, "_salvar_senha", lambda senha: None)
 
     chamadas: list[list[str]] = []
 
@@ -225,6 +229,94 @@ def test_iniciar_falha_inclui_a_cauda_do_log(tmp_path, monkeypatch):
     monkeypatch.setattr(pg.subprocess, "run", run_fake)
     with pytest.raises(RuntimeError, match="porta em uso"):
         pg._iniciar(tmp_path, tmp_path, log, "127.0.0.1", 5433)
+
+
+def test_initdb_usa_scram_com_pwfile_e_apaga_o_arquivo(tmp_path, monkeypatch):
+    """P0: cluster novo nasce SCRAM com senha aleatória do cofre, sem trust."""
+    raiz = tmp_path / "postgres"
+    bin_dir = _instalar_binarios(raiz)
+    data_dir = raiz / "data"
+    salvas: list[str] = []
+    pwfile_conteudo: list[str] = []
+    pwfile_caminho: list[Path] = []
+
+    monkeypatch.setattr(settings, "database_url", TESTE_URL)
+    monkeypatch.setattr(settings, "pg_raiz", str(raiz))
+    monkeypatch.setattr(pg, "_senha_salva", lambda: "")
+    monkeypatch.setattr(pg, "_salvar_senha", salvas.append)
+
+    def run_fake(comando, **_):
+        ferramenta = Path(comando[0]).name
+        if ferramenta == "initdb.exe":
+            assert "scram-sha-256" in comando
+            assert "trust" not in comando
+            arg = next(c for c in comando if str(c).startswith("--pwfile="))
+            caminho = Path(arg.split("=", 1)[1])
+            pwfile_caminho.append(caminho)
+            pwfile_conteudo.append(caminho.read_text(encoding="utf-8").strip())
+            data_dir.mkdir(parents=True, exist_ok=True)
+            (data_dir / "PG_VERSION").write_text("16")
+            return _Resultado(rc=0)
+        if ferramenta == "pg_ctl.exe" and comando[1] == "status":
+            return _Resultado(rc=1)
+        if ferramenta == "pg_ctl.exe" and comando[1] == "start":
+            (data_dir / "postmaster.pid").write_text("no-ar")
+            return _Resultado(rc=0)
+        if ferramenta == "pg_isready.exe":
+            return _Resultado(rc=0)
+        if ferramenta == "psql.exe":
+            return _Resultado(rc=0, saida="1\n")
+        raise AssertionError(f"ferramenta inesperada: {ferramenta}")
+
+    monkeypatch.setattr(pg.subprocess, "run", run_fake)
+    pg.garantir_postgres()
+    assert bin_dir  # plano
+    assert salvas and pwfile_conteudo == salvas  # pwfile era a senha salva
+    assert not pwfile_caminho[0].exists()  # arquivo apagado apos o initdb
+
+
+def test_cluster_legado_trust_e_fechado_com_scram(tmp_path, monkeypatch):
+    """P0: cluster pré-existente em trust ganha senha, pg_hba SCRAM e reload."""
+    from urllib.parse import urlsplit
+
+    raiz = tmp_path / "postgres"
+    _instalar_binarios(raiz)
+    data_dir = raiz / "data"
+    data_dir.mkdir(parents=True)
+    (data_dir / "PG_VERSION").write_text("16")
+    (data_dir / "pg_hba.conf").write_text(
+        "local all all trust\nhost all all 127.0.0.1/32 trust\n", encoding="utf-8"
+    )
+    salvas: list[str] = []
+    alter_role: list[str] = []
+
+    monkeypatch.setattr(settings, "database_url", TESTE_URL)
+    monkeypatch.setattr(settings, "pg_raiz", str(raiz))
+    monkeypatch.setattr(pg, "_senha_salva", lambda: "")
+    monkeypatch.setattr(pg, "_salvar_senha", salvas.append)
+    monkeypatch.setattr(pg, "_no_ar", lambda bin_dir, d: True)
+    monkeypatch.setattr(pg, "_aguardar", lambda bin_dir, h, p: None)
+
+    def run_fake(comando, **_):
+        ferramenta = Path(comando[0]).name
+        texto = " ".join(str(c) for c in comando)
+        if ferramenta == "psql.exe" and "ALTER ROLE" in texto:
+            alter_role.append(texto)
+            return _Resultado(rc=0)
+        if ferramenta == "pg_ctl.exe" and "reload" in comando:
+            return _Resultado(rc=0)
+        if ferramenta == "psql.exe":
+            return _Resultado(rc=0, saida="1\n")
+        raise AssertionError(texto)
+
+    monkeypatch.setattr(pg.subprocess, "run", run_fake)
+    pg.garantir_postgres()
+
+    assert alter_role and salvas
+    hba = (data_dir / "pg_hba.conf").read_text(encoding="utf-8")
+    assert "scram-sha-256" in hba and "trust" not in hba
+    # A URL vigente passou a carregar a senha efetiva (engine nasce com ela).
+    assert urlsplit(settings.database_url).password == salvas[0]
 
 
 def test_banco_com_nome_invalido_e_recusado(tmp_path, monkeypatch):

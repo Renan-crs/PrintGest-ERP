@@ -192,6 +192,37 @@ def primeira_filial(db: Session) -> int | None:
     return db.query(Filial.id).order_by(Filial.id).limit(1).scalar()
 
 
+def banco_remoto_sem_tenant() -> bool:
+    """True quando o banco NÃO é loopback e nenhum tenant foi resolvido.
+
+    Nesse estado o daemon cairia no modo legado (busca global de login no
+    banco compartilhado — autentica usuário de qualquer gráfica e resolve
+    homônimos para a demo). Em produção isso é fail-closed: sem tenant
+    resolvido (`.env` → cofre), banco remoto não serve login nem dados.
+    `dev`/`test` ficam de fora (demo/testes locais intencionais).
+    """
+    from urllib.parse import urlsplit
+
+    if (settings.env or "").strip().lower() in {"dev", "test"}:
+        return False
+    host = (urlsplit(settings.database_url or "").hostname or "").lower()
+    if host in {"127.0.0.1", "localhost", "::1"}:
+        return False
+    return not cnpj_do_tenant()
+
+
+def exigir_tenant_para_banco_remoto() -> None:
+    """Falha a subida quando banco remoto está sem tenant resolvido (P0)."""
+    if banco_remoto_sem_tenant():
+        raise RuntimeError(
+            "Banco de dados remoto sem inquilino resolvido: defina "
+            "PRINTGEST_EMPRESA_CNPJ no .env deste servidor (ou ative a "
+            "licença para gravar o CNPJ no cofre local) e reinicie o "
+            "PrintGest. Sem isso, o login cairia no modo legado global do "
+            "banco compartilhado."
+        )
+
+
 def inquilino_configurado() -> bool:
     """True quando há CNPJ de inquilino configurado (modo multi-tenant)."""
     return bool(cnpj_do_tenant())

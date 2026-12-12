@@ -105,7 +105,7 @@ $apiChave = ""
     # Instalador UNIVERSAL: o CNPJ/razao da gráfica NÃO vai no .env embutido —
     # o assistente de instalação pergunta e grava no .env da instalação.
     $linhas = @(Get-Content $envBase | Where-Object {
-        $_ -notmatch '^\s*PRINTGEST_(PG_EMBARCADO|API_HOST|ENV|DATABASE_URL|EMPRESA_CNPJ|EMPRESA_RAZAO_SOCIAL|EMPRESA_FILIAL_NOME)\s*=' -and
+        $_ -notmatch '^\s*PRINTGEST_(PG_EMBARCADO|API_HOST|ENV|DATABASE_URL|EMPRESA_CNPJ|EMPRESA_RAZAO_SOCIAL|EMPRESA_FILIAL_NOME|REDGEST_API_KEY)\s*=' -and
         $_ -notmatch '^\s*#.*PRINTGEST_(PG_EMBARCADO|DATABASE_URL)'
     })
     
@@ -120,18 +120,17 @@ $apiChave = ""
         }
     }
     
+    # P0: a api_key NUNCA e embutida no template (o Setup e extraivel por
+    # qualquer portador). Contrato C recebe a chave por instalacao apos o
+    # install (linha no .env restrito ou cofre), pelo suporte.
     if ($contrato -eq "c" -and -not $apiChave) {
-        throw @"
-Contrato C exige PRINTGEST_REDGEST_API_KEY, e ela esta vazia.
-Preencha em installer\env.instalacao (copie do .example; esse nome e ignorado
-pelo git) - a validacao da chave de produto e assinada com essa credencial.
-Contrato B (CNPJ + codigo) NAO usa api_key e pode seguir sem ela.
-"@
+        Write-Host "  AVISO: Contrato C sem api_key na base - o pacote NAO a embute;"
+        Write-Host "         o suporte deve provisiona-la por instalacao apos o install."
     }
     if ($apiChave) {
-        Write-Host ("  ATENCAO: o pacote carrega a api_key do RedGest ({0}...{1})." -f $apiChave.Substring(0,5), $apiChave.Substring($apiChave.Length-3))
+        Write-Host "  api_key presente na base: EXCLUIDA do template do pacote (P0) - nao embutir."
     } else {
-        Write-Host "  api_key: AUSENTE do pacote (Contrato B nao precisa)."
+        Write-Host "  api_key: ausente da base (Contrato B nao precisa)."
     }
 
 # ------------------------------------------------------------ 1) limpeza
