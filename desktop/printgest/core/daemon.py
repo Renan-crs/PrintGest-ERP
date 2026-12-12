@@ -206,7 +206,7 @@ def garantir(
 
     logger = logging.getLogger("printgest.daemon")
 
-    if saude():
+    if saude(timeout=3.0):
         return True
     caminho = caminho_do_backend()
     if caminho is None:

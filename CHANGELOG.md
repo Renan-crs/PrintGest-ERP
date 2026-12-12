@@ -9,6 +9,28 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.12] - 2026-12-11 — Daemon se recupera ao voltar a rede (beta)
+
+### Corrigido
+
+- **Queda de rede com o daemon já no ar**: o modo degradado só era avaliado
+  no startup; quem subia online seguia com `/health` 200 e cada requisição
+  esperando timeout de conexão ao ficar offline — e, ao voltar a rede, o
+  estado não se recalibrava. Agora `_loop_banco` monitora o banco a cada
+  60 s nos dois sentidos (degrada e recupera sozinho, rodando
+  migrations/bootstrap só na transição de volta).
+- **Sonda do daemon mais paciente** (`timeout=3.0` na primeira checagem do
+  `garantir`) para não matar um daemon saudável sob carga.
+- **Instalador encerra o daemon com até 3 tentativas** (antes: uma) antes de
+  prosseguir/abortar — dispensa o "matar na mão" pelo Gerenciador de Tarefas
+  quando o watchdog ressuscita o processo entre o encerramento do desktop
+  e o da API.
+
+### Validação (beta)
+
+- Backend: ruff check/format e mypy verdes (113 arquivos); teste do monitor
+  de banco (`_checar_banco`) verde. Desktop: `test_daemon` verde (13).
+
 ## [0.6.11] - 2026-12-11 — Upgrade força Program Files (beta)
 
 ### Corrigido

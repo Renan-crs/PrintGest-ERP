@@ -45,6 +45,31 @@ def test_health_degradado_e_v1_barrado_quando_banco_indisponivel(client, monkeyp
     assert "banco" in resp.json()["detail"].lower()
 
 
+def test_checar_banco_reflete_disponibilidade(monkeypatch):
+    """Monitor contínuo: SELECT 1 ok -> True; exceção de conexão -> False."""
+    from app import main as main_mod
+
+    class _SessaoOk:
+        def execute(self, *_a, **_k):
+            return None
+
+        def close(self):
+            pass
+
+    class _SessaoFalha:
+        def execute(self, *_a, **_k):
+            raise RuntimeError("sem rede")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("app.db.SessionLocal", lambda: _SessaoOk())
+    assert main_mod._checar_banco() is True
+
+    monkeypatch.setattr("app.db.SessionLocal", lambda: _SessaoFalha())
+    assert main_mod._checar_banco() is False
+
+
 def test_reset_senha_por_admin_revoga_sessoes(client, admin_token):
     login = _login_unico("rst")
     senha = "senhaInicial1"

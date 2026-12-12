@@ -243,33 +243,57 @@ async def _loop_sync_agent() -> None:
         )
 
 
+def _checar_banco() -> bool:
+    """`SELECT 1` curto no banco operacional; `False` se não respondeu."""
+    from sqlalchemy import text
+
+    from app.db import SessionLocal
+
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        return True
+    except Exception:  # noqa: BLE001 - falha aqui é o dado, não exceção
+        return False
+    finally:
+        db.close()
+
+
 async def _loop_banco() -> None:
-    """Retenta migrations+bootstrap enquanto o banco estiver indisponível.
+    """Monitor contínuo do banco: liga/desliga o modo degradado sozinho.
 
-    Sem internet o Neon não responde e o startup não pode morrer: o daemon
-    fica no ar em modo degradado (health 503 + `/v1/*` barrado) e volta sozinho
-    quando a rede retornar, sem reiniciar o processo.
+    Cobre os dois sentidos: startup offline (migrations ainda não rodaram —
+    roda ao reconectar) e queda de rede com o daemon já no ar (o flag cai,
+    `/health` vira 503 e `/v1/*` responde 503 imediato em vez de cada
+    requisição esperar o timeout de conexão). Ao voltar, reconecta sem
+    reiniciar o processo.
     """
-    while not _BANCO_DISPONIVEL["ok"]:
+    while True:
         await asyncio.sleep(60)
-        try:
-            aplicar_migrations()
-            rodar_bootstrap()
-        except Exception:  # noqa: BLE001 - segue tentando a cada minuto
-            logger.warning("Banco ainda indisponível; nova tentativa em 60 s")
-            continue
-        _BANCO_DISPONIVEL["ok"] = True
-        from app.db import iniciar_keepalive
+        if _checar_banco():
+            if _BANCO_DISPONIVEL["ok"]:
+                continue
+            try:
+                aplicar_migrations()
+                rodar_bootstrap()
+            except Exception:  # noqa: BLE001 - segue tentando a cada minuto
+                logger.warning("Banco respondeu, mas migrations/bootstrap falharam")
+                continue
+            _BANCO_DISPONIVEL["ok"] = True
+            from app.db import iniciar_keepalive
 
-        iniciar_keepalive()
-        logger.info("Banco reconectado — daemon operacional novamente.")
+            iniciar_keepalive()
+            logger.info("Banco reconectado — daemon operacional novamente.")
+        elif _BANCO_DISPONIVEL["ok"]:
+            _BANCO_DISPONIVEL["ok"] = False
+            logger.warning("Banco indisponível (sem internet?) — modo degradado ativo.")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # P17: falha cedo quando defaults de desenvolvimento estão ativos em produção.
     settings.validar_producao()
-    tarefa_banco = None
+    tarefa_banco = asyncio.create_task(_loop_banco())
     try:
         # Aplica migrations pendentes (idempotente) — evita drift de schema do banco.
         aplicar_migrations()
@@ -281,7 +305,6 @@ async def lifespan(_: FastAPI):
             "degradado; reconexão automática em background."
         )
         _BANCO_DISPONIVEL["ok"] = False
-        tarefa_banco = asyncio.create_task(_loop_banco())
     # Mantém o banco (Neon) acordado: sem o ping, o scale-to-zero do compute
     # derrubava as conexões do pool após ~5 min parado e a primeira ação do
     # usuário esperava o cold start (lentidão ao salvar / sessão "perdida").
@@ -298,8 +321,7 @@ async def lifespan(_: FastAPI):
     tarefa_sync.cancel()
     tarefa_fechamento.cancel()
     tarefa_renovacao.cancel()
-    if tarefa_banco is not None:
-        tarefa_banco.cancel()
+    tarefa_banco.cancel()
 
 
 app = FastAPI(title=settings.app_name, version=settings.version, lifespan=lifespan)

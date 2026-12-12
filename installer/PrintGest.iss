@@ -13,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.11"
+  #define VersaoApp "0.6.12"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -135,30 +135,39 @@ const
 function EncerrarProcesso(const Nome: string): Boolean;
 var
   Codigo: Integer;
+  Tentativa: Integer;
 begin
-  if not Exec(ExpandConstant('{sys}\taskkill.exe'),
-    '/IM ' + Nome + ' /F', '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+  Result := False;
+  { Ate 3 tentativas: o watchdog do desktop pode ressuscitar o daemon entre
+    o encerramento do desktop e este passo, e o primeiro taskkill pode pegar
+    o processo ainda saindo. So desiste apos esgotar as tentativas. }
+  for Tentativa := 1 to 3 do
   begin
-    Log('PrintGest: taskkill NAO pode ser executado para ' + Nome + '.');
-    Result := False;
-    Exit;
-  end;
-  { 128 = "processo nao encontrado" — nao e falha. }
-  if Codigo = 128 then
-  begin
-    Log('PrintGest: ' + Nome + ' nao estava em execucao.');
-    Result := True;
-    Exit;
-  end;
-  if Codigo <> 0 then
-  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'),
+      '/IM ' + Nome + ' /F', '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+    begin
+      Log('PrintGest: taskkill NAO pode ser executado para ' + Nome + '.');
+      Exit;
+    end;
+    { 128 = "processo nao encontrado" — nao e falha. }
+    if Codigo = 128 then
+    begin
+      Log('PrintGest: ' + Nome + ' nao estava em execucao.');
+      Result := True;
+      Exit;
+    end;
+    if Codigo = 0 then
+    begin
+      Log('PrintGest: ' + Nome + ' encerrado (taskkill codigo 0).');
+      Result := True;
+      Exit;
+    end;
     Log('PrintGest: taskkill terminou com codigo ' + IntToStr(Codigo) +
-        ' para ' + Nome + ' — o processo pode ter continuado no ar.');
-    Result := False;
-    Exit;
+        ' para ' + Nome + ' (tentativa ' + IntToStr(Tentativa) + '/3).');
+    Sleep(700);
   end;
-  Log('PrintGest: ' + Nome + ' encerrado (taskkill codigo 0).');
-  Result := True;
+  Log('PrintGest: nao foi possivel encerrar ' + Nome +
+      ' apos 3 tentativas — o processo pode ter continuado no ar.');
 end;
 
 { Porta do daemon configurada no .env do servidor (padrao 8765). }
