@@ -105,7 +105,8 @@ $apiChave = ""
     # Instalador UNIVERSAL: o CNPJ/razao da gráfica NÃO vai no .env embutido —
     # o assistente de instalação pergunta e grava no .env da instalação.
     $linhas = @(Get-Content $envBase | Where-Object {
-        $_ -notmatch '^\s*PRINTGEST_(PG_EMBARCADO|API_HOST|ENV|DATABASE_URL|EMPRESA_CNPJ|EMPRESA_RAZAO_SOCIAL|EMPRESA_FILIAL_NOME)\s*='
+        $_ -notmatch '^\s*PRINTGEST_(PG_EMBARCADO|API_HOST|ENV|DATABASE_URL|EMPRESA_CNPJ|EMPRESA_RAZAO_SOCIAL|EMPRESA_FILIAL_NOME)\s*=' -and
+        $_ -notmatch '^\s*#.*PRINTGEST_(PG_EMBARCADO|DATABASE_URL)'
     })
     
     # Extrair DATABASE_URL se existir (apenas o valor, sem o nome da variável)
@@ -154,20 +155,29 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller falhou no backend." }
 } finally { Pop-Location }
 
-# Neon Database: PostgreSQL embarcado REMOVIDO (v0.3.4+)
+# PostgreSQL local operacional (premissa PDV offline): o servidor embarca o
+# PostgreSQL e sobe loopback; o Neon fica para backup/consolidacao. Instalacao
+# NOVA nasce local; instalacao existente preserva o .env (migracao de dados e
+# passo separado e explicito - nunca trocamos o banco por baixo do cliente).
+$pgOrigem = Join-Path $raiz ".dev\postgres\pgsql"
+$pgDestino = Join-Path $dist "postgres\pgsql"
+if (-not (Test-Path (Join-Path $pgOrigem "bin\pg_ctl.exe"))) {
+    throw "PostgreSQL embarcado nao encontrado em $pgOrigem - rode scripts\setup_postgres.ps1 antes do build."
+}
+if (Test-Path (Join-Path $dist "postgres")) { Remove-Item -Recurse -Force (Join-Path $dist "postgres") }
+Copy-Item -Recurse -Force $pgOrigem $pgDestino
+Write-Host "[3/4] PostgreSQL embarcado copiado para o pacote (offline-first)."
+
 # .env da instalacao (chaves fixas impostas pelo build):
 $forcadas = @{
-    "PRINTGEST_PG_EMBARCADO" = "false"
+    "PRINTGEST_PG_EMBARCADO" = "true"
     "PRINTGEST_API_HOST"     = "127.0.0.1"
     "PRINTGEST_ENV"          = "local"
     "PRINTGEST_TLS"          = "true"
 }
-# DATABASE_URL deve vir antes das outras variaveis - valor já limpo
-$dbUrlVar = if ($databaseUrl) {
-    "PRINTGEST_DATABASE_URL=$databaseUrl"
-} else {
-    ""
-}
+# Banco operacional local (loopback); credenciais do Neon NAO vao no template
+# de instalacao nova (backup/consolidacao usam credenciais proprias por filial).
+$dbUrlVar = "PRINTGEST_DATABASE_URL=postgresql+psycopg://printgest:printgest@127.0.0.1:5432/printgest"
 $conteudo = @($dbUrlVar) + $linhas + @(
     "",
     "# Instalacao empacotada (gerado por scripts/empacotar.ps1)",

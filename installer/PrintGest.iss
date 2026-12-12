@@ -1,8 +1,9 @@
 ; PrintGest ERP - instalador UNICO (Servidor ou Estacao escolhidos no wizard).
 ;
 ; Na instalacao o operador escolhe:
-;   SERVIDOR: desktop + Local API Service + .env do Neon (credenciais gravadas
-;             somente neste modo). Atende as estacoes da rede da grafica.
+;   SERVIDOR: desktop + Local API Service + PostgreSQL local embarcado
+;             (operacional offline; Neon só backup/consolidação). O .env do
+;             servidor é gravado somente neste modo. Atende as estações.
 ;   ESTACAO:  apenas o desktop; o assistente pede o endereco do servidor e
 ;             grava PRINTGEST_API_URL / PRINTGEST_MODO_ESTACAO no .env do
 ;             desktop. Nenhuma credencial do backend e gravada.
@@ -12,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.9"
+  #define VersaoApp "0.6.10"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -51,6 +52,8 @@ Name: "icone_area_trabalho"; Description: "Criar atalho na area de trabalho"; Gr
 [Dirs]
 ; Dados mutaveis sob o exe (logs, TLS, backups padrao): gravaveis pelos
 ; usuarios mesmo com os binarios em Program Files (somente leitura).
+; {app}\postgres gravavel: o initdb cria data/ e o postgres.log na 1a subida.
+Name: "{app}\postgres"; Permissions: users-modify
 Name: "{app}\PrintGestAPI\logs"; Permissions: users-modify
 Name: "{app}\PrintGestAPI\tls"; Permissions: users-modify
 Name: "{app}\PrintGestAPI\.dev\backups"; Permissions: users-modify
@@ -58,7 +61,8 @@ Name: "{app}\PrintGest\logs"; Permissions: users-modify
 
 [Files]
 ; Os DOIS binarios viajam no Setup; a decisao de gravar credenciais e do wizard.
-; PostgreSQL REMOVIDO - usando Neon em nuvem (v0.3.4)
+; PostgreSQL local embarcado (operacional offline; Neon = backup/consolidacao).
+Source: "..\build\dist\postgres\*"; DestDir: "{app}\postgres"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "data\*"
 ; NUNCA distribuir dados do cliente: .env (tenant/credenciais locais), cofres
 ; cifrados (licenca.dat/integracoes.dat) e dumps ficam FORA do pacote.
 ; `ignoreversion` preserva o que ja existe quando o arquivo e identico.

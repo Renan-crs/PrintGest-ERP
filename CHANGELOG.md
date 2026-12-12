@@ -9,6 +9,28 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.10] - 2026-12-11 — PostgreSQL local operacional (PDV offline)
+
+### Corrigido (premissa do sistema)
+
+- **PostgreSQL local volta a ser o banco operacional** (correção de premissa
+  que supersede o waiver "Neon operacional"): o instalador do servidor volta a
+  embarcar o PostgreSQL (`{app}\postgres`, loopback, `initdb` na primeira
+  subida) e instalações **novas** nascem com
+  `PRINTGEST_PG_EMBARCADO=true` + URL loopback — PDV/caixa/login operam sem
+  internet; o Neon fica para backup/consolidação (Sync Agent com backoff já
+  existente) e a licença tem a tolerância offline do RedGest.
+- **Instalações existentes não são trocadas silenciosamente**: o instalador
+  preserva o `.env` atual (quem está no Neon continua no Neon até a migração
+  de dados ser executada de forma explícita — trocar a URL sem migrar os
+  dados esvaziaria a operação). O diretório `postgres\data` nunca é apagado
+  pela desinstalação.
+
+### Validação (beta)
+
+- Build do instalador com a árvore `pgsql` embarcada; validador do instalador
+  OK (URLs/ACLs/migração e asserções do PostgreSQL embarcado).
+
 ## [0.6.9] - 2026-12-11 — Divergência HTTP×HTTPS nos dois sentidos (beta)
 
 ### Corrigido

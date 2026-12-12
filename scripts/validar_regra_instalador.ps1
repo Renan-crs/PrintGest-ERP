@@ -122,6 +122,12 @@ if ($empacotar -notmatch 'PRINTGEST_TLS') {
   $falhas += 'empacotar.ps1 nao grava PRINTGEST_TLS=true no template do servidor'
 }
 
+# 8ba) PostgreSQL local embarcado (premissa PDV offline): binarios no pacote.
+Exigir 'instalador nao embarca o PostgreSQL local' 'build\\dist\\postgres'
+if ($empacotar -notmatch '"PRINTGEST_PG_EMBARCADO"\s*=\s*"true"') {
+  $falhas += 'empacotar.ps1 nao grava PRINTGEST_PG_EMBARCADO=true no template do servidor'
+}
+
 # 8bb) Program Files (0.6.6+): instalacao por maquina com dados migrados de AppData.
 Exigir 'instalador nao usa mais Program Files' 'DefaultDirName=\{pf\}\\PrintGest'
 Exigir 'instalador nao roda elevado (admin)' 'PrivilegesRequired=admin'
