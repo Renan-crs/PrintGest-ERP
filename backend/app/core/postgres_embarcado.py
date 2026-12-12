@@ -35,17 +35,17 @@ TEMPO_LIMITE_SUBIDA_SEGUNDOS = 60
 _NOME_BANCO_VALIDO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-def _partes_url() -> tuple[str, int, str, str]:
+def _partes_url(url: str | None = None) -> tuple[str, int, str, str]:
     """(host, porta, usuário, banco) do `database_url` — fonte única da verdade.
 
     O cluster embarcado atende apenas a interface de loopback; uma URL
     apontando para outro host é erro de configuração, não algo para "corrigir".
     """
-    u = urlsplit(settings.database_url)
+    u = urlsplit(url or settings.database_url)
     if u.scheme.split("+")[0] != "postgresql":
         raise RuntimeError(
-            f"PRINTGEST_DATABASE_URL inesperado para o PostgreSQL embarcado: "
-            f"{settings.database_url!r}"
+            "PRINTGEST_DATABASE_URL inesperado para o PostgreSQL embarcado: "
+            f"scheme={u.scheme!r} (sem credenciais)."
         )
     host = u.hostname or ""
     if host not in {"127.0.0.1", "localhost", "::1"}:
@@ -224,8 +224,12 @@ def _garantir_banco(
         )
 
 
-def garantir_postgres() -> None:
-    """Deixa o PostgreSQL embarcado no ar com o banco da URL criado."""
+def garantir_postgres(url: str | None = None) -> None:
+    """Deixa o PostgreSQL embarcado no ar com o banco da URL criado.
+
+    `url` permite preparar o cluster para um destino loopback específico
+    (migração Neon→local, onde a URL vigente ainda aponta para a origem).
+    """
     raiz = raiz_do_postgres()
     bin_dir = raiz / "pgsql" / "bin"
     if not (bin_dir / "pg_ctl.exe").exists():
@@ -235,7 +239,7 @@ def garantir_postgres() -> None:
         )
     data_dir = raiz / "data"
     log = raiz / "postgres.log"
-    host, porta, usuario, banco = _partes_url()
+    host, porta, usuario, banco = _partes_url(url)
 
     if not (data_dir / "PG_VERSION").exists():
         _inicializar(bin_dir, data_dir, usuario)

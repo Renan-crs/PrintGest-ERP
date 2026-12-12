@@ -150,6 +150,36 @@ def main() -> None:
                 print(certificado.pin)
             return
 
+    # Migração assistida Neon operacional → PostgreSQL embarcado (suporte):
+    # cópia (COPY) do Neon + schema local + .env. Exige API parada e confirmação
+    # explícita --confirmar-recriar (o banco local é recriado). A URL da
+    # origem vem de PRINTGEST_NEON_URL_ORIGEM ou do .env vigente não-loopback
+    # — nenhuma credencial viaja no instalador. Ver migracao_neon.py.
+    if "--migrar-neon-para-local" in sys.argv[1:]:
+        from app.core.migracao_neon import migrar_neon_para_local
+
+        cnpj_argumento = next(
+            (a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--cnpj=")),
+            None,
+        )
+        caminho_env = (
+            Path(sys.executable).resolve().parent / ".env"
+            if getattr(sys, "frozen", False)
+            else Path.cwd() / ".env"
+        )
+        try:
+            resultado = migrar_neon_para_local(
+                caminho_env=caminho_env,
+                cnpj_explicito=cnpj_argumento,
+                confirmar="--confirmar-recriar" in sys.argv[1:],
+            )
+        except Exception:
+            logger.exception("Migração Neon → PostgreSQL embarcado FALHOU")
+            raise SystemExit(1) from None
+        logger.info("Migração Neon → PostgreSQL embarcado concluída: %s", resultado)
+        print(resultado)
+        return
+
     if settings.pg_embarcado:
         logger.info("Iniciando PostgreSQL embarcado...")
         from app.core.postgres_embarcado import garantir_postgres

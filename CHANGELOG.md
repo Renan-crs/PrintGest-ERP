@@ -9,6 +9,40 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.15] - 2026-12-12 — Migração assistida Neon → PostgreSQL embarcado
+
+### Verificado
+
+- **Não existe sincronização Neon → PG embarcado**: os usuários do cliente
+  estão em `public.usuario` no Neon operacional (verificado por tenant/filial,
+  com hash), mas o Sync Agent só **envia** o outbox local para o banco
+  consolidado (`consolidado.evento_sync`, projeto separado), a descida cobre
+  apenas mestres/resoluções e o PostgreSQL embarcado só nasce vazio
+  (initdb + migrations + bootstrap). Numa reinstalação limpa, por isso, o
+  login não era reconhecido no banco local.
+- O `pg_dump` embarcado (PostgreSQL 16) **não** despeja o Neon operacional
+  (PostgreSQL 18): `abortando por incompatibilidade de versão` — a migração
+  usa cópia via `COPY`/psycopg, independente de versão.
+
+### Adicionado
+
+- **Migração assistida explícita de suporte**
+  (`PrintGestAPI.exe --migrar-neon-para-local --confirmar-recriar --cnpj=<14>`):
+  recusa com a API no ar, faz dump de segurança do banco local atual, recria
+  o banco, cria o schema pelas migrations, copia as tabelas do Neon
+  (coluna a coluna, leitura na origem), reajusta as sequências, verifica
+  empresa/usuários do tenant e só então reescreve o `.env` para o banco
+  local — falha na cópia volta ao dump de segurança. Nenhuma credencial do
+  Neon viaja no instalador: a URL vem do ambiente do processo ou do `.env`
+  vigente não-loopback. Ver `docs/backup_restore.md`.
+
+### Validação (beta)
+
+- Testes unitários da migração (recusas, ordem segura, rollback) verdes;
+  ruff check/format e mypy verdes (114 arquivos). E2E real em banco local
+  descartável contra o Neon operacional: 57 tabelas / 227 linhas copiadas e
+  tenant conferido com usuário e hash no destino.
+
 ## [0.6.14] - 2026-12-12 — Reinstalação: CNPJ no wizard do servidor e diagnóstico de tenant/banco
 
 ### Corrigido
