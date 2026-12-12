@@ -65,6 +65,8 @@ def test_primeiro_acesso_funcionario(client, admin_token):
     )
     assert criado.status_code == 200, criado.text
     assert criado.json()["data"]["login"] == login
+    codigo = criado.json()["data"]["codigo_primeiro_acesso"]
+    assert codigo  # P1: código de posse entregue uma vez na criação
 
     # Sem senha definida o login é recusado com 407 (a UI abre o primeiro acesso).
     resp = client.post("/v1/auth/login", json={"login": login, "senha": "qualquer"})
@@ -73,27 +75,66 @@ def test_primeiro_acesso_funcionario(client, admin_token):
     # A senha nova segue a mesma regra do trocar-senha (mínimo de 8).
     resp = client.post(
         "/v1/auth/primeiro-acesso",
-        json={"login": login, "nova_senha": "123"},
+        json={"login": login, "nova_senha": "123", "codigo": codigo},
     )
     assert resp.status_code == 422
 
+    # P1 posse: sem código (ou com código errado) não assume a conta.
     resp = client.post(
         "/v1/auth/primeiro-acesso",
         json={"login": login, "nova_senha": "senha12345"},
+    )
+    assert resp.status_code == 401
+    resp = client.post(
+        "/v1/auth/primeiro-acesso",
+        json={"login": login, "nova_senha": "senha12345", "codigo": "XXXX-XXXX"},
+    )
+    assert resp.status_code == 401
+
+    resp = client.post(
+        "/v1/auth/primeiro-acesso",
+        json={"login": login, "nova_senha": "senha12345", "codigo": codigo},
     )
     assert resp.status_code == 201, resp.text
     token = resp.json()["data"]["token"]
     assert client.get("/v1/auth/me", headers=auth(client, token)).status_code == 200
 
-    # O primeiro acesso é de uso único.
+    # O primeiro acesso é de uso único (código consumido junto).
     resp = client.post(
         "/v1/auth/primeiro-acesso",
-        json={"login": login, "nova_senha": "outra12345"},
+        json={"login": login, "nova_senha": "outra12345", "codigo": codigo},
     )
     assert resp.status_code == 401
 
     resp = client.post("/v1/auth/login", json={"login": login, "senha": "senha12345"})
     assert resp.status_code == 200, resp.text
+
+
+def test_primeiro_acesso_conta_inativa_recusa(client, admin_token):
+    """P1: funcionário desativado não recebe sessão pelo primeiro acesso."""
+    login = _login_unico("inativo")
+    criado = client.post(
+        "/v1/funcionarios",
+        headers=auth(client, admin_token),
+        json={"nome": "Inativo Primeiro", "login": login},
+    )
+    assert criado.status_code == 200, criado.text
+    dados = criado.json()["data"]
+    resp = client.put(
+        f"/v1/usuarios/{dados['usuario_id']}",
+        headers=auth(client, admin_token),
+        json={"ativo": False},
+    )
+    assert resp.status_code == 200, resp.text
+    resp = client.post(
+        "/v1/auth/primeiro-acesso",
+        json={
+            "login": login,
+            "nova_senha": "senha12345",
+            "codigo": dados["codigo_primeiro_acesso"],
+        },
+    )
+    assert resp.status_code == 401
 
 
 def test_funcionario_login_duplicado_409(client, admin_token):

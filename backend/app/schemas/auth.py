@@ -18,6 +18,9 @@ class PrimeiroAcessoIn(BaseModel):
 
     login: str = Field(min_length=1, max_length=60)
     nova_senha: str = Field(min_length=8, max_length=128)
+    # Código de posse entregue pela gerência (P1); contas legadas sem código
+    # emitido seguem sem ele por compatibilidade.
+    codigo: str | None = Field(default=None, max_length=32)
 
 
 class UsuarioSessaoOut(ORMModel):

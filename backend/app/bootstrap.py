@@ -13,14 +13,23 @@ operador define a dele na tela de primeiro acesso. Em dev/testes,
 `PRINTGEST_ADMIN_INICIAL_SENHA`.
 """
 
+import logging
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy.orm import Session
 
 from app.core import cnpj as cnpj_util
 from app.core.config import settings
-from app.core.security import hash_password
+from app.core.security import (
+    gerar_codigo_primeiro_acesso,
+    hash_password,
+    normalizar_codigo_primeiro_acesso,
+)
 from app.db import SessionLocal
 from app.models.core import Empresa, Filial, Usuario
 from app.models.enums import NivelAcesso
+
+logger = logging.getLogger(__name__)
 
 
 def _criar_empresa(db: Session, cnpj: str) -> Empresa:
@@ -90,6 +99,7 @@ def _empresa() -> Empresa:
         )
         if not admin:
             primeiro_acesso = settings.admin_inicial_primeiro_acesso
+            codigo = gerar_codigo_primeiro_acesso() if primeiro_acesso else None
             admin = Usuario(
                 filial_id=filial.id,
                 nome=settings.admin_inicial_nome,
@@ -100,9 +110,26 @@ def _empresa() -> Empresa:
                     else hash_password(settings.admin_inicial_senha)
                 ),
                 primeiro_acesso=primeiro_acesso,
+                codigo_primeiro_acesso_hash=(
+                    hash_password(normalizar_codigo_primeiro_acesso(codigo))
+                    if codigo
+                    else None
+                ),
+                codigo_primeiro_acesso_expira_em=(
+                    datetime.now(UTC) + timedelta(days=7) if codigo else None
+                ),
                 nivel_acesso=NivelAcesso.ADMIN,
             )
             db.add(admin)
+            if codigo:
+                # Canal de posse do admin de fábrica: o log do serviço na
+                # máquina servidora (quem instalou tem acesso a ela).
+                logger.info(
+                    "Código de primeiro acesso do administrador (%s): %s "
+                    "(válido por 7 dias; informe-o na tela Primeiro acesso).",
+                    settings.admin_inicial_login,
+                    codigo,
+                )
         db.commit()
         return empresa
     finally:

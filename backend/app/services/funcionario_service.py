@@ -5,12 +5,18 @@ uma conta de usuário com login e flag de primeiro acesso. No primeiro login,
 o funcionário deve definir sua senha.
 """
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import (
+    gerar_codigo_primeiro_acesso,
+    hash_password,
+    normalizar_codigo_primeiro_acesso,
+)
 from app.models.cadastros import Funcionario
 from app.models.core import Usuario, UsuarioSessao
 from app.services import tenants
@@ -114,11 +120,18 @@ def criar_com_usuario(
     try:
         db.flush()  # Garante que funcionario.id existe
 
+        # P1 posse: quem cadastra recebe o código UMA vez (resposta da
+        # criação) e o entrega ao funcionário; só o hash fica no banco.
+        codigo = gerar_codigo_primeiro_acesso()
         usuario = Usuario(
             nome=dados.get("nome"),
             login=login,
             senha_hash=None,  # Primeiro acesso: senha será definida no login
             primeiro_acesso=True,  # Flag para pedir senha no primeiro login
+            codigo_primeiro_acesso_hash=hash_password(
+                normalizar_codigo_primeiro_acesso(codigo)
+            ),
+            codigo_primeiro_acesso_expira_em=datetime.now(UTC) + timedelta(days=7),
             nivel_acesso="operador",
             funcionario_id=funcionario.id,
             filial_id=dados.get("filial_id"),
@@ -137,4 +150,7 @@ def criar_com_usuario(
             detail="Dados duplicados: já existe um registro com esses valores.",
         ) from exc
     db.refresh(funcionario)
+    # Atributo transitório (não é coluna): a rota de criação o expõe uma vez
+    # na resposta para a gerência entregar ao funcionário.
+    funcionario.codigo_primeiro_acesso = codigo  # type: ignore[attr-defined]
     return funcionario

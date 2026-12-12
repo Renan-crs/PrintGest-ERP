@@ -31,6 +31,7 @@ from app.core import cofre_sync
 from app.models.cadastros import Cliente, Fornecedor, Produto
 from app.models.consolidacao import SyncEstado
 from app.services import filial_service, tenants
+from app.services.sync_service import validar_url_consolidado
 
 _MESTRES = ("mestre:produto", "mestre:fornecedor")
 
@@ -44,7 +45,22 @@ def _conectar(filial_id: int):
         )
     if "sslmode=" not in url:
         url += ("&" if "?" in url else "?") + "sslmode=require"
-    return psycopg.connect(url, connect_timeout=10)
+    try:
+        validar_url_consolidado(url)
+    except ValueError as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Consolidação indisponível (configuração TLS inválida).",
+        ) from exc
+    conn = psycopg.connect(url, connect_timeout=10)
+    if filial_id is not None:
+        # Leituras também sobem sob a RLS da filial (sessão, não transação:
+        # a conexão é dedicada a esta operação).
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT set_config('app.filial_id', %s, false)", (str(filial_id),)
+            )
+    return conn
 
 
 def _cursor(db: Session, filial_id: int, entidade: str) -> int:
@@ -169,7 +185,8 @@ def descer_mestres(db: Session, *, filial_id: int, conexao=None) -> dict:
         if dono:
             conn.rollback()
         logger.exception("Falha na descida de mestres (filial=%s)", filial_id)
-        erros.append(f"Falha na descida: {type(exc).__name__}: {exc}")
+        # Só o tipo: str(exc) de psycopg carrega host/usuário/banco na resposta.
+        erros.append(f"Falha na descida: {type(exc).__name__}.")
     finally:
         if dono:
             conn.close()

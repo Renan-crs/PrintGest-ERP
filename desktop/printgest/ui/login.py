@@ -69,6 +69,9 @@ class PrimeiroAcessoDialog(QDialog):
 
         self._campo_login = self._linha(layout, "Login", "seu.usuario", False)
         self._campo_login.setText(login)
+        self._campo_codigo = self._linha(
+            layout, "Código da gerência (se você recebeu um)", "XXXXXXXX", False
+        )
         self._campo_nova = self._linha(layout, "Nova senha", "", True)
         self._campo_confirmar = self._linha(layout, "Confirmar nova senha", "", True)
         self._campo_confirmar.returnPressed.connect(self._definir)
@@ -137,11 +140,15 @@ class PrimeiroAcessoDialog(QDialog):
             self._campo_login.setFocus()
             self._campo_login.selectAll()
 
-        rodar(lambda: self._api.primeiro_acesso(login, nova), ok, erro)
+        codigo = self._campo_codigo.text().strip() or None
+        rodar(
+            lambda: self._api.primeiro_acesso(login, nova, codigo), ok, erro
+        )
 
     def _bloquear(self, bloqueado: bool) -> None:
         for campo in (
             self._campo_login,
+            self._campo_codigo,
             self._campo_nova,
             self._campo_confirmar,
             self._btn_cancelar,

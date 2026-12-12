@@ -9,6 +9,46 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.17] - 2026-12-12 — P1: primeiro acesso com código de posse, consolidado endurecido e porta automática no Servidor
+
+### Corrigido
+
+- **Primeiro acesso com código de posse**: funcionário novo e admin de
+  bootstrap nascem com código aleatório (só hash PBKDF2 + expiração de 7
+  dias no banco). A gerência recebe o código uma única vez na criação
+  (diálogo do cadastro) e o funcionário o informa no diálogo de primeiro
+  acesso — saber o login não basta mais para assumir a conta. Sem código ou
+  com código errado: 401 genérico contando como falha de login. Conta
+  inativa não recebe sessão por aqui. Contas legadas sem código seguem o
+  fluxo público antigo com aviso em log (não tranca instalação já
+  provisionada). Código expirado se recupera limpando `codigo_*` da conta
+  no banco pelo suporte (volta o fluxo legado) ou emitindo um novo hash.
+- **Consolidado endurecido**: whitelist de campos por entidade no
+  `registrar_evento` (segredo nenhum sai no payload; entidade desconhecida
+  grava vazio e a API recusa a criação); `empresa_id` no insert quando a
+  coluna existe no destino; leituras sobem com `set_config(app.filial_id)`;
+  `sslmode` explícito diferente de `require`/`verify-full` é recusado no
+  cadastro e na conexão; erro da descida de mestres expõe só o tipo da
+  exceção. Script `consolidacao_neon.sql`: coluna `empresa_id` + `FORCE
+  ROW LEVEL SECURITY` + instrução de role mínimo por filial (nunca owner).
+- **Porta liberada automaticamente no modo Servidor**: escolher Servidor já
+  liga a rede (`0.0.0.0:8765` + `rede.txt`, também na atualização
+  silenciosa — sem depender de checkbox esquecido), e a regra de firewall
+  é criada/verificada (`show rule`) em toda instalação/atualização de
+  servidor, agora com `profile=any` + `remoteip=LocalSubnet` (a rede da
+  gráfica costuma ser "Pública" no Windows e regra só-Privado não se
+  aplicava; a contenção real é a origem ser só sub-rede local).
+
+### Validação (beta)
+
+- Unitários backend/desktop (código de posse, inativo, whitelist, TLS) e
+  ruff/mypy verdes; validador do instalador OK (compilação ISCC + asserções
+  de firewall/rede automática). Testes de integração com banco rodam no CI.
+- E2E real em cluster local descartável: migrations até o novo head,
+  funcionário criado com código, claim sem código/errado recusado, com
+  código concluído e login liberado; conta inativa recusada mesmo com
+  código certo.
+
 ## [0.6.16] - 2026-12-12 — P0 de segurança: tenant fail-closed e PG embarcado fechado
 
 ### Corrigido

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import random
 from datetime import UTC, datetime
+from urllib.parse import parse_qs, urlsplit
 
 import psycopg
 from fastapi import HTTPException
@@ -24,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.core import cofre_sync
 from app.core.config import settings
+from app.models.core import Filial
 from app.models.plataforma import EventoSync
 from app.services import filial_service
 
@@ -39,6 +41,31 @@ INSERT INTO consolidado.evento_sync
 VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s)
 ON CONFLICT (uuid) DO NOTHING;
 """
+# Bancos consolidados já provisionados com a coluna (script P1) recebem a
+# empresa; os antigos seguem no INSERT acima (checado por conexão).
+_INSERT_COM_EMPRESA = """
+INSERT INTO consolidado.evento_sync
+    (uuid, empresa_id, filial_id, entidade, entidade_id, operacao, payload, seq, criado_em)
+VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)
+ON CONFLICT (uuid) DO NOTHING;
+"""
+
+
+def validar_url_consolidado(url: str) -> None:
+    """Recusa downgrade de TLS e esquema estranho (nunca ecoa a URL).
+
+    `sslmode` explícito diferente de require/verify-full é recusado: o
+    chamador pode ter colado uma URL com `disable`/`prefer` achando que é
+    "só um parâmetro" — a credencial do role iria em claro.
+    """
+    partes = urlsplit(url or "")
+    if partes.scheme.split("+")[0] not in {"postgresql", "postgres"}:
+        raise ValueError("A URL deve ser postgresql://… com TLS.")
+    sslmode = parse_qs(partes.query).get("sslmode", [None])[0]
+    if sslmode and sslmode.lower() not in {"require", "verify-full"}:
+        raise ValueError(
+            "sslmode explícito diferente de require/verify-full é recusado."
+        )
 
 
 class SyncNaoConfigurado(RuntimeError):
@@ -62,6 +89,7 @@ def _conectar(url: str):
     if "sslmode=" not in url:
         separador = "&" if "?" in url else "?"
         url = f"{url}{separador}sslmode=require"
+    validar_url_consolidado(url)
     return psycopg.connect(url, connect_timeout=10, autocommit=False)
 
 
@@ -80,24 +108,51 @@ def enviar_lote(
     conn = conexao or _conectar(url)
     aceitos: list[str] = []
     erro: str | None = None
+    filial_obj = db.get(Filial, filial_id)
+    empresa_id = filial_obj.empresa_id if filial_obj is not None else None
     try:
         with conn.cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_schema = 'consolidado' AND column_name = 'empresa_id'",
+                (),
+            )
+            tem_empresa = cur.fetchone() is not None
             # is_local=True → vigente só nesta transação (equivale ao SET LOCAL).
             cur.execute(_SET_FILIAL, (str(filial_id),))
             for ev in eventos:
-                cur.execute(
-                    _INSERT,
-                    (
-                        ev.uuid,
-                        filial_id,
-                        ev.entidade,
-                        ev.entidade_id,
-                        ev.operacao,
-                        __import__("json").dumps(ev.payload or {}, ensure_ascii=False),
-                        ev.seq,
-                        ev.criado_em,
-                    ),
+                payload_json = __import__("json").dumps(
+                    ev.payload or {}, ensure_ascii=False
                 )
+                if tem_empresa:
+                    cur.execute(
+                        _INSERT_COM_EMPRESA,
+                        (
+                            ev.uuid,
+                            empresa_id,
+                            filial_id,
+                            ev.entidade,
+                            ev.entidade_id,
+                            ev.operacao,
+                            payload_json,
+                            ev.seq,
+                            ev.criado_em,
+                        ),
+                    )
+                else:
+                    cur.execute(
+                        _INSERT,
+                        (
+                            ev.uuid,
+                            filial_id,
+                            ev.entidade,
+                            ev.entidade_id,
+                            ev.operacao,
+                            payload_json,
+                            ev.seq,
+                            ev.criado_em,
+                        ),
+                    )
                 aceitos.append(ev.uuid)
         conn.commit()
     except Exception as exc:  # noqa: BLE001 - psycopg/rede, não expor senha
@@ -143,8 +198,11 @@ def backoff(falhas: int) -> float:
 
 def registrar_url(db: Session, *, filial_id: int, url: str | None) -> dict:
     """Configura a URL por filial (Admin). Nunca devolve a URL em claro."""
-    if url and not url.lower().startswith(("postgresql://", "postgres://")):
-        raise HTTPException(400, "A URL deve ser postgresql://… com TLS.")
+    if url:
+        try:
+            validar_url_consolidado(url)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     cofre_sync.definir_url(filial_id, url)
     return {
         "filial_id": filial_id,

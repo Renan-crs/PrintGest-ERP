@@ -1005,12 +1005,14 @@ class Api:
     def login(self, login: str, senha: str) -> dict:
         return self._post("/v1/auth/login", {"login": login, "senha": senha})
 
-    def primeiro_acesso(self, login: str, nova_senha: str) -> dict:
+    def primeiro_acesso(
+        self, login: str, nova_senha: str, codigo: str | None = None
+    ) -> dict:
         """Define a senha de um login em primeiro acesso e devolve a sessão."""
-        return self._post(
-            "/v1/auth/primeiro-acesso",
-            {"login": login, "nova_senha": nova_senha},
-        )
+        corpo: dict = {"login": login, "nova_senha": nova_senha}
+        if codigo:
+            corpo["codigo"] = codigo
+        return self._post("/v1/auth/primeiro-acesso", corpo)
 
     def situacao_licenca(self, token: str | None = None) -> dict:
         return self._get("/v1/licenca", token)

@@ -125,6 +125,10 @@ class FuncionarioOut(FuncionarioBase):
     nivel_acesso: NivelAcesso | None = None
     primeiro_acesso: bool | None = None
     login: str | None = None
+    # Só na resposta de CRIação (atributo transitório): código de posse do
+    # primeiro acesso para a gerência entregar ao funcionário. None nas
+    # demais leituras — o código nunca é persistido em claro.
+    codigo_primeiro_acesso: str | None = None
     created_at: datetime
     updated_at: datetime
 

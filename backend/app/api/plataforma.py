@@ -4,7 +4,7 @@ RBAC: leitura para perfis operacionais; escrita/configuração somente Admin
 (filial/papel, estações, backup, termo LGPD). Diagnóstico é Admin.
 """
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.deps import DbDep, FilialDep, UsuarioDep, require_nivel
 from app.models.enums import NivelAcesso
@@ -135,6 +135,12 @@ def eventos_sync(
     "/sync/eventos", response_model=ItemResponse[EventoSyncOut], status_code=201
 )
 def criar_evento_sync(payload: EventoSyncIn, db: DbDep, filial: FilialDep, _=admin):
+    if payload.entidade not in filial_service.CAMPOS_SINC:
+        raise HTTPException(
+            400,
+            "Entidade fora da whitelist de sincronização: "
+            + ", ".join(sorted(filial_service.CAMPOS_SINC)),
+        )
     ev = filial_service.registrar_evento(
         db,
         filial_id=filial,

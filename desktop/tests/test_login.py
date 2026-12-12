@@ -180,6 +180,25 @@ def test_primeiro_acesso_dialogo_envia_nova_senha(app):
     assert dialogo.result() == QDialog.DialogCode.Accepted
 
 
+def test_primeiro_acesso_dialogo_envia_codigo_quando_informado(app):
+    """P1: código de posse preenchido trafega no corpo (vazio é omitido)."""
+    recebidos: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recebidos.append(json.loads(request.read().decode()))
+        return _resposta(_SESSAO, status=201)
+
+    dialogo = PrimeiroAcessoDialog(_api(handler), login="maria")
+    dialogo._campo_codigo.setText("ABCD-2345")
+    dialogo._campo_nova.setText("senha12345")
+    dialogo._campo_confirmar.setText("senha12345")
+    dialogo._definir()
+
+    assert recebidos == [
+        {"login": "maria", "nova_senha": "senha12345", "codigo": "ABCD-2345"}
+    ]
+
+
 def test_primeiro_acesso_dialogo_mostra_erro_do_backend(app):
     """Erro do backend (ex.: login já tem senha) aparece no diálogo."""
 

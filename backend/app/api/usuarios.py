@@ -177,6 +177,8 @@ def atualizar_usuario(
         dados["falhas_login"] = 0
         dados["bloqueado_em"] = None
         dados["primeiro_acesso"] = False
+        dados["codigo_primeiro_acesso_hash"] = None
+        dados["codigo_primeiro_acesso_expira_em"] = None
     # O registro JÁ validado no escopo acima é entregue ao crud: o gestor
     # (`filial_id` NULO) não é localizável por `IN (filiais do tenant)`.
     atualizado = atualizar(db, Usuario, item_id, dados, item=alvo)

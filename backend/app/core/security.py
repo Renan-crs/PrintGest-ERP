@@ -32,6 +32,22 @@ def verify_password(senha: str, senha_hash: str) -> bool:
     return hmac.compare_digest(computed, expected)
 
 
+# Alfabeto sem ambíguos (sem 0/O, 1/I/L) para o código ser lido em voz alta
+# ou copiado à mão pela gerência ao funcionário.
+_ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def gerar_codigo_primeiro_acesso() -> str:
+    """Código de posse curto (8 símbolos, exibido XXXX-XXXX) do 1º acesso."""
+    bruto = "".join(secrets.choice(_ALFABETO_CODIGO) for _ in range(8))
+    return f"{bruto[:4]}-{bruto[4:]}"
+
+
+def normalizar_codigo_primeiro_acesso(codigo: str | None) -> str:
+    """Forma canônica para hash/verificação: sem espaços/hífens, maiúsculas."""
+    return "".join(ch for ch in (codigo or "") if ch.isalnum()).upper()
+
+
 def gerar_token_sessao() -> str:
     """Token opaco de sessão entregue ao cliente (nonce desconectado do hash)."""
     return secrets.token_urlsafe(32)

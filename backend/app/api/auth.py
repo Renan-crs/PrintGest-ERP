@@ -43,7 +43,7 @@ def completar_primeiro_acesso(
 ) -> ItemResponse[LoginOut]:
     """Completa o primeiro acesso: define senha e devolve token de sessão."""
     token, expira, usuario_obj = service_primeiro_acesso(
-        db, login=body.login, nova_senha=body.nova_senha
+        db, login=body.login, nova_senha=body.nova_senha, codigo=body.codigo
     )
     return ItemResponse(
         data=LoginOut(

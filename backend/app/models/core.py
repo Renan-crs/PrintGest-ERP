@@ -112,6 +112,15 @@ class Usuario(Base):
     primeiro_acesso: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
+    # Código de posse do primeiro acesso (P1): só hash PBKDF2 + expiração.
+    # Contas legadas criadas antes do P1 ficam sem código (hash nulo) e
+    # seguem o fluxo público antigo, com aviso em log.
+    codigo_primeiro_acesso_hash: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+    codigo_primeiro_acesso_expira_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Link com funcionário (preenchido pelo admin ao cadastrar)
     funcionario_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("funcionario.id")

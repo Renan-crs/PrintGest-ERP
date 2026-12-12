@@ -248,7 +248,11 @@ def test_excluir_funcionario_desativa_usuario_e_revoga_sessao(client, admin_toke
 
     primeiro = client.post(
         "/v1/auth/primeiro-acesso",
-        json={"login": login, "nova_senha": "acesso12345"},
+        json={
+            "login": login,
+            "nova_senha": "acesso12345",
+            "codigo": criado.json()["data"]["codigo_primeiro_acesso"],
+        },
     )
     assert primeiro.status_code == 201, primeiro.text
     token = primeiro.json()["data"]["token"]
@@ -384,7 +388,11 @@ def test_ciclo_unico_desativa_e_reativa_funcionario_e_usuario(client, admin_toke
     func_id = criado.json()["data"]["id"]
     primeiro = client.post(
         "/v1/auth/primeiro-acesso",
-        json={"login": login, "nova_senha": "acesso12345"},
+        json={
+            "login": login,
+            "nova_senha": "acesso12345",
+            "codigo": criado.json()["data"]["codigo_primeiro_acesso"],
+        },
     )
     assert primeiro.status_code == 201, primeiro.text
     token = primeiro.json()["data"]["token"]

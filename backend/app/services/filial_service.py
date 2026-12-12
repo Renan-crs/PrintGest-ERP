@@ -12,6 +12,7 @@ fundação — outbox persistente, fila consultável e metadados de instalação
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -26,6 +27,52 @@ from app.services import tenants
 
 PAPEL_MATRIZ = "MATRIZ"
 PAPEL_FILIAL = "FILIAL"
+
+logger = logging.getLogger(__name__)
+
+# P1 whitelist: só estes campos de cada entidade podem sair no payload ao
+# Neon (o consolidado é outro banco/projeto — segredo nenhum trafega nele).
+# Entidade fora da lista grava payload vazio; campo fora da lista é removido.
+CAMPOS_SINC = {
+    "cliente": {"id", "nome_razao", "cpf_cnpj", "tipo_pessoa"},
+    "mestre:produto": {
+        "chave",
+        "id",
+        "nome",
+        "tipo_produto",
+        "preco_venda",
+        "uuid",
+        "operacao",
+        "gerado_por",
+    },
+    "mestre:fornecedor": {"chave", "id", "nome", "nome_razao", "preco_venda"},
+    "venda_balcao": {
+        "numero",
+        "valor_total",
+        "forma_pagamento",
+        "data_venda",
+        "status",
+        "motivo_cancelamento",
+    },
+    "filial": {"nome", "ativa", "instalacao_id", "empresa_id"},
+}
+
+
+def _payload_permitido(entidade: str, payload: dict | None) -> dict:
+    permitidos = CAMPOS_SINC.get(entidade)
+    if permitidos is None:
+        logger.warning(
+            "Evento de sync de entidade desconhecida '%s' gravado sem payload.",
+            entidade,
+        )
+        return {}
+    filtrado = {k: v for k, v in (payload or {}).items() if k in permitidos}
+    if len(filtrado) != len(payload or {}):
+        logger.warning(
+            "Payload do evento '%s' teve campos fora da whitelist removidos.",
+            entidade,
+        )
+    return filtrado
 
 
 def _tipo_de_estabelecimento(filial: Filial) -> dict:
@@ -184,7 +231,7 @@ def registrar_evento(
         entidade=entidade,
         entidade_id=entidade_id,
         operacao=operacao,
-        payload=payload or {},
+        payload=_payload_permitido(entidade, payload),
         seq=_proximo_seq(db, filial_id),
         criado_em=datetime.now(UTC),
     )

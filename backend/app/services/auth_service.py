@@ -1,5 +1,6 @@
 """Serviços de autenticação: login com bloqueio por tentativas, sessão, troca de senha e logout."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
@@ -10,6 +11,7 @@ from app.core.security import (
     gerar_token_sessao,
     hash_password,
     hash_token,
+    normalizar_codigo_primeiro_acesso,
     verify_password,
 )
 from app.deps import verificar_bloqueio
@@ -23,6 +25,8 @@ _HASH_NEUTRO = hash_password("--neutralizacao-dummy--")
 
 # 407 não tem constante própria no Starlette; o nome "proxy auth" é o padrão HTTP.
 _STATUS_PRIMEIRO_ACESSO = status.HTTP_407_PROXY_AUTHENTICATION_REQUIRED
+
+logger = logging.getLogger(__name__)
 
 
 def login(db: Session, login_input: str, senha: str) -> tuple[str, datetime, Usuario]:
@@ -92,9 +96,20 @@ def login(db: Session, login_input: str, senha: str) -> tuple[str, datetime, Usu
 
 
 def primeiro_acesso(
-    db: Session, login: str, nova_senha: str, usuario_id: int | None = None
+    db: Session,
+    login: str,
+    nova_senha: str,
+    usuario_id: int | None = None,
+    codigo: str | None = None,
 ) -> tuple[str, datetime, Usuario]:
-    """Completa o primeiro acesso: define senha e devolve token de sessão."""
+    """Completa o primeiro acesso: define senha e devolve token de sessão.
+
+    P1 posse: contas com código emitido (funcionário novo/bootstrap novo)
+    exigem o código entregue pela gerência — sem ele, saber o login não
+    basta para assumir a conta. Contas legadas sem código seguem o fluxo
+    público antigo (com aviso em log) para não trancar instalações já
+    provisionadas. Conta inativa nunca recebe sessão por aqui.
+    """
     if tenants.banco_remoto_sem_tenant():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -105,17 +120,54 @@ def primeiro_acesso(
         usuario = db.get(Usuario, usuario_id)
     else:
         usuario = tenants.usuario_por_login(db, login)
-    # A mesma mensagem para "não existe" e "já tem senha" evita confirmar quais
-    # logins existem (enumeração) — o endpoint é público, como o /login.
-    if not usuario or not usuario.primeiro_acesso:
+    # A mesma mensagem para "não existe", "já tem senha" e "inativo" evita
+    # confirmar quais logins existem (enumeração) — endpoint público.
+    if not usuario or not usuario.primeiro_acesso or not usuario.ativo:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Login não encontrado ou já possui senha definida.",
+        )
+    if usuario.codigo_primeiro_acesso_hash:
+        expirou = (
+            usuario.codigo_primeiro_acesso_expira_em is not None
+            and usuario.codigo_primeiro_acesso_expira_em <= agora
+        )
+        codigo_ok = (
+            not expirou
+            and bool(codigo)
+            and verify_password(
+                normalizar_codigo_primeiro_acesso(codigo),
+                usuario.codigo_primeiro_acesso_hash,
+            )
+        )
+        if not codigo_ok:
+            # Tentativa de posse conta como falha de login (bloqueia em 5).
+            usuario.falhas_login += 1
+            if usuario.falhas_login >= settings.login_max_falhas:
+                usuario.bloqueado_em = agora + timedelta(
+                    minutes=settings.bloqueio_minutos
+                )
+                usuario.falhas_login = 0
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Login não encontrado ou já possui senha definida.",
+            )
+    else:
+        logger.warning(
+            "Primeiro acesso SEM código (conta legada) concluído para o "
+            "login %s — aceito por compatibilidade; revise a conta.",
+            login,
         )
     usuario.senha_hash = hash_password(nova_senha)
     usuario.primeiro_acesso = False
     usuario.falhas_login = 0
     usuario.bloqueado_em = None
+    usuario.codigo_primeiro_acesso_hash = None
+    usuario.codigo_primeiro_acesso_expira_em = None
+    logger.info(
+        "Primeiro acesso concluído (login=%s filial=%s).", login, usuario.filial_id
+    )
 
     token = gerar_token_sessao()
     expira = agora + timedelta(minutes=settings.session_ttl_minutes)

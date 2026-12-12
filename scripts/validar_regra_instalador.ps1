@@ -154,7 +154,9 @@ Exigir 'campo de CNPJ do wizard ausente' 'EdCnpj'
 
 # 8c) RF-FW — regra de firewall privada, idempotente, removida na desinstalacao.
 Exigir 'regra de firewall do produto ausente' 'PrintGest Local API'
-Exigir 'regra de firewall nao e restrita ao perfil Privado' 'profile=Private'
+Exigir 'regra de firewall nao vale para qualquer perfil (rede Publica)' 'profile=any'
+Exigir 'modo Servidor nao liga a rede automaticamente' 'ModoRedeFinal := not ModoEstacaoFinal'
+Exigir 'sucesso da regra nao e confirmado com show rule' 'show rule name='
 Exigir 'regra de firewall nao e limitada a sub-rede local' 'remoteip=LocalSubnet'
 Exigir 'regra de firewall nao e recriada de forma idempotente' 'firewall delete rule'
 Exigir 'desinstalacao nao remove a regra do produto' 'RemoveRegraFirewall'

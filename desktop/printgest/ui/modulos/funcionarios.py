@@ -194,13 +194,21 @@ class PaginaFuncionarios(PaginaCrud):
         if not era_novo:
             return
         login = dado.get("login") or self._login.valor().strip()
+        codigo = dado.get("codigo_primeiro_acesso")
+        trecho_codigo = (
+            f"Código de primeiro acesso (entregue ao funcionário, válido por "
+            f"7 dias): {codigo}\n\n"
+            if codigo
+            else ""
+        )
         QMessageBox.information(
             self,
             "Funcionário cadastrado",
             f"Acesso criado para {dado.get('nome', 'o funcionário')}.\n\n"
             f"Login: {login}\n\n"
+            f"{trecho_codigo}"
             "O funcionário define a senha no primeiro acesso: na tela de login, "
-            'ele clica em "Primeiro acesso — definir senha", informa esse login '
-            "e escolhe a senha. O administrador não precisa (nem deve) definir "
-            "uma senha inicial.",
+            'ele clica em "Primeiro acesso — definir senha", informa esse login, '
+            "o código acima (se exibido) e escolhe a senha. O administrador não "
+            "precisa (nem deve) definir uma senha inicial.",
         )

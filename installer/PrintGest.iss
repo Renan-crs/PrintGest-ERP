@@ -13,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.16"
+  #define VersaoApp "0.6.17"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -379,7 +379,12 @@ begin
   LblCnpj.Enabled := RbServidor.Checked;
   EdCnpj.Visible := RbServidor.Checked;
   LblCnpj.Visible := RbServidor.Checked;
-  ChRede.Enabled := RbServidor.Checked;
+  { Servidor ATENDE estacoes por definicao (pedido do operador): escolher
+    Servidor ja liga a rede e abre a porta no firewall, sem passo extra. }
+  if RbServidor.Checked then
+    ChRede.Checked := True;
+  ChRede.Enabled := False;
+  ChRede.Visible := RbServidor.Checked;
   { D-LAN-02: certificado/PIN só são pedidos na estação com TLS ligado. }
   ChTls.Enabled := RbEstacao.Checked;
   LblCert.Enabled := RbEstacao.Checked and ChTls.Checked;
@@ -418,7 +423,7 @@ begin
   ChRede := TCheckBox.Create(Painel);
   ChRede.Parent := Painel;
   ChRede.SetBounds(10, 68, Painel.Width - 20, 22);
-  ChRede.Caption := 'Servidor atende estacoes na rede (usa 0.0.0.0:8765)';
+  ChRede.Caption := 'Servidor atende estacoes na rede (0.0.0.0:8765, porta liberada automaticamente)';
   { Nao usar a constante app aqui: InitializeWizard roda antes dela existir.
     O marcador rede.txt e lido em CurStepChanged (ssPostInstall). }
   ChRede.Checked := False;
@@ -574,15 +579,19 @@ begin
   end;
 end;
 
-{ RF-FW-01/03/04/06/07: regra unica, nome estavel, somente perfil Privado e
-  escopo limitado a sub-rede local. Reinstalar ATUALIZA (apaga e recria) em vez
-  de duplicar. Falha e sempre visivel - nunca silenciosa (RF-FW-15). }
+{ RF-FW-01/03/04/06/07: regra unica, nome estavel e escopo limitado a
+  sub-rede local. O perfil e ANY de proposito: a rede da grafica costuma ser
+  classificada como Publica pelo Windows e uma regra so-Privado simplesmente
+  nao se aplica - a protecao real aqui e remoteip=LocalSubnet (so a LAN
+  alcanca a porta). Reinstalar ATUALIZA (apaga e recria) em vez de duplicar;
+  o sucesso so e aceito apos o show rule confirmar. Falha visivel (RF-FW-15). }
 function GarantirRegraFirewall(const Porta: Integer): Boolean;
 var
   Codigo: Integer;
   Netsh: String;
   ApagarParams: String;
   AdicionarParams: String;
+  MostrarParams: String;
 begin
   Result := False;
   Netsh := ExpandConstant('{sys}\netsh.exe');
@@ -590,19 +599,27 @@ begin
     NomeRegraFirewall + '"';
   AdicionarParams := 'advfirewall firewall add rule name="' +
     NomeRegraFirewall + '" dir=in action=allow protocol=TCP localport=' +
-    IntToStr(Porta) + ' profile=Private remoteip=LocalSubnet';
+    IntToStr(Porta) + ' profile=any remoteip=LocalSubnet';
+  MostrarParams := 'advfirewall firewall show rule name="' +
+    NomeRegraFirewall + '"';
 
-  { Ja elevado (ou regra pre-existente com permissao): apaga e recria seco. }
+  { Ja elevado (ou regra pre-existente com permissao): apaga e recria seco,
+    e so aceita o sucesso se a regra existir de verdade (show rule). }
   Exec(Netsh, ApagarParams, '', SW_HIDE, ewWaitUntilTerminated, Codigo);
   if Exec(Netsh, AdicionarParams, '', SW_HIDE, ewWaitUntilTerminated,
     Codigo) and (Codigo = 0) then
   begin
-    Result := True;
-    Exit;
+    if Exec(Netsh, MostrarParams, '', SW_HIDE, ewWaitUntilTerminated,
+      Codigo) and (Codigo = 0) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Log('PrintGest: regra de firewall nao confirmada pelo show rule.');
   end;
 
-  { Sem elevacao o netsh falha (o setup roda com privilegio minimo): pede o
-    UAC UMA vez, executando apagar+criar num unico cmd elevado. Recusar o UAC
+  { Sem elevacao o netsh falha: pede o UAC UMA vez, executando apagar+criar
+    num unico cmd elevado, e confirma com show rule ao final. Recusar o UAC
     cai no comando assistido do chamador (RF-FW-08/15). Em instalacao
     silenciosa nenhum prompt e mostrado - a regra existente e preservada. }
   if WizardSilent then
@@ -610,6 +627,13 @@ begin
   Result := ShellExec('runas', ExpandConstant('{sys}\cmd.exe'),
     '/c netsh ' + ApagarParams + ' & netsh ' + AdicionarParams, '',
     SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0);
+  if Result then
+  begin
+    Result := Exec(Netsh, MostrarParams, '', SW_HIDE, ewWaitUntilTerminated,
+      Codigo) and (Codigo = 0);
+    if not Result then
+      Log('PrintGest: regra de firewall elevada nao confirmada.');
+  end;
 end;
 
 { O .env mora na pasta do programa (legivel por qualquer usuario local por
@@ -706,12 +730,9 @@ begin
   else
     ModoEstacaoFinal := RbEstacao.Checked;
 
-  { Em atualizacao silenciosa a pagina nao aparece: preserva a escolha de rede
-    pelo marcador deixado na instalacao anterior. A constante app ja existe. }
-  if WizardSilent then
-    ModoRedeFinal := FileExists(ExpandConstant('{app}\rede.txt'))
-  else
-    ModoRedeFinal := ChRede.Checked;
+  { Servidor escolhido = rede ligada e porta liberada, tambem no silencioso:
+    nao depende mais do marcador nem de checkbox esquecido marcado. }
+  ModoRedeFinal := not ModoEstacaoFinal;
 
   { Marcador para preservar o modo nas proximas atualizacoes silenciosas. }
   if ModoEstacaoFinal then
@@ -919,19 +940,18 @@ begin
         + 'servidor ira gera-lo no primeiro inicio; copie servidor.crt e o '
         + 'PIN para as estacoes antes de conecta-las.', mbError, MB_OK);
 
-    { RF-FW: somente o modo SERVIDOR abre porta. Perfil Privado, escopo
-      LocalSubnet e nome estavel. Sem elevacao, o instalador pede o UAC uma
-      vez; se o usuario recusar, mostra o comando assistido (RF-FW-08). }
+    { RF-FW: somente o modo SERVIDOR abre porta — automaticamente, toda
+      instalacao/atualizacao em modo Servidor (bind 0.0.0.0 + regra): }
     if GarantirRegraFirewall(PortaDoDaemon) then
       Log('PrintGest: regra ' + NomeRegraFirewall + ' criada (TCP ' +
-        IntToStr(PortaDoDaemon) + ', Privado, LocalSubnet).')
+        IntToStr(PortaDoDaemon) + ', qualquer perfil, LocalSubnet).')
     else
       MsgBox('Nao foi possivel criar a regra de firewall do PrintGest. '
         + 'Abra um Prompt de Comando como Administrador neste computador e '
         + 'execute:' + #13#10 + #13#10 +
         'netsh advfirewall firewall add rule name="PrintGest Local API" ' +
         'dir=in action=allow protocol=TCP localport=' +
-        IntToStr(PortaDoDaemon) + ' profile=Private remoteip=LocalSubnet' + #13#10 + #13#10 +
+        IntToStr(PortaDoDaemon) + ' profile=any remoteip=LocalSubnet' + #13#10 + #13#10 +
         'Sem a regra, as estacoes da mesma rede podem nao alcancar a API.',
         mbError, MB_OK);
 

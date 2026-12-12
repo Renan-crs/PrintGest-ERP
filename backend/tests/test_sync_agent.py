@@ -47,6 +47,9 @@ class _Cursor:
     def execute(self, sql, params):
         self.registrar.append((sql, params))
 
+    def fetchone(self):
+        return None  # consolidado falso sem coluna empresa_id (insert legado)
+
 
 class _Conexao:
     def __init__(self):
@@ -72,10 +75,10 @@ def test_sem_configuracao_nao_envia(client, admin_token):
     ev = filial_service.registrar_evento(
         db,
         filial_id=FILIAL,
-        entidade="venda",
+        entidade="venda_balcao",
         entidade_id=1,
         operacao="CRS",
-        payload={"total": "1.00"},
+        payload={"valor_total": "1.00"},
     )
     db.commit()
     res = sync_service.sincronizar(db, filial_id=FILIAL)
@@ -90,10 +93,10 @@ def test_envia_lote_com_rls_e_marca_enviados(client, admin_token):
         filial_service.registrar_evento(
             db,
             filial_id=FILIAL,
-            entidade="venda",
+            entidade="venda_balcao",
             entidade_id=i,
             operacao="CRS",
-            payload={"n": i},
+            payload={"valor_total": str(i)},
         )
     db.commit()
 
@@ -102,19 +105,19 @@ def test_envia_lote_com_rls_e_marca_enviados(client, admin_token):
     assert resultado == {"ok": True, "motivo": "ok", "enviados": 3}
     assert conn.commitado
     assert not conn.fechado  # conexão injetada pertence ao chamador
-    # 1 set_config (RLS) + 3 INSERTs — eram 3 comandos antes da correção do
-    # SET LOCAL, que falhava com "syntax error at or near $1" no psycopg3.
-    assert len(conn.comandos) == 4
+    # 1 checagem de coluna empresa_id + 1 set_config (RLS) + 3 INSERTs.
+    assert len(conn.comandos) == 5
+    assert "empresa_id" in conn.comandos[0][0]
 
-    sql_rls, params_rls = conn.comandos[0]
+    sql_rls, params_rls = conn.comandos[1]
     assert "set_config('app.filial_id'" in sql_rls
     assert params_rls == (str(FILIAL),)
 
-    sql, params = conn.comandos[1]
+    sql, params = conn.comandos[2]
     assert "consolidado.evento_sync" in sql
     assert "ON CONFLICT (uuid) DO NOTHING" in sql
     assert params[1] == FILIAL  # filial_id (após o uuid)
-    assert json.loads(params[5]) == {"n": 0}
+    assert json.loads(params[5]) == {"valor_total": "0"}
 
     _pendentes, total = filial_service.eventos(db, filial_id=FILIAL, pendentes=True)
     assert total == 0
@@ -177,6 +180,44 @@ def test_configuracao_url_mascarada_e_admin_only(client, admin_token):
 
     gerente = auth(client, _token_de(client, admin_token, "gerente"))
     assert client.get("/v1/plataforma/sync/config", headers=gerente).status_code == 403
+
+
+def test_whitelist_remove_segredo_e_entidade_desconhecida(client, admin_token):
+    """P1: payload que sobe ao consolidado não carrega campo fora da lista."""
+    db = SessionLocal()
+    ev = filial_service.registrar_evento(
+        db,
+        filial_id=FILIAL,
+        entidade="mestre:produto",
+        entidade_id=1,
+        operacao="CRS",
+        payload={"chave": "X1", "nome": "Prod", "senha_hash": "vazaria", "senha": "x"},
+    )
+    db.commit()
+    assert ev.payload == {"chave": "X1", "nome": "Prod"}
+
+    ev2 = filial_service.registrar_evento(
+        db,
+        filial_id=FILIAL,
+        entidade="usuario",
+        entidade_id=1,
+        operacao="CRS",
+        payload={"senha_hash": "vazaria"},
+    )
+    db.commit()
+    assert ev2.payload == {}
+
+
+def test_registrar_url_recusa_downgrade_tls():
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        sync_service.registrar_url(
+            None,
+            filial_id=FILIAL,
+            url="postgresql://u:p@ep-x.neon.tech/db?sslmode=disable",
+        )
+    assert exc.value.status_code == 400
 
 
 def test_backoff_com_jitter():
