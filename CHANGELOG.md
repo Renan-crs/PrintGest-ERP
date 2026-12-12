@@ -9,6 +9,29 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.13] - 2026-12-11 — .env com acesso restrito e versão na tela de Diagnóstico
+
+### Corrigido
+
+- **`.env` exposto na pasta de instalação**: em Program Files o arquivo era
+  legível por qualquer usuário local. O instalador agora restringe a ACL
+  (`icacls /inheritance:r`, SYSTEM + Administradores + usuário instalador)
+  nos `.env` do servidor e da estação após a escrita/migração — outros
+  usuários da máquina não leem a URL do banco nem credenciais RedGest.
+  Falha de ACL é best-effort (loga e segue).
+
+### Adicionado
+
+- **Versão do binário na tela de Diagnóstico**: a seção de conexão passou a
+  exibir `Versão do binário (desktop)` (e no texto copiado), além da versão
+  do servidor já existente — divergência estação×servidor fica visível de
+  imediato no suporte.
+
+### Validação (beta)
+
+- Validador do instalador OK (compilação do `[Code]` no ISCC + asserções de
+  ACL); `test_plataforma` verde com a versão do binário na tela e na cópia.
+
 ## [0.6.12] - 2026-12-11 — Daemon se recupera ao voltar a rede (beta)
 
 ### Corrigido

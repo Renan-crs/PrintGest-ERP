@@ -134,6 +134,8 @@ Exigir 'upgrade pode reutilizar o AppDir antigo (AppData)' 'UsePreviousAppDir=no
 Exigir 'instalador nao roda elevado (admin)' 'PrivilegesRequired=admin'
 Exigir 'dados mutaveis sem ACL users-modify' 'users-modify'
 Exigir 'migracao do .env antigo (AppData) ausente' 'MigrarEnvAntigo'
+Exigir 'ACL do .env nao e restringida apos a instalacao' 'RestringirEnv'
+Exigir 'restricao do .env nao usa icacls' 'icacls\.exe'
 
 # 8c) RF-FW — regra de firewall privada, idempotente, removida na desinstalacao.
 Exigir 'regra de firewall do produto ausente' 'PrintGest Local API'

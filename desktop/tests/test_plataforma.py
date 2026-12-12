@@ -188,3 +188,9 @@ def test_diagnostico_exibe_conexao_local_e_do_servidor(app, monkeypatch):
     copiado = QApplication.clipboard().text()
     assert "IP do servidor: 192.168.0.10" in copiado
     assert "Máquina do servidor: SERVIDOR-01" in copiado
+    # Versão do binário DESTE desktop (não só a do servidor/licença).
+    from printgest import __version__ as versao_binario
+
+    assert "Versão do binário (desktop):" in texto
+    assert versao_binario in texto
+    assert f"Versão do binário (desktop): {versao_binario}" in copiado

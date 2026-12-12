@@ -13,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.12"
+  #define VersaoApp "0.6.13"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -528,6 +528,26 @@ begin
     SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0);
 end;
 
+{ O .env mora na pasta do programa (legivel por qualquer usuario local por
+  padrao): remove a heranca e concede acesso so a SYSTEM, Administradores e
+  ao usuario que instalou (o mesmo que roda o daemon). Best-effort: falha so
+  vai para o log — o .env continua utilizavel pelo instalador/daemon atual. }
+procedure RestringirEnv(const Caminho: String);
+var
+  Codigo: Integer;
+begin
+  if not FileExists(Caminho) then
+    Exit;
+  if Exec(ExpandConstant('{sys}\icacls.exe'),
+    '"' + Caminho + '" /inheritance:r /grant:r ' +
+    '*S-1-5-18:F *S-1-5-32-544:F "' + ExpandConstant('{username}') + ':F"',
+    '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+    Log('PrintGest: ACL do .env restrita a SYSTEM/Admin/' +
+      ExpandConstant('{username}') + ' (codigo ' + IntToStr(Codigo) + ').')
+  else
+    Log('PrintGest: NAO foi possivel restringir a ACL de ' + Caminho + '.');
+end;
+
 { Migracao AppData -> Program Files (0.6.6+): copia o .env da instalacao
   antiga por-usuario quando a nova ainda nao tem um. Nunca sobrescreve. }
 function MigrarEnvAntigo(const NovoArquivo, AntigoArquivo: String): Boolean;
@@ -613,6 +633,7 @@ begin
       servidor da grafica. Instalacao nova sem .env segue gravando o padrao. }
     if (Endereco = '') and FileExists(EnvPath) then
     begin
+      RestringirEnv(EnvPath);
       Log('PrintGest: atualizacao silenciosa - preservando .env da estacao.');
       Exit;
     end;
@@ -635,6 +656,7 @@ begin
       { Instalacao nova sem endereco: nao inventa loopback. A tela "Conectar
         ao servidor" abre em branco e pede o IP correto ao operador. }
       SaveStringToFile(EnvPath, 'PRINTGEST_MODO_ESTACAO=sim' + #13#10, False);
+      RestringirEnv(EnvPath);
       Exit;
     end;
 
@@ -675,6 +697,7 @@ begin
       SaveStringToFile(EnvPath,
         'PRINTGEST_API_URL=' + Endereco + #13#10 +
         'PRINTGEST_MODO_ESTACAO=sim' + #13#10, False);
+    RestringirEnv(EnvPath);
   end
   else
   begin
@@ -782,5 +805,10 @@ begin
         IntToStr(PortaDoDaemon) + ' profile=Private remoteip=LocalSubnet' + #13#10 + #13#10 +
         'Sem a regra, as estacoes da mesma rede podem nao alcancar a API.',
         mbError, MB_OK);
+
+    { .env do servidor (+ desktop local): leitura restrita apos todas as
+      escritas/migracoes desta instalacao (ver RestringirEnv). }
+    RestringirEnv(EnvApiPath);
+    RestringirEnv(EnvPath);
   end;
 end;

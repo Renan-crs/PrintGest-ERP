@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from printgest import __version__ as versao_binario
 from printgest.core import rede, tarefas
 from printgest.core.api import Api, modo_estacao
 from printgest.ui.formulario import CampoCheck, CampoTexto, em_volta
@@ -258,13 +259,16 @@ class PaginaDiagnostico(_PaginaSimples):
     def _linhas_conexao(self) -> list[tuple[str, str]]:
         """Máquina local (este desktop) + máquina do servidor (backend)."""
         servidor = self._dados.get("servidor")
-        return rede.linhas_conexao(
+        linhas = rede.linhas_conexao(
             base_url=self._api.base_url_display,
             modo_estacao=modo_estacao(),
             hostname=rede.hostname_local(),
             ips=rede.ips_da_rede(),
             servidor=servidor if isinstance(servidor, dict) else None,
         )
+        # Binário DESTE desktop (o do servidor já vem em "Versão do servidor").
+        linhas.append(("Versão do binário (desktop)", versao_binario))
+        return linhas
 
     def _carregar(self) -> None:
         def ok(resp: dict) -> None:
