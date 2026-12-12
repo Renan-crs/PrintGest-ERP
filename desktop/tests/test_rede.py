@@ -61,6 +61,8 @@ def test_linhas_conexao_filtra_nao_ipv4():
                 "tls_habilitado": True,
                 "tls_pin": "b" * 64,
                 "versao": "0.6.4",
+                "empresa_cnpj": "32667694000101",
+                "banco_host": "127.0.0.1",
             },
         )
     )
@@ -68,3 +70,6 @@ def test_linhas_conexao_filtra_nao_ipv4():
     assert linhas["IP do servidor"] == "—"
     assert "bbbbbbbb" in linhas["TLS no servidor"]
     assert "b" * 64 not in linhas["TLS no servidor"]
+    # Tenant/banco da instalação do servidor (explica login não reconhecido).
+    assert linhas["CNPJ do inquilino"] == "32667694000101"
+    assert linhas["Banco (host)"] == "127.0.0.1"

@@ -9,6 +9,43 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.14] - 2026-12-12 — Reinstalação: CNPJ no wizard do servidor e diagnóstico de tenant/banco
+
+### Corrigido
+
+- **Login não reconhecido após desinstalar/reinstalar**: usuário e senha vivem
+  no banco e o login é escopado pelo inquilino (`PRINTGEST_EMPRESA_CNPJ` →
+  cofre local → legado/demo) em `tenants.usuario_por_login`. Numa instalação
+  limpa o `.env` novo nascia sem o CNPJ do cliente (o campo não existia no
+  wizard) — e, desde a 0.6.10, apontando para o PostgreSQL local vazio, onde
+  só existe o `admin` de fábrica do bootstrap. O wizard do servidor agora
+  pede o **CNPJ da empresa** (só no modo Servidor, validado no formato antes
+  de avançar) e grava `PRINTGEST_EMPRESA_CNPJ` no `.env` quando preenchido;
+  vazio preserva o `.env` existente (atualização) e o fallback do backend.
+
+### Adicionado
+
+- **Tenant/banco na tela de Diagnóstico**: o bloco `servidor` do diagnóstico
+  passou a exibir `empresa_cnpj` (inquilino resolvido desta instalação) e
+  `banco_host` (só o host da URL do banco, sem credencial) — no backend
+  (`ServidorDiagnosticoOut`), na tela e no texto copiado. É o que distingue
+  na hora "banco novo/vazio" de "inquilino errado" no suporte.
+
+### Limitação conhecida
+
+- Esta versão **não** recupera usuários de um banco já perdido/recriado: se a
+  reinstalação partiu de uma pasta apagada ou de uma máquina nova, os dados
+  continuam no banco anterior (Neon ou PG antigo) e a migração
+  Neon→PG local segue sendo um passo explícito separado. No banco novo, o
+  caminho de entrada é o `admin` em primeiro acesso.
+
+### Validação (beta)
+
+- Validador do instalador OK (compilação do `[Code]` no ISCC + asserções do
+  campo CNPJ); desktop `test_rede`/`test_plataforma` verdes com tenant/banco
+  na tela e na cópia; backend ruff check/format e mypy verdes (113 arquivos)
+  e teste novo do diagnóstico cobrindo `empresa_cnpj`/`banco_host` sem segredo.
+
 ## [0.6.13] - 2026-12-11 — .env com acesso restrito e versão na tela de Diagnóstico
 
 ### Corrigido

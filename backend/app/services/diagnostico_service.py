@@ -11,13 +11,14 @@ import re
 import socket
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.tls_local import ip_lan
 from app.models.plataforma import LicencaEvento
-from app.services import licensa_service
+from app.services import licensa_service, tenants
 
 _PADRAO_SEGREDO = re.compile(
     r"(client_secret|token|codigo|chave|authorization|senha|password|secret)",
@@ -120,6 +121,10 @@ def diagnosticar(db: Session) -> dict:
         "tls_habilitado": bool(settings.tls_habilitado),
         "tls_pin": tls_pin,
         "versao": str(settings.version),
+        # Tenant/banco DESTA instalação (sem credencial): explica "usuário
+        # não reconhecido" quando o .env aponta outro banco/inquilino.
+        "empresa_cnpj": tenants.cnpj_do_tenant() or None,
+        "banco_host": urlsplit(settings.database_url).hostname,
     }
 
     return {

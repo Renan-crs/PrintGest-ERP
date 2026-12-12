@@ -105,6 +105,8 @@ class ServidorDiagnosticoOut(BaseModel):
     tls_habilitado: bool = False
     tls_pin: str | None = None
     versao: str | None = None
+    empresa_cnpj: str | None = None
+    banco_host: str | None = None
 
 
 class DiagnosticoOut(BaseModel):

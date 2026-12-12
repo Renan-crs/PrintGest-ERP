@@ -13,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.13"
+  #define VersaoApp "0.6.14"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -342,6 +342,8 @@ var
   ChTls: TCheckBox;
   LblEndereco: TLabel;
   EdEndereco: TEdit;
+  LblCnpj: TLabel;
+  EdCnpj: TEdit;
   LblCert: TLabel;
   EdCert: TEdit;
   LblPin: TLabel;
@@ -367,8 +369,16 @@ end;
 
 procedure ModoClick(Sender: TObject);
 begin
+  { Endereco (estacao) e CNPJ (servidor) ocupam a mesma linha do wizard:
+    so um dos dois aparece por vez, conforme o modo escolhido. }
   EdEndereco.Enabled := RbEstacao.Checked;
   LblEndereco.Enabled := RbEstacao.Checked;
+  EdEndereco.Visible := RbEstacao.Checked;
+  LblEndereco.Visible := RbEstacao.Checked;
+  EdCnpj.Enabled := RbServidor.Checked;
+  LblCnpj.Enabled := RbServidor.Checked;
+  EdCnpj.Visible := RbServidor.Checked;
+  LblCnpj.Visible := RbServidor.Checked;
   ChRede.Enabled := RbServidor.Checked;
   { D-LAN-02: certificado/PIN só são pedidos na estação com TLS ligado. }
   ChTls.Enabled := RbEstacao.Checked;
@@ -424,6 +434,21 @@ begin
   EdEndereco.Parent := Painel;
   EdEndereco.SetBounds(10, Topo + 24, 320, 23);
   EdEndereco.Text := '';
+
+  { CNPJ da empresa (so servidor): grava PRINTGEST_EMPRESA_CNPJ no .env.
+    Sem isto, numa reinstalacao limpa o daemon resolvia o inquilino pelo
+    cofre/demo e o login do cliente (que mora no banco, dentro daquele
+    inquilino) nao era reconhecido. Vazio = comportamento anterior
+    (cofre local da ativacao / modo legado). }
+  LblCnpj := TLabel.Create(Painel);
+  LblCnpj.Parent := Painel;
+  LblCnpj.SetBounds(10, Topo, Painel.Width - 20, 20);
+  LblCnpj.Caption := 'CNPJ da empresa deste servidor (opcional)';
+
+  EdCnpj := TEdit.Create(Painel);
+  EdCnpj.Parent := Painel;
+  EdCnpj.SetBounds(10, Topo + 24, 320, 23);
+  EdCnpj.Text := '';
 
   { D-LAN-02: na estacao, o instalador entrega o certificado publico do
     servidor e o PIN. No servidor, o certificado e gerado por instalacao. }
@@ -488,6 +513,65 @@ begin
     Log('PrintGest: nao foi possivel atualizar ' + Chave + ' no .env.');
   end;
   Linhas.Free;
+end;
+
+{ Normaliza o CNPJ digitado como o backend (shared/cnpj.normalizar): so
+  caracteres 0-9/A-Z, sem mascara; 12 digitos numericos (zeros perdidos)
+  voltam a 14. Nunca inventa zeros para entradas menores que isso. }
+function NormalizarCnpj(const Valor: String): String;
+var
+  I: Integer;
+  C: Char;
+  SoDigitos: Boolean;
+begin
+  Result := '';
+  for I := 1 to Length(Valor) do
+  begin
+    C := Uppercase(Copy(Valor, I, 1))[1];
+    if ((C >= '0') and (C <= '9')) or ((C >= 'A') and (C <= 'Z')) then
+      Result := Result + C;
+  end;
+  if Length(Result) = 12 then
+  begin
+    SoDigitos := True;
+    for I := 1 to Length(Result) do
+      if (Result[I] < '0') or (Result[I] > '9') then
+        SoDigitos := False;
+    if SoDigitos then
+      Result := '00' + Result;
+  end;
+end;
+
+{ Formato valido (sem conferir DV, mesmo criterio de shared/cnpj.formato_valido
+  na tela de ativacao): 14 posicoes, dois DVs numericos. Vazio nao chega aqui
+  (campo opcional e tratado pelo chamador). }
+function CnpjFormatoValido(const Valor: String): Boolean;
+var
+  S: String;
+begin
+  S := NormalizarCnpj(Valor);
+  Result := False;
+  if Length(S) = 14 then
+    Result := (S[13] >= '0') and (S[13] <= '9') and
+      (S[14] >= '0') and (S[14] <= '9');
+end;
+
+{ Valida o CNPJ ainda no wizard (modo Servidor, quando preenchido): um CNPJ
+  com mascara errada gravado no .env faria o bootstrap criar OUTRO inquilino
+  e o login do cliente sumiria de novo. Vazio segue (cofre/ativacao ou legado). }
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID <> PaginaModo.ID then
+    Exit;
+  if (RbServidor <> nil) and RbServidor.Checked and
+     (Trim(EdCnpj.Text) <> '') and (not CnpjFormatoValido(EdCnpj.Text)) then
+  begin
+    MsgBox('CNPJ invalido: informe os 14 caracteres do CNPJ da empresa ' +
+      '(com ou sem mascara), ou deixe o campo em branco para resolver o ' +
+      'inquilino pela ativacao desta maquina.', mbError, MB_OK);
+    Result := False;
+  end;
 end;
 
 { RF-FW-01/03/04/06/07: regra unica, nome estavel, somente perfil Privado e
@@ -588,6 +672,7 @@ var
   CertOrigem: String;
   CertDestino: String;
   Pin: String;
+  CnpjDigitado: String;
   CodigoSaida: Integer;
   Linhas: TStringList;
 begin
@@ -741,6 +826,24 @@ begin
     GarantirLinhaEnv(EnvApiPath, 'PRINTGEST_TLS', 'true');
     GarantirLinhaEnv(EnvApiPath, 'PRINTGEST_TLS_DIRETORIO',
       ExpandConstant('{app}\PrintGestAPI\tls'));
+
+    { CNPJ do wizard: so quando PREENCHIDO. Vazio
+      preserva a linha existente do .env (atualizacao) ou o fallback do
+      backend (cofre local da ativacao -> legado). E o que amarra ESTA
+      instalacao ao inquilino do cliente: sem ele, um .env novo nascia sem
+      inquilino (ou demo) e o login - escopado por tenant - nao reconhecia
+      o usuario que existe no banco do cliente. }
+    CnpjDigitado := NormalizarCnpj(Trim(EdCnpj.Text));
+    if (not WizardSilent) and (CnpjDigitado <> '') then
+    begin
+      if CnpjFormatoValido(CnpjDigitado) then
+      begin
+        GarantirLinhaEnv(EnvApiPath, 'PRINTGEST_EMPRESA_CNPJ', CnpjDigitado);
+        Log('PrintGest: PRINTGEST_EMPRESA_CNPJ gravado no .env do servidor.');
+      end
+      else
+        Log('PrintGest: CNPJ do wizard com formato invalido - NAO gravado.');
+    end;
 
     ArquivoSaida := ExpandConstant('{tmp}\printgest-tls.txt');
     if FileExists(ArquivoSaida) then

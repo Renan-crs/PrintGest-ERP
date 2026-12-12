@@ -137,6 +137,14 @@ Exigir 'migracao do .env antigo (AppData) ausente' 'MigrarEnvAntigo'
 Exigir 'ACL do .env nao e restringida apos a instalacao' 'RestringirEnv'
 Exigir 'restricao do .env nao usa icacls' 'icacls\.exe'
 
+# 8bc) Reinstalacao (login nao reconhecido): o wizard do SERVIDOR pede o CNPJ
+#      da empresa e grava PRINTGEST_EMPRESA_CNPJ no .env quando preenchido.
+#      Sem isso, instalacao limpa nascia sem inquilino (cofre/demo) ou com o
+#      template novo (PG local vazio) e o usuario do cliente nao era achado.
+Exigir 'wizard do servidor nao pede o CNPJ da empresa' 'CNPJ da empresa deste servidor'
+Exigir 'CNPJ do servidor nao e gravado no .env' "GarantirLinhaEnv\(EnvApiPath, 'PRINTGEST_EMPRESA_CNPJ'"
+Exigir 'campo de CNPJ do wizard ausente' 'EdCnpj'
+
 # 8c) RF-FW — regra de firewall privada, idempotente, removida na desinstalacao.
 Exigir 'regra de firewall do produto ausente' 'PrintGest Local API'
 Exigir 'regra de firewall nao e restrita ao perfil Privado' 'profile=Private'

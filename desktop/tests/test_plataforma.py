@@ -81,6 +81,8 @@ def _handler(request: httpx.Request) -> httpx.Response:
                         "tls_habilitado": True,
                         "tls_pin": "a" * 64,
                         "versao": "0.6.3",
+                        "empresa_cnpj": "32667694000101",
+                        "banco_host": "ep-exemplo.neon.tech",
                     },
                     "eventos": [],
                 }
@@ -194,3 +196,10 @@ def test_diagnostico_exibe_conexao_local_e_do_servidor(app, monkeypatch):
     assert "Versão do binário (desktop):" in texto
     assert versao_binario in texto
     assert f"Versão do binário (desktop): {versao_binario}" in copiado
+    # Inquilino/banco do servidor: distingue "banco novo vazio" de "tenant errado".
+    assert "CNPJ do inquilino:" in texto
+    assert "32667694000101" in texto
+    assert "Banco (host):" in texto
+    assert "ep-exemplo.neon.tech" in texto
+    assert "CNPJ do inquilino: 32667694000101" in copiado
+    assert "Banco (host): ep-exemplo.neon.tech" in copiado

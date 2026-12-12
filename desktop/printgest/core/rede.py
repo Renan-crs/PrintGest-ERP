@@ -129,5 +129,7 @@ def linhas_conexao(
         ("Porta do servidor", _texto(srv.get("porta"))),
         ("Bind da API no servidor", _texto(srv.get("host"))),
         ("Versão do servidor", _texto(srv.get("versao"))),
+        ("CNPJ do inquilino", _texto(srv.get("empresa_cnpj"))),
+        ("Banco (host)", _texto(srv.get("banco_host"))),
         ("TLS no servidor", pin_txt),
     ]
