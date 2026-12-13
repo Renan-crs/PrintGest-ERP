@@ -275,9 +275,18 @@ class LoginWindow(QMainWindow):
         def checar():
             return self._api.testar_comunicacao()
 
-        def ok(_) -> None:
-            self._status.setText("● Local API Service respondendo (online)")
-            estado_sucesso(self._status)
+        def ok(resposta) -> None:
+            # testar_comunicacao devolve False (não levanta) quando o daemon
+            # está degradado/sem banco: respeitar o retorno, senão o login
+            # pinta "online" com o banco fora do ar.
+            if resposta:
+                self._status.setText("● Local API Service respondendo (online)")
+                estado_sucesso(self._status)
+            else:
+                self._status.setText(
+                    "● Local API Service sem resposta — verifique o daemon"
+                )
+                estado_erro(self._status)
 
         def erro(msg: str) -> None:
             self._status.setText(

@@ -24,6 +24,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import api
@@ -40,6 +41,7 @@ from app.core.log_seguranca import (
     request_id as _request_id,
 )
 from app.core.migrations import aplicar_migrations
+from app.db import ao_falhar_banco
 from app.services import financeiro_service, gating, licensa_service
 
 logger = logging.getLogger("printgest")
@@ -149,10 +151,36 @@ def _caminho_permitido(path: str) -> bool:
 # NÃO morre: sobe degradado, `/health` responde 503 e as rotas `/v1/*` são
 # barradas com 503 até o retry em background reconectar (ver `_loop_banco`).
 _BANCO_DISPONIVEL = {"ok": True}
-_MSG_BANCO_INDISPONIVEL = (
-    "Servidor sem acesso ao banco de dados (Neon). Verifique a internet "
-    "neste computador e tente novamente — o sistema se reconecta sozinho."
-)
+
+
+def _msg_banco_indisponivel() -> str:
+    """Mensagem do 503 nomeando o destino real (nunca credencial).
+
+    Antes era texto fixo citando "Neon" mesmo para o PostgreSQL embarcado —
+    suporte não pode confiar nela para saber qual banco caiu.
+    """
+    from urllib.parse import urlsplit
+
+    if settings.pg_embarcado:
+        return (
+            "Servidor sem acesso ao banco de dados local (PostgreSQL "
+            "embarcado). O sistema se reconecta sozinho quando ele voltar."
+        )
+    host = (urlsplit(settings.database_url or "").hostname or "").lower()
+    if host in {"127.0.0.1", "localhost", "::1"}:
+        return (
+            "Servidor sem acesso ao banco de dados local. "
+            "O sistema se reconecta sozinho quando ele voltar."
+        )
+    return (
+        f"Servidor sem acesso ao banco de dados ({host}). Verifique a "
+        "internet neste computador e tente novamente — o sistema se "
+        "reconecta sozinho."
+    )
+
+
+# Keep-alive falhou = banco caiu: derruba o flag já, sem esperar o _loop_banco.
+ao_falhar_banco(lambda: _BANCO_DISPONIVEL.__setitem__("ok", False))
 
 
 async def _loop_fechamento_automatico_caixa() -> None:
@@ -259,6 +287,12 @@ def _checar_banco() -> bool:
         db.close()
 
 
+def _reconectar_banco() -> None:
+    """Migrations + bootstrap síncronos (thread dedicada do monitor)."""
+    aplicar_migrations()
+    rodar_bootstrap()
+
+
 async def _loop_banco() -> None:
     """Monitor contínuo do banco: liga/desliga o modo degradado sozinho.
 
@@ -266,16 +300,19 @@ async def _loop_banco() -> None:
     roda ao reconectar) e queda de rede com o daemon já no ar (o flag cai,
     `/health` vira 503 e `/v1/*` responde 503 imediato em vez de cada
     requisição esperar o timeout de conexão). Ao voltar, reconecta sem
-    reiniciar o processo.
+    reiniciar o processo. A primeira checagem vem em ~10s (janela de boot a
+    quente); depois, a cada 60s. Tudo em `to_thread`: SELECT/migrations
+    síncronos não podem travar o event loop (nem o `/health`) por até 10s.
     """
+    intervalo = 10
     while True:
-        await asyncio.sleep(60)
-        if _checar_banco():
+        await asyncio.sleep(intervalo)
+        intervalo = 60
+        if await asyncio.to_thread(_checar_banco):
             if _BANCO_DISPONIVEL["ok"]:
                 continue
             try:
-                aplicar_migrations()
-                rodar_bootstrap()
+                await asyncio.to_thread(_reconectar_banco)
             except Exception:  # noqa: BLE001 - segue tentando a cada minuto
                 logger.warning("Banco respondeu, mas migrations/bootstrap falharam")
                 continue
@@ -390,6 +427,31 @@ async def _erro_validacao(
     return JSONResponse(status_code=422, content={"detail": detalhes})
 
 
+@app.exception_handler(OperationalError)
+async def _erro_banco_indisponivel(
+    request: Request, exc: OperationalError
+) -> JSONResponse:
+    """Queda de conexão com o banco no meio da requisição vira 503, não 500.
+
+    Cobre a janela em que o flag ainda está `True` (startup a quente, queda
+    súbita): derruba o flag na hora para o middleware responder 503 imediato
+    nas seguintes, e o `_loop_banco` religa sozinho ao reconectar.
+    """
+    _BANCO_DISPONIVEL["ok"] = False
+    filial, usuario = _contexto_auditoria()
+    logger.warning(
+        "HTTP 503 %s %s | filial=%s usuario=%s motivo=banco_indisponivel "
+        "tipo=%s erro=%s",
+        request.method,
+        request.url.path,
+        filial,
+        usuario,
+        type(exc).__name__,
+        sanitizar(str(exc)),
+    )
+    return JSONResponse(status_code=503, content={"detail": _msg_banco_indisponivel()})
+
+
 @app.exception_handler(Exception)
 async def _erro_nao_tratado(request: Request, exc: Exception) -> JSONResponse:
     """Envelope consistente; traceback sanitizado vai para o log."""
@@ -456,7 +518,7 @@ async def banco_indisponivel(request: Request, call_next):
         )
         return JSONResponse(
             status_code=503,
-            content={"detail": _MSG_BANCO_INDISPONIVEL},
+            content={"detail": _msg_banco_indisponivel()},
         )
     return await call_next(request)
 

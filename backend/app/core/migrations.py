@@ -92,14 +92,21 @@ def aplicar_migrations() -> None:
         return
 
     env = {**os.environ, "PRINTGEST_DATABASE_URL": settings.database_url}
-    resultado = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=str(_BACKEND_DIR),
-        env=env,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+    try:
+        resultado = subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=str(_BACKEND_DIR),
+            env=env,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            "Falha ao aplicar migrations no startup (alembic upgrade head): "
+            "tempo limite de 180s excedido (banco inacessível?)."
+        ) from exc
     if resultado.returncode != 0:
         raise RuntimeError(
             "Falha ao aplicar migrations no startup "

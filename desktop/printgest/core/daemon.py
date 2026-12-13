@@ -215,6 +215,8 @@ def garantir(
         logger.debug("Daemon nao empacotado - nada para subir")
         return saude(timeout=3.0)
 
+    if a_cada_iteracao is not None:
+        a_cada_iteracao()
     # Sonda falhou com o empacotado presente: pode haver daemon antigo de
     # outra instalação segurando a porta (protocolo/versão velha). Encerra
     # quem escuta nela antes de subir o nosso — senão o novo nem sobe.

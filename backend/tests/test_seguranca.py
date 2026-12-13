@@ -45,6 +45,67 @@ def test_health_degradado_e_v1_barrado_quando_banco_indisponivel(client, monkeyp
     assert "banco" in resp.json()["detail"].lower()
 
 
+def test_erro_conexao_banco_vira_503_e_derruba_flag(client, admin_token, monkeypatch):
+    """Janela stale: OperationalError na requisição é 503, não 500 — e o
+    flag cai na hora para as seguintes responderem 503 imediato."""
+    from sqlalchemy.exc import OperationalError
+
+    from app import main as main_mod
+
+    monkeypatch.setitem(main_mod._BANCO_DISPONIVEL, "ok", True)
+
+    class _Query:
+        def filter(self, *_a):
+            raise OperationalError("SELECT", {}, RuntimeError("conexão caiu"))
+
+    class _SessaoQuebrada:
+        def query(self, *_a):
+            return _Query()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("app.deps.SessionLocal", lambda: _SessaoQuebrada())
+    resp = client.get("/v1/clientes", headers=auth(client, admin_token))
+    assert resp.status_code == 503
+    assert "banco" in resp.json()["detail"].lower()
+    assert main_mod._BANCO_DISPONIVEL["ok"] is False
+
+
+def test_mensagem_banco_indisponivel_nomeia_o_destino(monkeypatch):
+    from app import main as main_mod
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "pg_embarcado", True)
+    assert "PostgreSQL" in main_mod._msg_banco_indisponivel()
+
+    monkeypatch.setattr(settings, "pg_embarcado", False)
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        "postgresql+psycopg://owner:segredo@ep-exemplo.neon.tech/neondb",
+    )
+    msg = main_mod._msg_banco_indisponivel()
+    assert "ep-exemplo.neon.tech" in msg
+    assert "segredo" not in msg
+
+
+def test_keepalive_falho_derruba_flag(monkeypatch):
+    from app import db as db_mod
+    from app import main as main_mod
+
+    monkeypatch.setitem(main_mod._BANCO_DISPONIVEL, "ok", True)
+    monkeypatch.setattr(db_mod, "_armar", lambda intervalo: None)
+
+    class _EngineQuebrado:
+        def connect(self):
+            raise RuntimeError("sem rede")
+
+    monkeypatch.setattr(db_mod, "engine", _EngineQuebrado())
+    db_mod._ping()
+    assert main_mod._BANCO_DISPONIVEL["ok"] is False
+
+
 def test_checar_banco_reflete_disponibilidade(monkeypatch):
     """Monitor contínuo: SELECT 1 ok -> True; exceção de conexão -> False."""
     from app import main as main_mod

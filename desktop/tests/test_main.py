@@ -313,3 +313,48 @@ def test_falha_restauracao_423_nao_e_erro_de_transporte(app, monkeypatch):
     api.ultimo_status = 423
     roteador._falha_restauracao("Usuário temporariamente bloqueado.")
     assert vistos[-1] == ("invalida", "Usuário temporariamente bloqueado.", 423)
+
+
+def test_sem_daemon_retry_com_token_revalida_sessao(app, monkeypatch):
+    """Retry do modal revalida /me (não pula direto para a licença)."""
+    from printgest import main as mod
+    from printgest.main import _Roteador
+    from PySide6.QtWidgets import QMessageBox as _CaixaReal
+
+    class _CaixaFalsa:
+        Icon = _CaixaReal.Icon
+        ButtonRole = _CaixaReal.ButtonRole
+        def __init__(self, *a, **k):
+            pass
+
+        def setIcon(self, *a, **k):
+            pass
+
+        def setWindowTitle(self, *a, **k):
+            pass
+
+        def setText(self, *a, **k):
+            pass
+
+        def setInformativeText(self, *a, **k):
+            pass
+
+        def addButton(self, *a, **k):
+            pass
+
+        def exec(self):
+            return 0  # "Tentar Novamente"
+
+    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(_handler))
+    roteador = _Roteador(api)
+    roteador._token = "tok"
+    chamadas: list = []
+    monkeypatch.setattr(mod, "QMessageBox", _CaixaFalsa)
+    monkeypatch.setattr(
+        mod, "rodar", lambda fn, on_ok, on_erro: chamadas.append((fn, on_ok, on_erro))
+    )
+
+    roteador._sem_daemon("banco indisponível")
+
+    assert chamadas and chamadas[0][0] == api.validar_sessao
+    assert chamadas[0][1] == roteador._sessao_validada

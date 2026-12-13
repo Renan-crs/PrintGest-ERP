@@ -31,6 +31,16 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 _keepalive_timer: threading.Timer | None = None
 _keepalive_lock = threading.Lock()
 
+# Quem souber que o banco caiu (main: flag _BANCO_DISPONIVEL) registra aqui:
+# a falha do keep-alive derruba o flag na hora, sem esperar o ciclo de 60s
+# do _loop_banco — é o que fecha a janela em que /v1/* viraria 500.
+_handlers_banco_indisponivel: list = []
+
+
+def ao_falhar_banco(callback) -> None:
+    """Registra callback chamado quando o ping do keep-alive falha."""
+    _handlers_banco_indisponivel.append(callback)
+
 
 def _ping() -> None:
     global _keepalive_timer
@@ -44,9 +54,14 @@ def _ping() -> None:
             conn.exec_driver_sql("SELECT 1")
     except Exception:  # noqa: BLE001 — keep-alive nunca derruba o serviço
         logger.warning(
-            "Keep-alive do banco falhou — o banco acorda normalmente na "
-            "próxima requisição."
+            "Keep-alive do banco falhou — banco marcado indisponível até o "
+            "monitor reconectar."
         )
+        for callback in tuple(_handlers_banco_indisponivel):
+            try:
+                callback()
+            except Exception:  # handler não pode derrubar o ping
+                logger.warning("Handler de banco indisponível falhou.", exc_info=True)
     _armar(intervalo)
 
 

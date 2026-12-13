@@ -96,6 +96,11 @@ def _aguardar_daemon_pronto(timeout: float = DAEMON_READY_TIMEOUT) -> bool:
     while time.monotonic() - inicio < timeout:
         if daemon.saude():
             return True
+        # A janela ainda não entrou no exec(): sem bombear eventos a tela
+        # congela (nem o diálogo de subida tem o que pintar ainda).
+        instancia = QApplication.instance()
+        if instancia is not None:
+            instancia.processEvents()
         time.sleep(0.1)
     return False
 
@@ -349,7 +354,7 @@ class _Roteador:
         caixa = QMessageBox(self._janela)
         caixa.setIcon(QMessageBox.Icon.Critical)
         caixa.setWindowTitle("Local API Service indisponível")
-        caixa.setText("Não foi possível consultar o estado da licença.")
+        caixa.setText("Não foi possível concluir a abertura (sessão ou licença).")
         if eh_erro_protocolo_tls(msg):
             # Estação e servidor em protocolos diferentes: o erro cru do
             # OpenSSL não ajuda ninguém — a ação é atualizar os dois lados.
@@ -369,12 +374,14 @@ class _Roteador:
         caixa.addButton("Tentar Novamente", QMessageBox.ButtonRole.AcceptRole)
         caixa.addButton("Sair", QMessageBox.ButtonRole.RejectRole)
         if caixa.exec() == 0:
-            # Antes do login não há token: repete a checagem de instalação.
+            # Com token, reVALIDA a sessão (/me) antes de pedir a licença de
+            # novo: o token pode ter expirado enquanto o banco estava fora,
+            # e pular direto para a licença abria o sistema sobre token morto.
             if self._token:
                 rodar(
-                    lambda: self._api.situacao_licenca(self._token),
-                    on_ok=self._situacao,
-                    on_erro=self._sem_daemon,
+                    self._api.validar_sessao,
+                    on_ok=self._sessao_validada,
+                    on_erro=self._falha_restauracao,
                 )
             else:
                 self._verificar_licenca()
@@ -451,11 +458,15 @@ class _Roteador:
         self._abrir(principal)
 
 
+class _SubidaCancelada(Exception):
+    """Usuário cancelou a espera da subida do daemon no diálogo de boot."""
+
+
 def _preparar_daemon(app: QApplication) -> None:
     """Instalação empacotada: sobe o Local API Service antes do fluxo normal.
 
-    O daemon se conecta ao Neon Database (não há mais initdb local).
-    O diálogo mantém o usuário informado em vez de uma janela congelada.
+    O diálogo mantém o usuário informado em vez de uma janela congelada e
+    pode ser cancelado (a abertura segue e o fluxo normal trata a ausência).
     Sem nada para subir (dev) a chamada é uma sondagem rápida.
     """
     if daemon.saude():
@@ -463,7 +474,8 @@ def _preparar_daemon(app: QApplication) -> None:
     if daemon.caminho_do_backend() is None:
         return
     espera = QProgressDialog(
-        "Preparando conexão com Neon Database...\nA primeira execução pode levar alguns segundos.",
+        "Preparando conexão com o banco de dados...\n"
+        "A primeira execução pode levar alguns segundos.",
         None,
         0,
         0,
@@ -472,7 +484,18 @@ def _preparar_daemon(app: QApplication) -> None:
     espera.setWindowModality(Qt.WindowModality.WindowModal)
     espera.setMinimumDuration(0)
     espera.show()
-    pronto = daemon.garantir(a_cada_iteracao=app.processEvents)
+
+    def _bombear() -> None:
+        app.processEvents()
+        if espera.wasCanceled():
+            raise _SubidaCancelada
+
+    try:
+        pronto = daemon.garantir(a_cada_iteracao=_bombear)
+    except _SubidaCancelada:
+        logger = logging.getLogger("printgest.desktop")
+        logger.warning("Subida do daemon cancelada pelo usuário no boot.")
+        pronto = False
     espera.close()
     if not pronto:
         # Antes o retorno era descartado e o boot seguia como se nada tivesse

@@ -9,6 +9,44 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.18] - 2026-12-12 — Inicialização offline: fim do 500 na janela stale e boot mais curto
+
+### Corrigido
+
+- **Erro de conexão com o banco vira 503, não 500**: handler específico de
+  `OperationalError` derruba o flag de disponibilidade na hora e responde o
+  envelope de banco indisponível. Fecha a janela stale em que
+  `/v1/auth/me` (e qualquer rota autenticada) estourava 500 nos primeiros
+  ~60s após a queda — keep-alive falho também derruba o flag imediatamente
+  (callback registrado no `db.py`), e a primeira checagem do monitor de
+  banco agora vem em ~10s (depois volta a 60s).
+- **Monitor de banco fora do event loop**: `SELECT 1` e migrations/bootstrap
+  de reconexão rodam via `asyncio.to_thread` — `/health` não congela mais
+  durante as checagens.
+- **Timeout de conexão nas migrations**: engine do Alembic com
+  `connect_timeout=10` (parity com o engine da app) e `timeout=180` no
+  subprocesso de dev — boot offline não espera mais o timeout do SO/driver.
+- **Mensagem 503 dinâmica**: nomeia o destino real (host remoto ou
+  "PostgreSQL embarcado") em vez do texto fixo "(Neon)" — nunca credencial.
+- **Retry do modal de restauração revalida a sessão**: com token, "Tentar
+  novamente" chama `/v1/auth/me` de novo (token pode ter expirado durante a
+  queda) em vez de pular direto para a situação da licença; texto do modal
+  ficou neutro (sessão ou licença).
+- **Indicadores honestos e boot sem congelar**: a tela de login respeita o
+  retorno de `testar_comunicacao` (degradado pinta offline, não "online");
+  `_aguardar_daemon_pronto` bombeia `processEvents`; o `garantir` bombeia
+  eventos antes de encerrar a porta antiga; o diálogo de subida do daemon
+  pode ser cancelado (a abertura segue pelo fluxo normal).
+
+### Validação (beta)
+
+- Backend: testes novos (503 por erro de conexão derrubando o flag,
+  mensagem dinâmica sem segredo, keep-alive derrubando o flag) — rodam no
+  CI com banco; unitários puros verdes localmente. Desktop:
+  `test_main`/`test_login`/`test_daemon`/`test_conexao_servidor` verdes
+  (48 testes, ordem da suíte). Ruff check/format e mypy verdes (115
+  arquivos).
+
 ## [0.6.17] - 2026-12-12 — P1: primeiro acesso com código de posse, consolidado endurecido e porta automática no Servidor
 
 ### Corrigido
