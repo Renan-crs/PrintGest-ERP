@@ -334,6 +334,35 @@ def _fechar_cluster_trust(
     logger.info("PostgreSQL local fechado com SCRAM (cluster legado migrado).")
 
 
+def _testar_senha(
+    bin_dir: Path, host: str, porta: int, usuario: str, senha: str
+) -> bool:
+    """True se `senha` autentica no cluster (SELECT 1 de prova, sem vazar)."""
+    resultado = subprocess.run(
+        [
+            str(bin_dir / "psql.exe"),
+            "-h",
+            host,
+            "-p",
+            str(porta),
+            "-d",
+            "postgres",
+            "-U",
+            usuario,
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-tAc",
+            "SELECT 1",
+        ],
+        capture_output=True,
+        text=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        check=False,
+        env={**os.environ, "PGPASSWORD": senha},
+    )
+    return resultado.returncode == 0
+
+
 def garantir_postgres(url: str | None = None) -> str:
     """Deixa o PostgreSQL embarcado no ar com o banco da URL criado.
 
@@ -378,9 +407,13 @@ def garantir_postgres(url: str | None = None) -> str:
             _salvar_senha(senha)
         _fechar_cluster_trust(bin_dir, data_dir, host, porta, usuario, senha)
     if not senha:
-        # Cluster SCRAM sem cofre legível: a senha da URL é a única pista.
-        senha = unquote(urlsplit(url_base).password or "")
-        if senha:
+        # Cluster SCRAM sem cofre legível: a senha da URL é a única pista —
+        # mas só persiste DEPOIS de provar que ela autentica. Salvar a senha
+        # nominal do template sem testar travava o boot para sempre (o
+        # fallback era pulado nas subidas seguintes com a senha errada salva).
+        candidata = unquote(urlsplit(url_base).password or "")
+        if candidata and _testar_senha(bin_dir, host, porta, usuario, candidata):
+            senha = candidata
             _salvar_senha(senha)
     if not senha:
         raise RuntimeError(

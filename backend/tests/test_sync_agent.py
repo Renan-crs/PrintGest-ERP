@@ -220,6 +220,31 @@ def test_registrar_url_recusa_downgrade_tls():
     assert exc.value.status_code == 400
 
 
+def test_enviar_lote_refiltra_payload_legado(client, admin_token):
+    """P1.2: linha pré-whitelist é filtrada de novo no upload ao Neon."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    cofre_sync.definir_url(FILIAL, URL)
+    db = SessionLocal()
+    ev = SimpleNamespace(
+        uuid="uuid-legado-teste",
+        entidade="mestre:produto",
+        entidade_id=1,
+        operacao="CRS",
+        payload={"chave": "L1", "nome": "Prod", "senha_hash": "vazaria"},
+        seq=1,
+        criado_em=datetime.now(UTC),
+    )
+    conn = _Conexao()
+    resultado = sync_service.enviar_lote(
+        db, filial_id=FILIAL, eventos=[ev], conexao=conn
+    )
+    assert resultado["enviados"] == 1
+    insert = next(c for c in conn.comandos if "INSERT INTO consolidado" in c[0])
+    assert json.loads(insert[1][5]) == {"chave": "L1", "nome": "Prod"}
+
+
 def test_backoff_com_jitter():
     vals = [sync_service.backoff(i) for i in range(4)]
     assert vals[0] >= 40 and vals[0] <= 80  # 60 ±20%

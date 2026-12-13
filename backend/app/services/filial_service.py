@@ -58,7 +58,9 @@ CAMPOS_SINC = {
 }
 
 
-def _payload_permitido(entidade: str, payload: dict | None) -> dict:
+def payload_sincronizavel(entidade: str, payload: dict | None) -> dict:
+    """Whitelist aplicada na gravação E, de novo, no upload (linhas legadas
+    pré-whitelist não podem vazar campo fora da lista para o Neon)."""
     permitidos = CAMPOS_SINC.get(entidade)
     if permitidos is None:
         logger.warning(
@@ -231,7 +233,7 @@ def registrar_evento(
         entidade=entidade,
         entidade_id=entidade_id,
         operacao=operacao,
-        payload=_payload_permitido(entidade, payload),
+        payload=payload_sincronizavel(entidade, payload),
         seq=_proximo_seq(db, filial_id),
         criado_em=datetime.now(UTC),
     )

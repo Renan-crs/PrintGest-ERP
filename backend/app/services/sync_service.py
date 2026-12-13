@@ -121,8 +121,11 @@ def enviar_lote(
             # is_local=True → vigente só nesta transação (equivale ao SET LOCAL).
             cur.execute(_SET_FILIAL, (str(filial_id),))
             for ev in eventos:
+                # Re-whitelist no upload: linha legado pré-P1 (ou inserida
+                # direto no banco) não pode levar campo fora da lista ao Neon.
                 payload_json = __import__("json").dumps(
-                    ev.payload or {}, ensure_ascii=False
+                    filial_service.payload_sincronizavel(ev.entidade, ev.payload),
+                    ensure_ascii=False,
                 )
                 if tem_empresa:
                     cur.execute(

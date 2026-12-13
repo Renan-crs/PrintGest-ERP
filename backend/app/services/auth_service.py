@@ -127,6 +127,9 @@ def primeiro_acesso(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Login não encontrado ou já possui senha definida.",
         )
+    # O bloqueio vale aqui também: sem ele, chutar o código de posse seria
+    # ilimitado (as falhas contam, mas nada pausava as tentativas).
+    verificar_bloqueio(usuario, agora)
     if usuario.codigo_primeiro_acesso_hash:
         expirou = (
             usuario.codigo_primeiro_acesso_expira_em is not None

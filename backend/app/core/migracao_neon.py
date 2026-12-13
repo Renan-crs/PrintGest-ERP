@@ -323,8 +323,25 @@ def _verificar_destino(url_cli: str, cnpj: str, *, conexao=None) -> dict:
 # ----------------------------------------------------------------------- .env
 
 
+def _url_nominal_destino(destino_driver: str) -> str:
+    """URL local nominal para o `.env`: o daemon resolve a senha SCRAM real
+    do cofre em memória a cada subida — a senha efetiva nunca vai ao arquivo
+    (antes, esta migração gravava a senha aleatória em claro e, via arquivo
+    temporário + replace, ainda derrubava a ACL restrita do instalador)."""
+    _, porta, usuario, banco = _partes_url(destino_driver)
+    host = urlsplit(destino_driver).hostname or "127.0.0.1"
+    return f"{urlsplit(destino_driver).scheme}://{usuario}:{usuario}@{host}:{porta}/{banco}"
+
+
 def atualizar_env(caminho_env: Path, url_driver_destino: str, cnpj: str) -> None:
-    """Reescreve só as chaves da migração no `.env`, preservando as demais."""
+    """Reescreve as chaves da migração NO MESMO arquivo (preserva a ACL).
+
+    Escrever truncando o inode existente mantém as permissões restritas que
+    o instalador aplicou; arquivo temporário + `os.replace` trocaria o
+    arquivo e herdaria a ACL larga do diretório. A linha da origem
+    (`PRINTGEST_NEON_URL_ORIGEM`) é removida: migração concluída, ela não
+    deve persistir na instalação.
+    """
     substituicoes = {
         "PRINTGEST_DATABASE_URL": url_driver_destino,
         "PRINTGEST_PG_EMBARCADO": "true",
@@ -340,6 +357,8 @@ def atualizar_env(caminho_env: Path, url_driver_destino: str, cnpj: str) -> None
     saida: list[str] = []
     for linha in linhas:
         chave = linha.split("=", 1)[0].strip() if "=" in linha else ""
+        if chave == "PRINTGEST_NEON_URL_ORIGEM":
+            continue
         if chave in substituicoes:
             saida.append(f"{chave}={substituicoes[chave]}")
             vistas.add(chave)
@@ -348,9 +367,12 @@ def atualizar_env(caminho_env: Path, url_driver_destino: str, cnpj: str) -> None
     for chave, valor in substituicoes.items():
         if chave not in vistas:
             saida.append(f"{chave}={valor}")
-    provisorio = caminho_env.with_name(caminho_env.name + ".migracao.tmp")
-    provisorio.write_text("\n".join(saida) + "\n", encoding="utf-8")
-    os.replace(provisorio, caminho_env)
+    conteudo = "\n".join(saida) + "\n"
+    if caminho_env.exists():
+        with caminho_env.open("w", encoding="utf-8", newline="\n") as fh:
+            fh.write(conteudo)
+    else:
+        caminho_env.write_text(conteudo, encoding="utf-8")
 
 
 def _aplicar_migrations_destino(destino_driver: str) -> None:
@@ -630,7 +652,7 @@ def migrar_neon_para_local(
             )
         )
 
-    atualizar_env(Path(caminho_env), destino_driver, cnpj)
+    atualizar_env(Path(caminho_env), _url_nominal_destino(destino_driver), cnpj)
     resultado = {
         "ok": True,
         "cnpj": cnpj or None,

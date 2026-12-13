@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import unquote, urlsplit, urlunsplit
@@ -24,6 +25,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.postgres_embarcado import raiz_do_postgres
 from app.models.plataforma import BackupConfig, TermoBackup
 from app.services import tenants
 
@@ -146,18 +148,26 @@ def aceitar_termo(
 
 
 def _pg_bin() -> Path:
+    # Congelado: `parents[3]/.dev/...` apontava para dentro do bundle e o
+    # pg_dump nunca era encontrado; a raiz frozen-aware é a do instalador
+    # ({app}\postgres, irmã do exe) — mesma fonte do garantir_postgres.
     candidatos = [
-        Path(settings.pg_raiz) / "pgsql" / "bin" if settings.pg_raiz else None,
+        raiz_do_postgres() / "pgsql" / "bin",
         Path(__file__).resolve().parents[3] / ".dev" / "postgres" / "pgsql" / "bin",
     ]
     for pasta in candidatos:
-        if pasta and (pasta / "pg_dump.exe").exists():
+        if (pasta / "pg_dump.exe").exists():
             return pasta
-    return candidatos[-1]  # type: ignore[return-value]
+    return candidatos[0]
 
 
 def destino_padrao() -> Path:
-    raiz = Path(__file__).resolve().parents[3] / ".dev" / "backups"
+    if getattr(sys, "frozen", False):
+        # {app}\PrintGestAPI\.dev\backups (pré-criado pelo instalador com
+        # ACL users-modify nas [Dirs] do .iss).
+        raiz = Path(sys.executable).resolve().parent / ".dev" / "backups"
+    else:
+        raiz = Path(__file__).resolve().parents[3] / ".dev" / "backups"
     raiz.mkdir(parents=True, exist_ok=True)
     return raiz
 

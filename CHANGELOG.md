@@ -9,6 +9,39 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.19] - 2026-12-12 — Correções da reauditoria: cofre do PG, `.env` da migração, bloqueio no 1º acesso e backup congelado
+
+### Corrigido
+
+- **Fallback do cofre do PostgreSQL só persiste senha testada**: com o
+  `postgres.dat` perdido, a senha da URL só é salva depois de um `SELECT 1`
+  de prova bem-sucedido. Antes, a senha nominal do template era salva sem
+  testar e o boot travava para sempre (o fallback era pulado nas subidas
+  seguintes). Sem senha válida, a falha agora é a mensagem clara de cofre
+  não encontrado.
+- **Migração grava URL nominal no `.env`, in-place**: a senha SCRAM real
+  nunca vai ao arquivo (o daemon a resolve do cofre em memória a cada
+  subida); a escrita trunca o arquivo existente preservando a ACL restrita
+  do instalador (sem temporário + replace) e remove a linha
+  `PRINTGEST_NEON_URL_ORIGEM` se ela estiver gravada.
+- **Bloqueio vale no primeiro acesso**: tentativas de código erradas contam
+  para o lockout **e** o bloqueio é aplicado no fluxo (423 passa a valer
+  também aí — antes as falhas contavam, mas nada pausava os chutes).
+- **Backup local no executável congelado**: `_pg_bin()` usa a raiz
+  frozen-aware do instalador (`{app}\postgres\pgsql\bin`) em vez do caminho
+  `.dev` do repositório, que nunca existia no produto instalado; destino
+  padrão explicita a pasta do instalador (`PrintGestAPI\.dev\backups`).
+- **Re-whitelist no upload do sync**: `enviar_lote` filtra o payload de
+  novo na subida — linhas legadas pré-whitelist (ou inseridas direto no
+  banco) não levam campo fora da lista ao Neon consolidado.
+
+### Validação (beta)
+
+- Unitários novos (fallback de senha certo/errado sem persistir, `.env`
+  in-place sem origem nem temporário, bloqueio no 1º acesso, re-filtro no
+  upload) verdes onde não exigem banco; ruff check/format e mypy verdes
+  (115 arquivos). Integração com banco roda no CI.
+
 ## [0.6.18] - 2026-12-12 — Inicialização offline: fim do 500 na janela stale e boot mais curto
 
 ### Corrigido

@@ -99,15 +99,21 @@ def test_atualizar_env_preserva_demais_chaves(tmp_path):
     env = tmp_path / ".env"
     env.write_text(
         "PRINTGEST_DATABASE_URL=postgresql+psycopg://x@neon/neondb\n"
+        "PRINTGEST_NEON_URL_ORIGEM=postgresql://nao-deve-ficar\n"
         "OUTRA_CHAVE=manter\nPRINTGEST_EMPRESA_CNPJ=\n",
         encoding="utf-8",
     )
+    inode_antes = env.stat().st_ino
     migracao_neon.atualizar_env(env, LOCAL, "32667694000101")
     texto = env.read_text(encoding="utf-8")
     assert f"PRINTGEST_DATABASE_URL={LOCAL}" in texto
     assert "PRINTGEST_PG_EMBARCADO=true" in texto
     assert "PRINTGEST_EMPRESA_CNPJ=32667694000101" in texto
     assert "OUTRA_CHAVE=manter" in texto
+    # Mesma escrita in-place (ACL do instalador preservada) e origem removida.
+    assert env.stat().st_ino == inode_antes
+    assert "PRINTGEST_NEON_URL_ORIGEM" not in texto
+    assert not (env.parent / ".env.migracao.tmp").exists()
 
 
 def test_recusa_sem_confirmar_e_com_api_no_ar(tmp_path, monkeypatch):

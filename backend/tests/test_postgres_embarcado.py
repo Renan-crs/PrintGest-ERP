@@ -319,6 +319,52 @@ def test_cluster_legado_trust_e_fechado_com_scram(tmp_path, monkeypatch):
     assert urlsplit(settings.database_url).password == salvas[0]
 
 
+def _cluster_scram_sem_cofre(tmp_path, monkeypatch, *, senha_aceita: str):
+    """Cluster SCRAM já fechado, cofre vazio; psql aceita só `senha_aceita`."""
+    raiz = tmp_path / "postgres"
+    _instalar_binarios(raiz)
+    data_dir = raiz / "data"
+    data_dir.mkdir(parents=True)
+    (data_dir / "PG_VERSION").write_text("16")
+    (data_dir / "pg_hba.conf").write_text(
+        "host all all 127.0.0.1/32 scram-sha-256\n", encoding="utf-8"
+    )
+    salvas: list[str] = []
+    monkeypatch.setattr(settings, "database_url", TESTE_URL)
+    monkeypatch.setattr(settings, "pg_raiz", str(raiz))
+    monkeypatch.setattr(pg, "_senha_salva", lambda: "")
+    monkeypatch.setattr(pg, "_salvar_senha", salvas.append)
+    monkeypatch.setattr(pg, "_no_ar", lambda bin_dir, d: True)
+    monkeypatch.setattr(pg, "_aguardar", lambda bin_dir, h, p: None)
+
+    def run_fake(comando, **kwargs):
+        if Path(comando[0]).name != "psql.exe":
+            raise AssertionError(" ".join(str(c) for c in comando))
+        env = kwargs.get("env") or {}
+        if env.get("PGPASSWORD") != senha_aceita:
+            return _Resultado(rc=1, erro="password authentication failed")
+        if "SELECT 1 FROM pg_database" in " ".join(comando):
+            return _Resultado(rc=0, saida="1\n")
+        return _Resultado(rc=0, saida="1\n")
+
+    monkeypatch.setattr(pg.subprocess, "run", run_fake)
+    return salvas
+
+
+def test_cofre_perdido_senha_da_url_errada_nao_e_persistida(tmp_path, monkeypatch):
+    """P0.1: fallback só salva a senha da URL depois de ela autenticar."""
+    salvas = _cluster_scram_sem_cofre(tmp_path, monkeypatch, senha_aceita="outra-senha")
+    with pytest.raises(RuntimeError, match="não foi encontrada no cofre"):
+        pg.garantir_postgres()
+    assert salvas == []
+
+
+def test_cofre_perdido_senha_da_url_certa_e_persistida(tmp_path, monkeypatch):
+    salvas = _cluster_scram_sem_cofre(tmp_path, monkeypatch, senha_aceita="printgest")
+    pg.garantir_postgres()
+    assert salvas == ["printgest"]
+
+
 def test_banco_com_nome_invalido_e_recusado(tmp_path, monkeypatch):
     _instalar_binarios(tmp_path)
     monkeypatch.setattr(settings, "pg_raiz", str(tmp_path))

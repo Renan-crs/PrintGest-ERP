@@ -137,6 +137,30 @@ def test_primeiro_acesso_conta_inativa_recusa(client, admin_token):
     assert resp.status_code == 401
 
 
+def test_primeiro_acesso_bloqueia_apos_5_codigos_errados(client, admin_token):
+    """P1.3: falhas de código contam para o lockout — e o bloqueio vale aqui."""
+    login = _login_unico("trava")
+    criado = client.post(
+        "/v1/funcionarios",
+        headers=auth(client, admin_token),
+        json={"nome": "Trava Primeiro", "login": login},
+    )
+    assert criado.status_code == 200, criado.text
+    codigo = criado.json()["data"]["codigo_primeiro_acesso"]
+    for _ in range(5):
+        resp = client.post(
+            "/v1/auth/primeiro-acesso",
+            json={"login": login, "nova_senha": "senha12345", "codigo": "XXXX-XXXX"},
+        )
+        assert resp.status_code == 401
+    # Bloqueado: nem o código certo passa até expirar/desbloquear.
+    resp = client.post(
+        "/v1/auth/primeiro-acesso",
+        json={"login": login, "nova_senha": "senha12345", "codigo": codigo},
+    )
+    assert resp.status_code == 423
+
+
 def test_funcionario_login_duplicado_409(client, admin_token):
     login = _login_unico("dup")
     primeiro = client.post(
