@@ -346,3 +346,29 @@ def usuario_por_login(db: Session, login: str) -> Usuario | None:
             len(gestores),
         )
     return None
+
+
+def usuario_do_tenant(db: Session, usuario: Usuario) -> bool:
+    """O usuário pertence ao inquilino HOJE resolvido desta instalação?
+
+    Usado na revalidação de sessão a cada requisição: trocar o CNPJ em
+    runtime (ou um token emitido noutra instalação sobre o mesmo banco)
+    não pode manter viva a sessão de outro inquilino. Sem tenant resolvido
+    (legado loopback/dev), nada a conferir. Gestor (filial NULA) segue a
+    mesma regra do login: único com aquele login no banco.
+    """
+    if not inquilino_configurado():
+        return True
+    cnpj = cnpj_do_tenant()
+    if usuario.filial_id is not None:
+        filial = db.get(Filial, usuario.filial_id)
+        if filial is None:
+            return False
+        empresa = db.get(Empresa, filial.empresa_id)
+        return bool(empresa is not None and cnpj_util.normalizar(empresa.cnpj) == cnpj)
+    gestores = (
+        db.query(Usuario)
+        .filter(Usuario.login == usuario.login, Usuario.filial_id.is_(None))
+        .count()
+    )
+    return gestores == 1

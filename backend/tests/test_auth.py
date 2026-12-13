@@ -238,3 +238,36 @@ def test_trocar_senha_invalida_outras_sessoes(client, admin_token):
         "/v1/auth/login", json={"login": login, "senha": "novaSenha2"}
     )
     assert resp_nova.status_code == 200
+
+
+def test_trocar_senha_errada_conta_para_bloqueio(client, admin_token):
+    """Sessão válida não testa a senha atual sem custo: 5 erros bloqueiam."""
+    login = _login_unico("trcf")
+    resp = client.post(
+        "/v1/usuarios",
+        headers=auth(client, admin_token),
+        json={
+            "nome": "Troca Falha",
+            "login": login,
+            "senha": "senha123",
+            "nivel_acesso": "operador",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    sessao = client.post("/v1/auth/login", json={"login": login, "senha": "senha123"})
+    assert sessao.status_code == 200, sessao.text
+    token = sessao.json()["data"]["token"]
+    for _ in range(5):
+        resp = client.post(
+            "/v1/auth/trocar-senha",
+            headers=auth(client, token),
+            json={"senha_atual": "errada123", "nova_senha": "novaSenha3"},
+        )
+        assert resp.status_code == 400
+    # Bloqueado: nem a senha atual certa passa mais (423 no _autenticar).
+    resp = client.post(
+        "/v1/auth/trocar-senha",
+        headers=auth(client, token),
+        json={"senha_atual": "senha123", "nova_senha": "novaSenha3"},
+    )
+    assert resp.status_code == 423

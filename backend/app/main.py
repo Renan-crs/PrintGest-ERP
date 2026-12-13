@@ -366,7 +366,18 @@ async def lifespan(_: FastAPI):
     tarefa_banco.cancel()
 
 
-app = FastAPI(title=settings.app_name, version=settings.version, lifespan=lifespan)
+# Docs/OpenAPI só em dev/teste: numa instalação empacotada (LAN, TLS pin
+# público por design) o schema completo da API não precisa ser legível por
+# qualquer máquina da rede sem sessão.
+_docs_ligadas = settings.env.strip().lower() in {"dev", "test"}
+app = FastAPI(
+    title=settings.app_name,
+    version=settings.version,
+    lifespan=lifespan,
+    docs_url="/docs" if _docs_ligadas else None,
+    redoc_url="/redoc" if _docs_ligadas else None,
+    openapi_url="/openapi.json" if _docs_ligadas else None,
+)
 
 # CORS explícito (P20): vazio por padrão (o desktop não é navegador); habilite por
 # ambiente via PRINTGEST_CORS_ORIGINS quando houver cliente web.

@@ -13,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.19"
+  #define VersaoApp "0.6.20"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -656,26 +656,35 @@ begin
     Log('PrintGest: NAO foi possivel restringir a ACL de ' + Caminho + '.');
 end;
 
-{ A pasta do PostgreSQL embarcado guarda TODOS os dados (data/ com os hashes
-  de senha, logs e dumps de seguranca): users-modify a deixaria legivel por
-  qualquer usuario local. Restringe a arvore inteira a SYSTEM, Administradores
-  e ao usuario instalador (o mesmo perfil que roda o daemon). Best-effort. }
-procedure RestringirPastaPostgres;
+{ Pastas de dados sensiveis (PostgreSQL com os hashes; TLS com a chave
+  privada): users-modify as deixaria legiveis por qualquer usuario local.
+  Restringe a arvore inteira a SYSTEM, Administradores e ao usuario
+  instalador (o mesmo perfil que roda o daemon). Best-effort. }
+procedure RestringirArvore(const Pasta, Rotulo: String);
 var
   Codigo: Integer;
-  Pasta: String;
 begin
-  Pasta := ExpandConstant('{app}\postgres');
   if not DirExists(Pasta) then
     Exit;
   if Exec(ExpandConstant('{sys}\icacls.exe'),
     '"' + Pasta + '" /inheritance:r /grant:r ' +
     '*S-1-5-18:F *S-1-5-32-544:F "' + ExpandConstant('{username}') + ':F" /T /C',
     '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
-    Log('PrintGest: ACL da pasta do PostgreSQL restrita a SYSTEM/Admin/' +
+    Log('PrintGest: ACL da pasta ' + Rotulo + ' restrita a SYSTEM/Admin/' +
       ExpandConstant('{username}') + ' (codigo ' + IntToStr(Codigo) + ').')
   else
-    Log('PrintGest: NAO foi possivel restringir a ACL da pasta do PostgreSQL.');
+    Log('PrintGest: NAO foi possivel restringir a ACL da pasta ' + Rotulo + '.');
+end;
+
+procedure RestringirPastaPostgres;
+begin
+  RestringirArvore(ExpandConstant('{app}\postgres'), 'do PostgreSQL');
+end;
+
+procedure RestringirPastaTls;
+begin
+  RestringirArvore(
+    ExpandConstant('{app}\PrintGestAPI\tls'), 'TLS (chave privada)');
 end;
 
 { Migracao AppData -> Program Files (0.6.6+): copia o .env da instalacao
@@ -746,8 +755,10 @@ begin
   EnvPath := ExpandConstant('{app}\PrintGest\.env');
 
   { A arvore do PG embarcado (data/logs/dumps) nao fica legivel a qualquer
-    usuario local: so SYSTEM/Admin/usuario instalador (ver RestringirPastaPostgres). }
+    usuario local: so SYSTEM/Admin/usuario instalador (ver RestringirPastaPostgres).
+    Idem a pasta TLS (servidor.key em claro): ver RestringirPastaTls. }
   RestringirPastaPostgres;
+  RestringirPastaTls;
 
   if ModoEstacaoFinal then
   begin

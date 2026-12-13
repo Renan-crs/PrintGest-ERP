@@ -423,6 +423,23 @@ def test_bloqueio_entra_em_modo_leitura(client, monkeypatch):
     assert data["modo_leitura"] is True
 
 
+def test_renovar_manual_respeita_cooldown(monkeypatch):
+    """Endpoint público de renovação não martela o RedGest dentro da janela."""
+    monkeypatch.setattr(settings, "licenca_renovar_cooldown_segundos", 60)
+    monkeypatch.setattr(
+        licensa_service,
+        "_ULTIMA_RENOVACAO_MANUAL_EM",
+        dt.datetime.now(dt.UTC),
+    )
+    monkeypatch.setattr(licensa_service, "situacao", lambda db: {"status": "ativa"})
+
+    def _proibido(*_a, **_k):
+        raise AssertionError("não deveria chamar o RedGest dentro do cooldown")
+
+    monkeypatch.setattr(licensa_service, "_validar_online", _proibido)
+    assert licensa_service.renovar(object()) == {"status": "ativa"}
+
+
 def test_renovar_sem_ativacao_400(client):
     resp = client.post("/v1/licenca/renovar")
     assert resp.status_code == 400

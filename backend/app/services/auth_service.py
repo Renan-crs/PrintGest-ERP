@@ -203,6 +203,16 @@ def trocar_senha(
             detail="Usuário precisa completar primeiro acesso.",
         )
     if not verify_password(senha_atual, usuario.senha_hash):
+        # Sessão roubada não pode testar a senha atual sem custo: conta para
+        # o mesmo lockout do login (e o bloqueio passa a valer já na próxima
+        # requisição, via _autenticar).
+        usuario.falhas_login += 1
+        if usuario.falhas_login >= settings.login_max_falhas:
+            usuario.bloqueado_em = datetime.now(UTC) + timedelta(
+                minutes=settings.bloqueio_minutos
+            )
+            usuario.falhas_login = 0
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Senha atual incorreta.",

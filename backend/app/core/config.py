@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     app_name: str = "PrintGest Local API Service"
-    version: str = "0.6.19"
+    version: str = "0.6.20"
     env: str = "dev"
     # Seguro por padrão: bind apenas em localhost. O instalador fixa
     # 127.0.0.1; uma instalação que servira ESTAÇÕES em rede local sobrescreve
@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     # Revogação imediata continua existindo: Sair, troca/reset de senha e
     # revogação admin (`usuario_sessao.encerrada`).
     session_ttl_minutes: int = 60 * 24 * 7
+    # Teto absoluto da sessão (desde a criação): o TTL deslizante acima não
+    # pode virar sessão eterna de dispositivo esquecido. 0 desliga.
+    session_max_dias: int = 30
     login_max_falhas: int = 5
     bloqueio_minutos: int = 30
     admin_inicial_login: str = "admin"
@@ -117,6 +120,10 @@ class Settings(BaseSettings):
     # gratuito acorda em 30–60 s, então o timeout curto antigo (10 s) fazia a
     # validação falhar justamente no cold start.
     licenca_timeout_segundos: int = 90
+    # Cooldown do POST manual /licenca/renovar (público): sem ele, qualquer
+    # chamador na LAN força validação externa no RedGest a cada chamada.
+    # O loop de fundo não passa por aqui. 0 desliga (testes).
+    licenca_renovar_cooldown_segundos: int = 60
     # Tolerância após a vigência (`expira_em`) vencer sem contato com o RedGest.
     # Sem isso o sistema caía em modo leitura no instante do vencimento.
     licenca_tolerancia_horas: int = 72

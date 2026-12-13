@@ -140,6 +140,7 @@ Exigir 'restricao do .env nao usa icacls' 'icacls\.exe'
 # 8bb2) P0 — pasta de dados do PostgreSQL embarcado restrita (data/ tem os
 #       hashes) e api_key do RedGest fora do template embutido no Setup.
 Exigir 'ACL da pasta do PostgreSQL nao e restringida' 'RestringirPastaPostgres'
+Exigir 'ACL da pasta TLS (chave privada) nao e restringida' 'RestringirPastaTls'
 if ($empacotar -notmatch 'EMPRESA_FILIAL_NOME\|REDGEST_API_KEY') {
   $falhas += 'empacotar.ps1 nao exclui REDGEST_API_KEY do template do pacote'
 }

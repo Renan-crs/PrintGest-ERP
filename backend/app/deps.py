@@ -55,6 +55,18 @@ def _autenticar(token: str, db: Session) -> Usuario:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Sessão expirada por inatividade. Faça login novamente.",
         )
+    # Teto absoluto: o TTL deslizante não pode virar sessão eterna.
+    if settings.session_max_dias > 0 and sessao.criado_em is not None:
+        criado = sessao.criado_em
+        if criado.tzinfo is None:
+            criado = criado.replace(tzinfo=UTC)
+        if agora >= criado + timedelta(days=settings.session_max_dias):
+            sessao.encerrada = True
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Sessão expirada por tempo máximo. Faça login novamente.",
+            )
     usuario = db.get(Usuario, sessao.usuario_id)
     if not usuario or not usuario.ativo:
         raise HTTPException(
@@ -67,6 +79,13 @@ def _autenticar(token: str, db: Session) -> Usuario:
     from app.services import tenants as _tenants
 
     if _tenants.banco_remoto_sem_tenant():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sessão inválida. Faça login novamente.",
+        )
+    # A sessão também precisa ser DO inquilino hoje resolvido: token emitido
+    # noutra instalação (mesmo banco) ou CNPJ trocado em runtime não segura.
+    if not _tenants.usuario_do_tenant(db, usuario):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Sessão inválida. Faça login novamente.",

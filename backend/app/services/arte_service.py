@@ -19,6 +19,7 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.core.security import hash_token
 from app.models.enums import DecisaoArte, StatusOs, TipoLinkPublico, TipoOs
 from app.models.movimento import (
     ArteAprovacao,
@@ -278,17 +279,22 @@ def gerar_link(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Ordem de serviço não encontrada.",
         )
-    token = secrets.token_urlsafe(32)
+    token_claro = secrets.token_urlsafe(32)
     link = LinkPublico(
         filial_id=os_obj.filial_id,
         os_id=os_id,
-        token=token,
+        # Só o SHA-256 em repouso: vazamento do banco não entrega link vivo
+        # (conferência futura por hash, como a sessão de usuário).
+        token=hash_token(token_claro),
         tipo=tipo.value,
         expira_em=datetime.now(UTC) + timedelta(hours=expira_horas),
     )
     db.add(link)
     db.commit()
     db.refresh(link)
+    # Transitório pós-commit: o chamador lê o token claro uma vez para
+    # montar a resposta; o banco/session nunca o regravam (sem novo commit).
+    link.token = token_claro
     return link
 
 

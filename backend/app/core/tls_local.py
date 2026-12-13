@@ -147,7 +147,7 @@ def garantir_certificado(
     try:
         keyfile.chmod(0o600)
     except OSError:
-        pass  # Windows: restrição via ACL do diretório de dados na instalação
+        pass  # Windows: restrição via ACL da pasta tls na instalação (RestringirPastaTls)
     logger.info(
         "Certificado TLS local provisionado (pin=%s)",
         pin_do_certificado(certfile.read_bytes()),

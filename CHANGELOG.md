@@ -9,6 +9,41 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.20] - 2026-12-12 — Continuação da auditoria: chave TLS protegida, renovar com cooldown, docs fora de produção e sessão com teto/tenant
+
+### Corrigido
+
+- **Pasta `tls` com ACL restrita no instalador**: `servidor.key` (PEM sem
+  criptografia) ficava legível por qualquer usuário local
+  (`users-modify`); agora `RestringirPastaTls` aplica o mesmo `icacls /T`
+  da pasta do PostgreSQL (SYSTEM/Admin/usuário instalador).
+- **Cooldown no renovar manual da licença** (60s, configurável): o endpoint
+  público devolve a situação atual sem bater no RedGest de novo — sem
+  martelamento por qualquer chamador da LAN. O loop de fundo não é afetado.
+- **`/docs`, `/redoc` e `/openapi.json` desligados fora de `dev`/`test`**:
+  o schema completo da API não fica legível sem sessão numa instalação
+  empacotada.
+- **Token do link público de arte só em hash**: grava SHA-256 (como a
+  sessão de usuário); o claro aparece uma única vez na resposta da criação.
+  Links gerados antes desta versão ficam inválidos (nunca houve consumo
+  público deles).
+- **Sessão confere o tenant a cada requisição**: usuário/filial-empresa
+  precisam pertencer ao inquilino hoje resolvido (gestor segue a regra do
+  login único) — token de outra instalação sobre o mesmo banco, ou CNPJ
+  trocado em runtime, não sustenta mais a sessão.
+- **Teto absoluto de sessão** (`session_max_dias`, 30): o TTL deslizante não
+  vira mais sessão eterna.
+- **`trocar_senha` conta falhas**: senha atual errada incrementa o mesmo
+  lockout do login (sessão roubada não testa a senha sem custo).
+
+### Validação (beta)
+
+- Unitários novos (cooldown, hash do link, bloqueio no trocar-senha,
+  sessão/tenant) — integração com banco roda no CI; puros verdes
+  localmente. Gate de docs verificado em processo real com
+  `PRINTGEST_ENV=local` (rotas ausentes). Ruff/mypy verdes; validador do
+  instalador OK (compilação ISCC + asserção da ACL `tls`).
+
 ## [0.6.19] - 2026-12-12 — Correções da reauditoria: cofre do PG, `.env` da migração, bloqueio no 1º acesso e backup congelado
 
 ### Corrigido

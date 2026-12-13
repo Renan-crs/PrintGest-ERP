@@ -106,6 +106,9 @@ _BLOQUEIO_ESPECIFICO = "[RedGest]"
 
 ESTADO: dict[str, bool] = {"modo_leitura": not settings.licenca_desabilitada}
 
+# Última renovação manual (endpoint público): janela anti-martelamento.
+_ULTIMA_RENOVACAO_MANUAL_EM: dt.datetime | None = None
+
 # Módulos habilitados pelo plano (`entitlements.modulos`, PRD v3.0 §2).
 # Recalculado junto com o estado da licença; vazio quando o entitlements não
 # traz uma lista válida — "ausente ou malformado não libera nenhum módulo".
@@ -846,11 +849,23 @@ def ativar(
 
 
 def renovar(db: Session) -> dict:
+    global _ULTIMA_RENOVACAO_MANUAL_EM
     if _desabilitada():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Licenciamento desabilitado nesta build de desenvolvimento.",
         )
+    cooldown = settings.licenca_renovar_cooldown_segundos
+    agora = dt.datetime.now(dt.UTC)
+    if (
+        cooldown > 0
+        and _ULTIMA_RENOVACAO_MANUAL_EM is not None
+        and (agora - _ULTIMA_RENOVACAO_MANUAL_EM).total_seconds() < cooldown
+    ):
+        # Martelamento do endpoint público: devolve o estado atual sem
+        # bater no RedGest de novo (o loop de fundo segue seu ritmo).
+        return situacao(db)
+    _ULTIMA_RENOVACAO_MANUAL_EM = agora
     if contrato_b():
         # Contrato B resolve as credenciais (linha local ou cópia de recuperação
         # da máquina) e trata a instalação sem licença — por isso vem antes do

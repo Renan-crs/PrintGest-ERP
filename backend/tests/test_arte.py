@@ -203,6 +203,21 @@ def test_link_prova_gera_token_com_expiracao(client, admin_token):
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
     assert len(data["token"]) > 20
+    # Em repouso fica só o SHA-256: o token claro nunca é gravado.
+    from app.core.security import hash_token
+    from app.db import SessionLocal
+    from app.models.movimento import LinkPublico
+
+    db = SessionLocal()
+    try:
+        gravado = (
+            db.query(LinkPublico).filter(LinkPublico.os_id == os_criada["id"]).first()
+        )
+        assert gravado is not None
+        assert gravado.token == hash_token(data["token"])
+        assert gravado.token != data["token"]
+    finally:
+        db.close()
     assert data["tipo"] == "prova"
     # expira no futuro
     expira = datetime.fromisoformat(data["expira_em"])
