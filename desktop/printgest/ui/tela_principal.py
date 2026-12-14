@@ -91,6 +91,18 @@ from printgest.ui.tour.controlador import TOUR_EXEMPLO
 
 ITEM_INICIO = "inicio"
 _COR_ATRASO = QColor("#dc2626")
+_COR_TEXTO = QColor("#1D1D1F")
+
+
+def _cor_tema(token: str, legado: QColor) -> QColor:
+    """Cor do tema vigente para desenho manual (fallback: valor legado)."""
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    gerenciador = app.property("themeManager") if app is not None else None
+    if gerenciador is not None:
+        return gerenciador.color(token)
+    return QColor(legado)
 _PERFIL_CURTO = {
     "admin": "Admin",
     "gerente": "Gerente",
@@ -656,6 +668,11 @@ class PaginaInicial(QWidget):
         for e in itens:
             texto = self._texto_entrega(e)
             linha = QListWidgetItem(texto)
+            # Foreground explícito do tema: o default do item nasce preto e
+            # no escuro ficava preto-sobre-preto (screenshot 0.6.21).
+            linha.setData(
+                Qt.ItemDataRole.ForegroundRole, _cor_tema("texto", _COR_TEXTO)
+            )
             linha.setToolTip(texto)
             linha.setData(
                 Qt.ItemDataRole.UserRole,
@@ -664,7 +681,7 @@ class PaginaInicial(QWidget):
             if e.get("atrasada"):
                 # Cor NÃO é o único indicador: o texto já traz "⚠" e "atrasada"
                 # (quick-reference §1 `color-not-only`, §2 `error-feedback`).
-                linha.setData(Qt.ItemDataRole.ForegroundRole, _COR_ATRASO)
+                linha.setData(Qt.ItemDataRole.ForegroundRole, _cor_tema("erro", _COR_ATRASO))
             self._lista_entregas.addItem(linha)
 
     @staticmethod
@@ -839,6 +856,9 @@ class PaginaInicial(QWidget):
         for texto, destino in linhas:
             item = QListWidgetItem(texto)
             item.setData(Qt.ItemDataRole.UserRole, destino)
+            item.setData(
+                Qt.ItemDataRole.ForegroundRole, _cor_tema("texto", _COR_TEXTO)
+            )
             self._lista_pendencias.addItem(item)
 
     def _abrir_pendencia(self, item: QListWidgetItem) -> None:

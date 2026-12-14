@@ -680,6 +680,12 @@ QLineEdit[formAtivacao="true"][estado="erro"] { border: 2px solid $erro; padding
 QProgressBar#barraAtiva { background-color: $surface_muted; border: none; border-radius: 2px; }
 QProgressBar#barraAtiva::chunk { background-color: $primary; border-radius: 2px; }
 
+/* --- item views: fundo/texto explícitos (o default do item nasce preto no
+   Fusion e o fundo herdava o canvas — preto-sobre-preto no escuro) --- */
+QListWidget, QListView, QTreeWidget, QTableWidget { background-color: $surface; color: $texto; }
+QListWidget::item, QListView::item, QTreeWidget::item { color: $texto; }
+QListWidget::item:selected, QListView::item:selected, QTreeWidget::item:selected { background-color: $primary; color: $on_primary; }
+
 /* --- regras do pacote de tema (abas/badges) adaptadas aos tokens legados --- */
 QTabBar::tab { background: transparent; color: $texto_muted; padding: 8px 14px; border-bottom: 2px solid transparent; }
 QTabBar::tab:selected { color: $texto; font-weight: 600; border-bottom: 2px solid $primary; }

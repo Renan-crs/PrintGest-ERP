@@ -86,6 +86,28 @@ def test_temporary_light_forca_claro_sem_persistir(tmp_path, monkeypatch):
     assert m.mode is ThemeMode.SYSTEM
 
 
+def test_itemview_tem_fundo_e_texto_do_tema(tmp_path, monkeypatch):
+    """Regressão do screenshot 0.6.21: lista em escuro era preto-sobre-preto."""
+    monkeypatch.setattr(module, "detect_system_scheme", lambda: "dark")
+    m = ThemeManager(app, _settings(tmp_path))
+    m.set_mode(ThemeMode.DARK)
+    folha = app.styleSheet()
+    assert "QListWidget::item" in folha
+    assert DARK["surface"] in folha  # fundo da lista = surface, não canvas
+
+
+def test_cor_tema_usa_manager_quando_presente(tmp_path, monkeypatch):
+    from printgest.ui.tela_principal import _COR_ATRASO, _cor_tema
+
+    monkeypatch.setattr(module, "detect_system_scheme", lambda: "dark")
+    m = ThemeManager(app, _settings(tmp_path))
+    app.setProperty("themeManager", m)
+    try:
+        assert _cor_tema("erro", _COR_ATRASO).name() == DARK["erro"].lower()
+    finally:
+        app.setProperty("themeManager", None)
+
+
 def test_tokens_legados_presentes_nos_dois_temas():
     """O QSS portado referencia os tokens legados: faltar um quebra o tema."""
     for token in (

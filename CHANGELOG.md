@@ -9,6 +9,28 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.22] - 2026-12-13 — Correção: listas da Home ilegíveis no tema escuro
+
+### Corrigido
+
+- **Faixas "Caixa fechado…" e entregas preto-sobre-preto no escuro**:
+  screenshot da homologação (0.6.21) mostrou as listas de pendências e de
+  entregas com fundo quase preto e item em preto. Causa reproduzida
+  offscreen: o item de `QListWidget` nasce com foreground preto do Fusion
+  (o tema claro mascarava) e o viewport herdava o fundo `canvas`
+  (#020617). Correção em duas camadas: regras explícitas de item-view no
+  `base.qss` (fundo `$surface`, texto `$texto`, seleção `$primary`) e
+  foreground explícito por item via token do tema (`texto` para itens
+  comuns, `erro` para atrasadas — antes era o vermelho fixo `#dc2626`).
+  Verificado por renderização offscreen: texto claro sobre fundo escuro
+  (1.391 pixels de texto >180 de luminância antes invisíveis).
+
+### Validação (beta)
+
+- `test_theme`/`test_main`/`test_conexao_servidor` verdes (36 testes, ordem
+  da suíte), incluindo regressão das regras de item-view no stylesheet e
+  do `_cor_tema` com/sem manager.
+
 ## [0.6.21] - 2026-12-13 — Tema Claro/Escuro/Automático integrado (U1)
 
 ### Adicionado
