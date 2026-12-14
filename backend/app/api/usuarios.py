@@ -9,13 +9,13 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.security import hash_password
 from app.deps import RANK, DbDep, FilialDep, UsuarioDep, require_nivel
-from app.models.core import Usuario
+from app.models.core import Filial, Usuario
 from app.models.enums import NivelAcesso
 from app.schemas import ItemResponse, ListaResponse
 from app.schemas.common import MetaPaginacao
 from app.schemas.usuarios import UsuarioCreate, UsuarioOut, UsuarioUpdate
 from app.services import tenants
-from app.services.auth_service import revogar_sessoes
+from app.services.auth_service import preparar_codigo_primeiro_acesso, revogar_sessoes
 from app.services.crud import atualizar, criar, desativar
 from app.services.funcionario_service import (
     aplicar_estado_ativo,
@@ -147,6 +147,8 @@ def criar_usuario(
     # não apareceria na gestão de usuários. Sem matriz do inquilino, a
     # gravação é recusada (409) em vez de cair na filial de outra empresa.
     dados["filial_id"] = tenants.filial_de_gravacao(db, filial)
+    filial_gravacao = db.get(Filial, dados["filial_id"])
+    dados["empresa_id"] = filial_gravacao.empresa_id if filial_gravacao else None
     return ItemResponse(data=UsuarioOut.model_validate(criar(db, Usuario, dados)))
 
 
@@ -205,6 +207,32 @@ def desbloquear_usuario(
     db.commit()
     db.refresh(alvo)
     return ItemResponse(data=UsuarioOut.model_validate(alvo))
+
+
+@router.post("/{item_id}/gerar-codigo-primeiro-acesso")
+def gerar_codigo_primeiro_acesso(
+    item_id: int, db: DbDep, usuario: UsuarioDep
+) -> ItemResponse[dict]:
+    """Emite (ou rotaciona) o código de posse de quem está em 1º acesso.
+
+    Fecha a janela legada: conta pré-P1 sem código passa a exigi-lo. O
+    código claro volta UMA vez nesta resposta para o admin entregar ao
+    usuário; no banco fica só o hash (7 dias).
+    """
+    alvo = _buscar_no_escopo(db, item_id, usuario)  # 404 se fora do inquilino
+    if not alvo.primeiro_acesso:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Usuário não está em primeiro acesso.",
+        )
+    codigo = preparar_codigo_primeiro_acesso(alvo)
+    db.commit()
+    return ItemResponse(
+        data={
+            "codigo": codigo,
+            "expira_em": alvo.codigo_primeiro_acesso_expira_em,
+        }
+    )
 
 
 @router.delete("/{item_id}", status_code=204)

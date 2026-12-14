@@ -862,12 +862,19 @@ class PaginaUsuarios(PaginaCrud):
             self._btn_desbloquear.setEnabled(
                 not self._modo_leitura and self._bloqueado_ate(dado.get("bloqueado_em")) is not None
             )
+        if hasattr(self, "_btn_gerar_codigo"):
+            self._btn_gerar_codigo.setEnabled(
+                not self._modo_leitura
+                and bool(dado.get("sem_codigo_primeiro_acesso"))
+            )
 
     def _padroes_do_form(self) -> None:
         self._nivel.definir("operador")
         self._ativo.definir(True)
         if hasattr(self, "_btn_desbloquear"):
             self._btn_desbloquear.setEnabled(False)
+        if hasattr(self, "_btn_gerar_codigo"):
+            self._btn_gerar_codigo.setEnabled(False)
         self._login.habilitar(not self._modo_leitura)
         self._senha.widget.setPlaceholderText("Mínimo de 8 caracteres")
 
@@ -920,7 +927,42 @@ class PaginaUsuarios(PaginaCrud):
         botao.setToolTip("Limpa o bloqueio por excesso de tentativas de login")
         botao.clicked.connect(self._desbloquear)
         self._btn_desbloquear = botao
-        return [botao]
+        botao_codigo = QPushButton("Gerar código 1º acesso")
+        botao_codigo.setMinimumHeight(40)
+        botao_codigo.setAccessibleName("Gerar código de primeiro acesso")
+        botao_codigo.setToolTip(
+            "Emite o código de posse (7 dias) para conta legada sem código "
+            "e exibe uma única vez para entregar ao usuário"
+        )
+        botao_codigo.clicked.connect(self._gerar_codigo)
+        self._btn_gerar_codigo = botao_codigo
+        return [botao, botao_codigo]
+
+    def _gerar_codigo(self) -> None:
+        if self._modo_leitura or self._editando_id is None:
+            return
+        item_id = self._editando_id
+
+        def ok(saida) -> None:
+            codigo = (saida or {}).get("codigo", "")
+            QMessageBox.information(
+                self,
+                "Código de primeiro acesso",
+                f"Código (entregue ao usuário, válido por 7 dias): {codigo}",
+            )
+            self.recarregar(self._busca.texto(), self._offset)
+
+        def erro(msg: str) -> None:
+            QMessageBox.warning(self, "Usuários", msg)
+
+        tarefas.rodar(
+            lambda: self._api.acao(
+                "usuarios", item_id, "gerar-codigo-primeiro-acesso", {}
+            ),
+            ok,
+            erro,
+            dono=self,
+        )
 
     def _desbloquear(self) -> None:
         if self._modo_leitura or self._editando_id is None:
@@ -950,7 +992,13 @@ class PaginaUsuarios(PaginaCrud):
             valor = dado.get(chave)
             return f"#{valor:05d}" if isinstance(valor, int) else "Não"
         if chave == "primeiro_acesso":
-            return "Pendente" if dado.get(chave) else "—"
+            if not dado.get(chave):
+                return "—"
+            return (
+                "Pendente (sem código — legado)"
+                if dado.get("sem_codigo_primeiro_acesso")
+                else "Pendente"
+            )
         if chave == "bloqueado_em":
             ate = self._bloqueado_ate(dado.get(chave))
             return ate.strftime("%d/%m %H:%M") if ate is not None else "—"

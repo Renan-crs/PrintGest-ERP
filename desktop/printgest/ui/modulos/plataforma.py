@@ -333,7 +333,7 @@ class PaginaBackup(_PaginaSimples):
     TITULO = "Backup"
     SUBTITULO = (
         "O backup local funciona em qualquer estado da licença. O espelho no "
-        "Neon só é habilitado após aceite do termo (LGPD)."
+        "Neon ainda não está disponível nesta versão: só o dump local é gerado."
     )
 
     def __init__(self, api: Api, modo_leitura: bool = False) -> None:
@@ -342,7 +342,10 @@ class PaginaBackup(_PaginaSimples):
         self._retencao = CampoTexto("Retenção (dias)", valor="14", maximo=3)
         self._destino = CampoTexto("Diretório local", maximo=500)
         self._espelho = CampoCheck("Enviar espelho ao Neon")
-        self._espelho.habilitar(False)  # só o termo habilita
+        self._espelho.habilitar(False)  # indisponível: nenhum envio é feito
+        self._espelho.widget.setToolTip(
+            "Indisponível nesta versão — o backup fica apenas local"
+        )
         self._corpo.addWidget(em_volta(self._horario))
         self._corpo.addWidget(em_volta(self._retencao))
         self._corpo.addWidget(em_volta(self._destino))
@@ -421,10 +424,13 @@ class PaginaBackup(_PaginaSimples):
             dados = resp.get("data", resp) if isinstance(resp, dict) else {}
             if dados.get("ok"):
                 estado_sucesso(self._lbl_estado)
-                self._lbl_estado.setText(
+                texto_backup = (
                     f"Backup concluído: {dados.get('caminho')} "
                     f"({dados.get('tamanho')} bytes)."
                 )
+                if dados.get("aviso"):
+                    texto_backup += f"\n{dados['aviso']}"
+                self._lbl_estado.setText(texto_backup)
             else:
                 estado_atencao(self._lbl_estado)
                 self._lbl_estado.setText(str(dados.get("mensagem")))

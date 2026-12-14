@@ -37,6 +37,7 @@ class UsuarioOut(ORMModel):
     nivel_acesso: NivelAcesso
     ativo: bool
     primeiro_acesso: bool
+    sem_codigo_primeiro_acesso: bool = False
     falhas_login: int
     bloqueado_em: datetime | None
     ultimo_login: datetime | None

@@ -108,6 +108,7 @@ ESTADO: dict[str, bool] = {"modo_leitura": not settings.licenca_desabilitada}
 
 # Última renovação manual (endpoint público): janela anti-martelamento.
 _ULTIMA_RENOVACAO_MANUAL_EM: dt.datetime | None = None
+_ULTIMA_ATIVACAO_MANUAL_EM: dt.datetime | None = None  # idem (ativar manual)
 
 # Módulos habilitados pelo plano (`entitlements.modulos`, PRD v3.0 §2).
 # Recalculado junto com o estado da licença; vazio quando o entitlements não
@@ -828,6 +829,19 @@ def ativar(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Licenciamento desabilitado nesta build de desenvolvimento.",
         )
+    # Cooldown do ativar manual (público): sem ele, qualquer chamador na LAN
+    # força validação externa no RedGest a cada POST. Dentro da janela,
+    # devolve a situação atual sem nova chamada.
+    global _ULTIMA_ATIVACAO_MANUAL_EM
+    cooldown = settings.licenca_ativar_cooldown_segundos
+    agora = dt.datetime.now(dt.UTC)
+    if (
+        cooldown > 0
+        and _ULTIMA_ATIVACAO_MANUAL_EM is not None
+        and (agora - _ULTIMA_ATIVACAO_MANUAL_EM).total_seconds() < cooldown
+    ):
+        return situacao(db)
+    _ULTIMA_ATIVACAO_MANUAL_EM = agora
     if contrato_b():
         # Import tardio: `licensa_contrato_b` reusa os helpers deste módulo e o
         # import no topo criaria ciclo.

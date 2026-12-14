@@ -219,21 +219,52 @@ def executar_backup(db: Session, *, filial_id: int, usuario_id: int) -> dict:
     cfg.ultimo_backup_ok = ok
     cfg.ultimo_backup_tamanho = tamanho
     db.commit()
+    # O espelho no Neon é só flag + termo (nenhum envio implementado): o
+    # resultado não pode sugerir que algo foi copiado para a nuvem.
+    aviso = None
+    if cfg.neon_espelho:
+        aviso = (
+            "Espelho no Neon não disponível nesta versão: dump apenas local "
+            "(aceite do termo registrado, nenhum envio foi feito)."
+        )
     return {
         "ok": ok,
         "caminho": str(arquivo) if ok else None,
         "tamanho": tamanho,
         "mensagem": mensagem,
         "executado_em": agora,
+        "aviso": aviso,
     }
 
 
-def script_restauracao(*, arquivo: str, recriar: bool = False) -> list[str]:
-    """Comando SEGURO de restore (lista de args, sem shell) para suporte."""
+def script_restauracao(*, arquivo: str, recriar: bool = False) -> dict:
+    """Comando de restore para suporte: argv SEM senha + env com PGPASSWORD.
+
+    Antes a URL completa (com a senha) ia como argumento; agora o comando
+    carrega só usuário/host/banco e a senha trafega pelo ambiente do
+    processo que o executar — quem imprimir/logar o dict não vaza segredo
+    na lista de argumentos.
+    """
     binario = _pg_bin() / "pg_restore.exe"
-    url = settings.database_url.replace("postgresql+psycopg://", "postgresql://", 1)
-    partes = [str(binario), "--clean", "--if-exists", "-d", url, arquivo]
-    return partes
+    partes_url = urlsplit(
+        settings.database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+    )
+    host = partes_url.hostname or ""
+    netloc = f"{host}:{partes_url.port}" if partes_url.port else host
+    if partes_url.username:
+        netloc = f"{partes_url.username}@{netloc}"
+    url_sem_senha = urlunsplit(partes_url._replace(netloc=netloc))
+    return {
+        "comando": [
+            str(binario),
+            "--clean",
+            "--if-exists",
+            "-d",
+            url_sem_senha,
+            arquivo,
+        ],
+        "env": {"PGPASSWORD": unquote(partes_url.password or "")},
+    }
 
 
 def rotacionar(db: Session, *, filial_id: int) -> int:

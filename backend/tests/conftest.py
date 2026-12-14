@@ -38,6 +38,7 @@ os.environ["PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO"] = "false"
 # Cooldown do renovar manual desligado na suíte (testes exercitam chamadas
 # repetidas ao RedGest mockado); o comportamento é coberto em teste próprio.
 os.environ["PRINTGEST_LICENCA_RENOVAR_COOLDOWN_SEGUNDOS"] = "0"
+os.environ["PRINTGEST_LICENCA_ATIVAR_COOLDOWN_SEGUNDOS"] = "0"
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 TEST_DB = "printgest_test"

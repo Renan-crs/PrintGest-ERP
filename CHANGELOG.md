@@ -9,6 +9,53 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.24] - 2026-12-13 — Relatórios U2, definição única de venda e fechamentos da auditoria
+
+### Adicionado
+
+- **Relatórios de Vendas refeito (U2)**: intervalo De/Até com presets,
+  comparação com o período anterior (total + variação), gráfico de barras
+  (atual × anterior) com clique para o **detalhe do dia** (balcão e OS) e
+  exportação **PDF e Excel** geradas localmente — disponíveis também em
+  modo leitura. PDF sai sempre em tema claro via `temporary_light()`.
+- **Definição única de venda** em `relatorios_service._receita_por_dia`:
+  balcão `OK` por `data_venda` + OS firmadas (`tipo=os`, fora
+  cancelada/convertida) por `data_emissao` — usada por dashboard e
+  relatórios (antes a OS não somava receita).
+- **Fuso configurável** (`PRINTGEST_FUSO_HORARIO`, padrão
+  America/Sao_Paulo): “hoje” e o início dos rankings usam `hoje_local()`.
+- **Paginação real** em clientes/serviços (`offset` + `total` de verdade no
+  meta) e comparador de totais do desktop em `Decimal` (sem `float()`).
+- **Gerar código para conta legada**: badge “Pendente (sem código — legado)”
+  na gestão de usuários e botão admin que emite/rotaciona o código de
+  posse (hash+7 dias, exibido uma vez) via
+  `POST /v1/usuarios/{id}/gerar-codigo-primeiro-acesso` — fecha a janela
+  pública das contas pré-P1 gradualmente.
+- **Vínculo de empresa do gestor** (`usuario.empresa_id`, migration com
+  backfill por filial): gestor com empresa definida só autentica no próprio
+  tenant; legado sem vínculo segue a regra transitória do gestor único
+  restrita ao tenant resolvido. Sessão existentes conferem o vínculo a
+  cada requisição.
+- **Consolidado**: `empresa_id`/`filial_id` em `consolidado.mestre` (trigger
+  propaga do evento), RLS `FORCE` com policies por tenant/filial em
+  `mestre` e `cliente_conflito_resolucao`, view de vendas ignorando eventos
+  de cancelamento, conexão avisa logando quando a URL é de papel owner, e
+  descida de mestres filtra pela empresa resolvida.
+- **Cooldown também no ativar manual** (10s, contratos B e C) para o
+  endpoint público não martelar o RedGest.
+- **Backup honesto**: com o espelho ligado, o resultado traz `aviso` de que
+  o envio ao Neon não está disponível (dump apenas local); toggle na tela
+  fica desabilitado com a mesma mensagem. `script_restauracao` devolve
+  comando sem senha no argv + `PGPASSWORD` no ambiente.
+
+### Validação (beta)
+
+- Desktop: suítes afetadas verdes (tema/config/login/main/tour/conexão/
+  tela principal/relatórios atualizados). Backend: unitários puros verdes
+  localmente (migração, fail-closed, cooldown, mensagens); integração com
+  banco (auth, sync, licenciamento, arte) roda no CI. Ruff/mypy verdes;
+  validador do instalador OK (compilação ISCC).
+
 ## [0.6.23] - 2026-12-13 — Autostart do daemon no servidor, Home compacta, tema no menu do usuário e fim dos hex soltos
 
 ### Adicionado

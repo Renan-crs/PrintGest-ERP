@@ -50,6 +50,122 @@ def cor_tema(token: str, legado: str | QColor) -> QColor:
     return QColor(legado)
 
 
+def icone_linha(tipo: str, tamanho: int = 20) -> QIcon:
+    """Ícone de linha (grade 64) na cor do tema vigente — nunca emoji/hex fixo.
+
+    Desenhado em código (sem asset) para acompanhar Claro/Escuro: ao trocar
+    o tema, quem detém o botão deve recriar o ícone (ver TelaPrincipal).
+    Tipo desconhecido cai num ponto central (nunca um glifo faltante).
+    """
+    pm = QPixmap(tamanho * 2, tamanho * 2)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    p.scale((tamanho * 2) / 64.0, (tamanho * 2) / 64.0)
+    caneta = QPen(cor_tema("texto_muted", "#6E6E73"), 3.6)
+    caneta.setCapStyle(Qt.PenCapStyle.RoundCap)
+    caneta.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(caneta)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+
+    def linha(*pontos):
+        caminho = QPainterPath()
+        caminho.moveTo(*pontos[0])
+        for ponto in pontos[1:]:
+            caminho.lineTo(*ponto)
+        p.drawPath(caminho)
+
+    def circulo(cx, cy, r, preenchido=False):
+        if preenchido:
+            p.setBrush(caneta.color())
+        p.drawEllipse(QRectF(cx - r, cy - r, 2 * r, 2 * r))
+        if preenchido:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+
+    if tipo == "sino":
+        circulo(32, 13, 3.4)
+        caminho = QPainterPath()
+        caminho.moveTo(20, 44)
+        caminho.lineTo(18, 40)
+        caminho.cubicTo(19, 30, 20, 22, 32, 22)
+        caminho.cubicTo(44, 22, 45, 30, 46, 40)
+        caminho.lineTo(44, 44)
+        p.drawPath(caminho)
+        linha((14, 44), (50, 44))
+        circulo(32, 51, 3.2, preenchido=True)
+    elif tipo == "engrenagem":
+        circulo(32, 32, 9)
+        for graus in range(0, 360, 60):
+            p.save()
+            p.translate(32, 32)
+            p.rotate(graus)
+            p.drawRoundedRect(-3.4, -27, 6.8, 11, 2, 2)
+            p.restore()
+    elif tipo == "casa":
+        linha((12, 32), (32, 14), (52, 32))
+        linha((19, 27), (19, 50), (45, 50), (45, 27))
+        linha((27, 50), (27, 38), (37, 38), (37, 50))
+    elif tipo == "carrinho":
+        linha((8, 14), (16, 14), (21, 38), (47, 38), (51, 20), (15, 20))
+        circulo(24, 48, 3.4, preenchido=True)
+        circulo(43, 48, 3.4, preenchido=True)
+    elif tipo == "documento":
+        p.drawRoundedRect(18, 10, 28, 44, 4, 4)
+        linha((25, 23), (39, 23))
+        linha((25, 32), (39, 32))
+        linha((25, 41), (34, 41))
+    elif tipo == "kanban":
+        for x, h in ((12, 26), (27, 38), (42, 20)):
+            p.drawRoundedRect(x, 12, 10, h, 3, 3)
+    elif tipo == "calendario":
+        p.drawRoundedRect(12, 16, 40, 36, 4, 4)
+        linha((12, 25), (52, 25))
+        linha((22, 10), (22, 20))
+        linha((42, 10), (42, 20))
+    elif tipo == "usuarios":
+        circulo(32, 22, 7.5)
+        caminho = QPainterPath()
+        caminho.moveTo(17, 49)
+        caminho.cubicTo(19, 38, 45, 38, 47, 49)
+        p.drawPath(caminho)
+    elif tipo == "caminhao":
+        p.drawRect(10, 24, 26, 20)
+        linha((36, 30), (47, 30), (53, 38), (53, 44), (36, 44))
+        circulo(20, 48, 3.6, preenchido=True)
+        circulo(44, 48, 3.6, preenchido=True)
+    elif tipo == "caixa":
+        linha((32, 12), (52, 22), (52, 42), (32, 52), (12, 42), (12, 22), (32, 12))
+        linha((12, 22), (32, 32), (52, 22))
+        linha((32, 32), (32, 52))
+    elif tipo == "chave":
+        circulo(39, 23, 8.5)
+        linha((33, 29), (17, 45))
+        linha((23, 39), (29, 33))
+        linha((18, 44), (24, 38))
+    elif tipo == "etiqueta":
+        linha((13, 13), (34, 13), (52, 31), (30, 53), (13, 36), (13, 13))
+        circulo(23, 23, 2.8, preenchido=True)
+    elif tipo == "cracha":
+        p.drawRoundedRect(18, 12, 28, 40, 4, 4)
+        circulo(32, 27, 5.5)
+        linha((24, 44), (40, 44))
+    elif tipo == "dinheiro":
+        p.drawRoundedRect(11, 20, 42, 24, 4, 4)
+        circulo(32, 32, 7)
+    elif tipo == "recibo":
+        linha((20, 10), (44, 10), (44, 50), (39, 45), (34, 50), (29, 45), (24, 50), (20, 45), (20, 10))
+        linha((26, 22), (38, 22))
+        linha((26, 31), (38, 31))
+    elif tipo == "grafico":
+        linha((13, 10), (13, 52), (53, 52))
+        for x, h in ((22, 16), (33, 26), (44, 12)):
+            p.drawRect(x, 52 - h, 7, h)
+    else:
+        circulo(32, 32, 6, preenchido=True)
+    p.end()
+    return QIcon(pm)
+
+
 def marca_printgest(tamanho: int = 44) -> QLabel:
     """Símbolo oficial do produto (SVG vetorial, fallback desenhada em código).
 

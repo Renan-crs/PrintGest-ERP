@@ -86,6 +86,7 @@ from printgest.ui.widgets import (
     estado_secundario,
     estado_sucesso,
     formatar_datahora,
+    icone_linha,
     icone_printgest,
 )
 from printgest.ui.notificacoes import (
@@ -98,6 +99,26 @@ from printgest.ui.tour import TourController, marcar
 from printgest.ui.tour.controlador import TOUR_EXEMPLO
 
 ITEM_INICIO = "inicio"
+_ICONE_MENU = {
+    "inicio": "casa",
+    "pdv": "carrinho",
+    "orcamento": "documento",
+    "projetos": "kanban",
+    "agendamento": "calendario",
+    "cliente": "usuarios",
+    "fornecedor": "caminhao",
+    "produto": "caixa",
+    "servico": "chave",
+    "categoria": "etiqueta",
+    "funcionario": "cracha",
+    "financeiro": "dinheiro",
+    "fiscal": "recibo",
+    "estoque": "caixa",
+    "relatorios": "grafico",
+    "configuracoes": "engrenagem",
+    "filiais": "casa",
+    "consolidacao": "grafico",
+}
 _COR_ATRASO = QColor("#dc2626")
 _COR_TEXTO = QColor("#1D1D1F")
 
@@ -1325,18 +1346,22 @@ class TelaPrincipal(QMainWindow):
             )
         linha.addWidget(self._busca)
 
-        self._btn_alertas = QPushButton("🔔")
+        self._btn_alertas = QPushButton()
         self._btn_alertas.setProperty("icone", "true")
         self._btn_alertas.setToolTip("Central de alertas")
+        self._btn_alertas.setAccessibleName("Central de alertas")
         self._btn_alertas.setCursor(Qt.CursorShape.PointingHandCursor)
         self._btn_alertas.clicked.connect(self._abrir_alertas)
+        self._registrar_icone(self._btn_alertas, "sino")
         linha.addWidget(self._btn_alertas)
 
-        self._btn_prefs = QPushButton("⚙")
+        self._btn_prefs = QPushButton()
         self._btn_prefs.setProperty("icone", "true")
         self._btn_prefs.setToolTip("Preferências")
+        self._btn_prefs.setAccessibleName("Preferências")
         self._btn_prefs.setCursor(Qt.CursorShape.PointingHandCursor)
         self._btn_prefs.clicked.connect(self._abrir_preferencias)
+        self._registrar_icone(self._btn_prefs, "engrenagem")
         linha.addWidget(self._btn_prefs)
 
         self._lbl_licenca = QPushButton("● Licença")
@@ -1403,6 +1428,17 @@ class TelaPrincipal(QMainWindow):
         self._menu_usuario.setMenu(menu)
         linha.addWidget(self._menu_usuario)
         return cabecalho
+
+    def _registrar_icone(self, botao: QPushButton, tipo: str) -> None:
+        """Registra botão→ícone para redesenhar quando o tema muda."""
+        if not hasattr(self, "_botoes_icone"):
+            self._botoes_icone = []
+        self._botoes_icone.append((botao, tipo))
+        botao.setIcon(icone_linha(tipo))
+
+    def _aplicar_icones_menu(self) -> None:
+        for botao, tipo in getattr(self, "_botoes_icone", []):
+            botao.setIcon(icone_linha(tipo))
 
     def _gerenciador_tema(self):
         app = QApplication.instance()
@@ -1695,6 +1731,7 @@ class TelaPrincipal(QMainWindow):
         layout.addWidget(self._btn_colapso)
 
         inicio = self._botao_menu("Início", checkavel=True)
+        self._registrar_icone(inicio, _ICONE_MENU[ITEM_INICIO])
         inicio.setChecked(True)
         inicio.setToolTip("Início")
         inicio.setAccessibleName("Início")
@@ -1730,6 +1767,9 @@ class TelaPrincipal(QMainWindow):
             self._grupos_menu.append(rotulo)
             for item in itens:
                 botao = self._botao_menu(item["rotulo"])
+                tipo_icone = _ICONE_MENU.get(item["id"])
+                if tipo_icone:
+                    self._registrar_icone(botao, tipo_icone)
                 botao.setToolTip(item["rotulo"])
                 botao.setAccessibleName(item["rotulo"])
                 botao.clicked.connect(lambda _=False, i=item["id"]: self._navegar(i))
@@ -1742,6 +1782,12 @@ class TelaPrincipal(QMainWindow):
         lista.addStretch(1)
         rolagem.setWidget(conteudo)
         layout.addWidget(rolagem, 1)
+
+        gerenciador = self._gerenciador_tema()
+        if gerenciador is not None:
+            gerenciador.theme_changed.connect(
+                lambda _tema: self._aplicar_icones_menu()
+            )
 
         # As ações de criação ("Nova venda"/"Nova OS/Orçamento") vivem apenas no
         # "Acesso rápido" do Início — evita duplicar ações com rótulos diferentes.

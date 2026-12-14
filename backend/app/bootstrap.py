@@ -102,6 +102,7 @@ def _empresa() -> Empresa:
             codigo = gerar_codigo_primeiro_acesso() if primeiro_acesso else None
             admin = Usuario(
                 filial_id=filial.id,
+                empresa_id=empresa.id,
                 nome=settings.admin_inicial_nome,
                 login=settings.admin_inicial_login,
                 senha_hash=(

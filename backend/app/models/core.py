@@ -102,6 +102,10 @@ class Usuario(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     filial_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("filial.id"))
+    # Vínculo de empresa do GESTOR (filial nula): sem ele, qualquer gestor
+    # único com o login logava em qualquer tenant. Legado fica nulo e segue
+    # a regra transitória de unicidade (ver tenants.usuario_por_login).
+    empresa_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("empresa.id"))
     nome: Mapped[str] = mapped_column(String(120), nullable=False)
     # Multi-tenant: o MESMO login pode existir em inquilinos diferentes — a
     # unicidade é por filial (o daemon declara o inquilino via
@@ -143,6 +147,11 @@ class Usuario(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+    @property
+    def sem_codigo_primeiro_acesso(self) -> bool:
+        """Primeiro acesso ainda sem código de posse (conta legada pré-P1)."""
+        return bool(self.primeiro_acesso and not self.codigo_primeiro_acesso_hash)
 
     sessoes: Mapped[list["UsuarioSessao"]] = relationship(back_populates="usuario")
     # Observação: funcionario_id é opcional para o usuário padrão

@@ -15,6 +15,7 @@ NOTA: nenhuma credencial é logada. O destino é validado (psycopg com SSL).
 
 from __future__ import annotations
 
+import logging
 import random
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
@@ -84,13 +85,40 @@ def _url_destino(filial_id: int) -> str:
     return url
 
 
+logger = logging.getLogger(__name__)
+
+
+def avisar_role_owner(conn) -> None:
+    """Avisa (sem bloquear) se a URL do cofre for de role DONO do banco.
+
+    O desenho é role mínimo por filial/t tenant; com owner, a RLS vira
+    convenção (dono ignora policy sem FORCE). Não bloqueia para não quebrar
+    instalações já provisionadas assim — o conserto é trocar a URL.
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT current_user", ())
+            linha = cur.fetchone()
+    except Exception:  # noqa: BLE001 - aviso nunca pode derrubar a conexão
+        return
+    papel = str(linha[0]) if linha else ""
+    if "owner" in papel.lower():
+        logger.warning(
+            "Consolidação conectando como papel de DONO (%s): use o role "
+            "mínimo por filial/tenant guardado no cofre.",
+            papel,
+        )
+
+
 def _conectar(url: str):
     # sslmode=require por padrão (RF-SC-01: só conexões de saída TLS).
     if "sslmode=" not in url:
         separador = "&" if "?" in url else "?"
         url = f"{url}{separador}sslmode=require"
     validar_url_consolidado(url)
-    return psycopg.connect(url, connect_timeout=10, autocommit=False)
+    conn = psycopg.connect(url, connect_timeout=10, autocommit=False)
+    avisar_role_owner(conn)
+    return conn
 
 
 def enviar_lote(

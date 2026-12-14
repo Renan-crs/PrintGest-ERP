@@ -18,7 +18,7 @@ from app.core.security import (
     normalizar_codigo_primeiro_acesso,
 )
 from app.models.cadastros import Funcionario
-from app.models.core import Usuario, UsuarioSessao
+from app.models.core import Filial, Usuario, UsuarioSessao
 from app.services import tenants
 
 
@@ -123,6 +123,9 @@ def criar_com_usuario(
         # P1 posse: quem cadastra recebe o código UMA vez (resposta da
         # criação) e o entrega ao funcionário; só o hash fica no banco.
         codigo = gerar_codigo_primeiro_acesso()
+        filial_origem = (
+            db.get(Filial, dados.get("filial_id")) if dados.get("filial_id") else None
+        )
         usuario = Usuario(
             nome=dados.get("nome"),
             login=login,
@@ -135,6 +138,11 @@ def criar_com_usuario(
             nivel_acesso="operador",
             funcionario_id=funcionario.id,
             filial_id=dados.get("filial_id"),
+            empresa_id=(
+                filial_origem.empresa_id
+                if filial_origem is not None
+                else tenants.empresa_id_do_tenant(db)
+            ),
             email=dados.get("email"),
         )
         db.add(usuario)

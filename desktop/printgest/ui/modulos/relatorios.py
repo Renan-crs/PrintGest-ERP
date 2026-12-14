@@ -12,11 +12,20 @@ Todos somente leitura (consulta). RBAC: GERENTE+ (mesma regra do menu).
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+import html
+from datetime import date, timedelta
+from decimal import Decimal
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
+    QDateEdit,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -26,7 +35,7 @@ from printgest.core import tarefas
 from printgest.core.rbac import pode_abrir
 from printgest.ui.formulario import formatar_data_iso, formatar_moeda
 from printgest.ui.tabela import TabelaDensa
-from printgest.ui.widgets import ElideLabel, estado_secundario
+from printgest.ui.widgets import ElideLabel, cor_tema, estado_muted, estado_secundario
 
 # =============================================================== host
 
@@ -199,36 +208,379 @@ class _PaginaRelatorioBase(QWidget):
             self._lbl_resumo.setText(f"Erro ao carregar relatório: {msg}")
 
 
-class PaginaRelVendas(_PaginaRelatorioBase):
-    """Vendas por Período — série do dashboard (`/v1/dashboard/resumo`)."""
+class _GraficoVendas(QWidget):
+    """Barras do período (atual × anterior); clique abre o detalhe do dia."""
 
-    ROTULO_PAGINA = "Vendas por Período"
-    CHAVES = ["data", "valor", "previsto"]
-    COLUNAS = ["Data", "Vendido", "Previsto (a receber)"]
-    PESOS = [2, 3, 3]
-    OPCOES = [("Últimos 7 dias", 7), ("Últimos 30 dias", 30)]
+    dia_clicado = Signal(str)
 
-    def _buscar(self, valor_seletor):
-        return self._api.resumo_dashboard(dias=int(valor_seletor or 7))
+    def __init__(self, pai=None) -> None:
+        super().__init__(pai)
+        self._serie: list[dict] = []
+        self._anterior: list[dict] = []
+        self._agrupamento = "dia"
+        self._barras: list[tuple] = []
+        self.setMinimumHeight(170)
+        self.setAccessibleName("Gráfico de vendas do período")
 
-    def _linhas_de(self, saida) -> tuple[list[dict], str]:
-        dados = saida if isinstance(saida, dict) else {}
-        vendido = {d.get("data"): d.get("valor") for d in dados.get("vendas_7_dias") or []}
-        previsto = {
-            d.get("data"): d.get("valor") for d in dados.get("faturamento_previsto") or []
-        }
-        datas = sorted(set(vendido) | set(previsto), key=lambda d: str(d))
-        linhas = [
-            {"data": d, "valor": vendido.get(d), "previsto": previsto.get(d)} for d in datas
-        ]
-        total = sum(float(v or 0) for v in vendido.values())
-        hoje_qtd = dados.get("vendas_hoje_qtd") or 0
-        hoje_valor = dados.get("vendas_hoje_valor") or 0
-        resumo = (
-            f"Total vendido no período: {formatar_moeda(str(total))} · "
-            f"Hoje: {hoje_qtd} venda(s) ({formatar_moeda(str(hoje_valor))})"
+    def definir(self, serie: list[dict], anterior: list[dict] | None, agrupamento: str) -> None:
+        self._serie = serie or []
+        self._anterior = anterior or []
+        self._agrupamento = agrupamento
+        self.update()
+
+    def paintEvent(self, _evento) -> None:
+        pintor = QPainter(self)
+        pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
+        fundo = cor_tema("surface_muted", "#F5F5F7")
+        pintor.fillRect(self.rect(), fundo)
+        valores = [Decimal(str(p.get("valor") or 0)) for p in self._serie]
+        valores_ant = [Decimal(str(p.get("valor") or 0)) for p in self._anterior]
+        self._barras = []
+        if not valores or max([*valores, *valores_ant, Decimal(0)]) <= 0:
+            pintor.setPen(cor_tema("texto_muted", "#6E6E73"))
+            pintor.drawText(
+                self.rect(),
+                Qt.AlignmentFlag.AlignCenter,
+                "Sem vendas no período selecionado.",
+            )
+            return
+        teto = max([*valores, *valores_ant, Decimal(0)])
+        margem_inf = 24
+        area = self.rect().adjusted(8, 14, -8, -margem_inf)
+        n = len(valores)
+        largura_slot = area.width() / max(n, 1)
+        cor_atual = cor_tema("primary", "#0071E3")
+        cor_ant = cor_tema("texto_muted", "#6E6E73")
+        pintor.setPen(Qt.PenStyle.NoPen)
+        for i, valor in enumerate(valores):
+            x = area.left() + i * largura_slot
+            largura_barra = max(4.0, largura_slot * 0.52)
+            x_atual = x + (largura_slot - largura_barra) / 2
+            if i < len(valores_ant) and valores_ant[i] > 0:
+                h_ant = float(valores_ant[i] / teto) * area.height()
+                pintor.setBrush(cor_ant)
+                pintor.drawRoundedRect(
+                    int(x_atual - largura_barra * 0.32),
+                    int(area.bottom() - h_ant),
+                    int(largura_barra * 0.64),
+                    int(h_ant),
+                    2,
+                    2,
+                )
+            if valor > 0:
+                h = float(valor / teto) * area.height()
+                pintor.setBrush(cor_atual)
+                rect = (
+                    int(x_atual),
+                    int(area.bottom() - h),
+                    int(largura_barra),
+                    max(int(h), 2),
+                )
+                pintor.drawRoundedRect(*rect, 2, 2)
+                if self._agrupamento == "dia":
+                    self._barras.append((rect, str(self._serie[i].get("periodo_inicio"))))
+            # Rótulos esparsos para não poluir períodos longos.
+            passo = max(1, (n + 7) // 8)
+            if i % passo == 0 or i == n - 1:
+                pintor.setPen(cor_tema("texto_muted", "#6E6E73"))
+                rotulo = str(self._serie[i].get("periodo_inicio") or "")[5:]
+                pintor.drawText(
+                    int(x),
+                    self.rect().bottom() - 6,
+                    int(largura_slot),
+                    14,
+                    Qt.AlignmentFlag.AlignHCenter,
+                    rotulo,
+                )
+                pintor.setPen(Qt.PenStyle.NoPen)
+
+    def mousePressEvent(self, evento) -> None:
+        for (x, y, w, h), dia in self._barras:
+            if x <= evento.pos().x() <= x + w and y <= evento.pos().y() <= self.rect().bottom():
+                self.dia_clicado.emit(dia)
+                return
+        super().mousePressEvent(evento)
+
+
+def _neutralizar(texto: str) -> str:
+    """Neutraliza fórmula de planilha em célula de texto (CSV/Excel)."""
+    return "'" + texto if texto[:1] in ("=", "+", "-", "@") else texto
+
+
+class PaginaRelVendas(QWidget):
+    """Vendas por Período (U2): intervalo, comparação, gráfico, detalhe e exportação.
+
+    Receita = definição única do backend (balcão OK + OS firmadas). A
+    exportação é geração local do arquivo — disponível também em modo
+    leitura, pois não escreve no servidor.
+    """
+
+    def __init__(self, api, modo_leitura: bool = True) -> None:
+        super().__init__()
+        self._api = api
+        self._modo_leitura = modo_leitura
+        self._ultimo: dict | None = None
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(12)
+        titulo = ElideLabel("Vendas por Período")
+        titulo.setObjectName("titulo")
+        layout.addWidget(titulo)
+
+        controles = QHBoxLayout()
+        self._preset = QComboBox()
+        self._preset.addItem("Últimos 7 dias", 7)
+        self._preset.addItem("Últimos 30 dias", 30)
+        self._preset.addItem("Últimos 90 dias", 90)
+        self._preset.addItem("Personalizado", 0)
+        self._preset.currentIndexChanged.connect(self._preset_mudou)
+        controles.addWidget(self._preset)
+        self._de = QDateEdit()
+        self._de.setCalendarPopup(True)
+        self._de.setDisplayFormat("dd/MM/yyyy")
+        self._ate = QDateEdit()
+        self._ate.setCalendarPopup(True)
+        self._ate.setDisplayFormat("dd/MM/yyyy")
+        controles.addWidget(QLabel("De"))
+        controles.addWidget(self._de)
+        controles.addWidget(QLabel("Até"))
+        controles.addWidget(self._ate)
+        controles.addStretch(1)
+        layout.addLayout(controles)
+
+        acoes = QHBoxLayout()
+        self._comparar = QCheckBox("Comparar com o período anterior")
+        acoes.addWidget(self._comparar)
+        atualizar = QPushButton("Atualizar")
+        estado_secundario(atualizar)
+        atualizar.clicked.connect(self.recarregar)
+        acoes.addWidget(atualizar)
+        acoes.addStretch(1)
+        self._btn_pdf = QPushButton("Exportar PDF")
+        estado_secundario(self._btn_pdf)
+        self._btn_pdf.setToolTip(
+            "Gera PDF local (sempre em tema claro; disponível em modo leitura)"
         )
-        return linhas, resumo
+        self._btn_pdf.clicked.connect(self._exportar_pdf)
+        self._btn_xlsx = QPushButton("Exportar Excel")
+        estado_secundario(self._btn_xlsx)
+        self._btn_xlsx.setToolTip(
+            "Gera planilha local (disponível em modo leitura)"
+        )
+        self._btn_xlsx.clicked.connect(self._exportar_excel)
+        acoes.addWidget(self._btn_pdf)
+        acoes.addWidget(self._btn_xlsx)
+        layout.addLayout(acoes)
+
+        self._lbl_resumo = QLabel("")
+        self._lbl_resumo.setWordWrap(True)
+        layout.addWidget(self._lbl_resumo)
+
+        self._grafico = _GraficoVendas()
+        self._grafico.dia_clicado.connect(self._abrir_detalhe)
+        layout.addWidget(self._grafico)
+
+        self._lbl_detalhe = QLabel("Clique numa barra para ver o detalhe do dia.")
+        estado_muted(self._lbl_detalhe)
+        layout.addWidget(self._lbl_detalhe)
+        self._tabela_detalhe = TabelaDensa(
+            ["origem", "descricao", "cliente", "valor"],
+            ["Origem", "Descrição", "Cliente", "Valor"],
+            [1, 3, 3, 2],
+        )
+        self._tabela_detalhe.formata = self._formatar_detalhe
+        self._tabela_detalhe.setVisible(False)
+        layout.addWidget(self._tabela_detalhe, 1)
+
+        self._preset_mudou(0)
+        self.recarregar()
+
+    def _preset_mudou(self, _indice: int) -> None:
+        dias = int(self._preset.currentData() or 0)
+        if dias <= 0:
+            return
+        hoje = date.today()
+        self._ate.setDate(hoje)
+        self._de.setDate(hoje - timedelta(days=dias - 1))
+
+    def _periodo(self) -> tuple[date, date]:
+        return self._de.date().toPython(), self._ate.date().toPython()
+
+    def _formatar_detalhe(self, dado: dict, chave) -> str:
+        if chave == "origem":
+            return "O.S." if dado.get(chave) == "os" else "Balcão"
+        if chave == "valor":
+            return formatar_moeda(str(dado.get(chave) or 0))
+        return str(dado.get(chave) or "—")
+
+    def recarregar(self) -> None:
+        de, ate = self._periodo()
+        comparar = self._comparar.isChecked()
+        de_iso, ate_iso = de.isoformat(), ate.isoformat()
+
+        def ok(saida) -> None:
+            dados = saida if isinstance(saida, dict) else {}
+            serie = dados.get("serie") or []
+            self._grafico.definir(serie, None, str(dados.get("agrupamento") or "dia"))
+            self._ultimo = dados
+            total = Decimal(str(dados.get("total_atual") or 0))
+            texto = (
+                f"Período {de.strftime('%d/%m/%Y')} a {ate.strftime('%d/%m/%Y')} "
+                f"({dados.get('agrupamento', 'dia')}): "
+                f"total {formatar_moeda(str(total))}"
+            )
+            # Série anterior entra como barras cinza quando comparando: o
+            # endpoint devolve só o total anterior; as barras comparativas
+            # vêm da segunda chamada abaixo quando disponível.
+            if dados.get("total_anterior") is not None:
+                anterior = Decimal(str(dados["total_anterior"]))
+                variacao = (
+                    f" · anterior {formatar_moeda(str(anterior))}"
+                    + (
+                        f" ({float((total - anterior) / anterior * 100):+.1f}%)"
+                        if anterior > 0
+                        else ""
+                    )
+                )
+                texto += variacao
+            self._lbl_resumo.setText(texto)
+            self._btn_pdf.setEnabled(True)
+            self._btn_xlsx.setEnabled(True)
+            self._carregar_anterior(se_necessario=comparar)
+
+        tarefas.rodar(
+            lambda: self._api.vendas_periodo(de_iso, ate_iso, comparar),
+            ok,
+            self._erro,
+        )
+
+    def _carregar_anterior(self, *, se_necessario: bool) -> None:
+        if not se_necessario or self._ultimo is None:
+            return
+        de, ate = self._periodo()
+        dias = (ate - de).days + 1
+        de2 = (de - timedelta(days=dias)).isoformat()
+        ate2 = (de - timedelta(days=1)).isoformat()
+
+        def ok(saida) -> None:
+            dados = saida if isinstance(saida, dict) else {}
+            self._grafico.definir(
+                self._ultimo.get("serie") or [],
+                dados.get("serie") or [],
+                str(self._ultimo.get("agrupamento") or "dia"),
+            )
+            self._ultimo["serie_anterior"] = dados.get("serie") or []
+
+        tarefas.rodar(lambda: self._api.vendas_periodo(de2, ate2, False), ok, lambda _m: None)
+
+    def _erro(self, msg: str) -> None:
+        self._lbl_resumo.setText(f"Erro ao carregar vendas: {msg}")
+
+    def _abrir_detalhe(self, dia_iso: str) -> None:
+        self._lbl_detalhe.setText(f"Detalhe de {dia_iso}: carregando…")
+        self._tabela_detalhe.setVisible(True)
+
+        def ok(saida) -> None:
+            dados = saida if isinstance(saida, dict) else {}
+            itens = dados.get("itens") or []
+            self._tabela_detalhe.preencher(itens)
+            self._lbl_detalhe.setText(
+                f"Detalhe de {dia_iso}: {len(itens)} item(ns) · "
+                f"total {formatar_moeda(str(dados.get('total') or 0))}"
+            )
+
+        tarefas.rodar(lambda: self._api.vendas_dia(dia_iso), ok, self._erro)
+
+    # ------------------------------------------------------------- exportar
+
+    def _linhas_exportacao(self) -> list[dict]:
+        if not self._ultimo:
+            return []
+        anterior = {
+            str(p.get("periodo_inicio")): p.get("valor")
+            for p in self._ultimo.get("serie_anterior") or []
+        }
+        linhas = []
+        for ponto in self._ultimo.get("serie") or []:
+            linhas.append(
+                {
+                    "periodo": str(ponto.get("periodo_inicio") or ""),
+                    "atual": ponto.get("valor"),
+                    "anterior": anterior.get(str(ponto.get("periodo_inicio"))),
+                }
+            )
+        return linhas
+
+    def _exportar_pdf(self) -> None:
+        if not self._ultimo:
+            return
+        caminho, _ = QFileDialog.getSaveFileName(
+            self, "Exportar PDF", "vendas.pdf", "PDF (*.pdf)"
+        )
+        if not caminho:
+            return
+        from PySide6.QtGui import QTextDocument
+        from PySide6.QtPrintSupport import QPrinter
+
+        linhas_html = "".join(
+            "<tr>"
+            f"<td>{html.escape(l['periodo'])}</td>"
+            f"<td>{html.escape(formatar_moeda(str(l['atual'] or 0)))}</td>"
+            f"<td>{html.escape(formatar_moeda(str(l['anterior'] or 0)) if l['anterior'] is not None else '—')}</td>"
+            "</tr>"
+            for l in self._linhas_exportacao()
+        )
+        documento = QTextDocument()
+        documento.setHtml(
+            "<h2>PrintGest — Vendas por período</h2>"
+            f"<p>{html.escape(str(self._ultimo.get('de')))} a "
+            f"{html.escape(str(self._ultimo.get('ate')))} · "
+            f"Total: {html.escape(formatar_moeda(str(self._ultimo.get('total_atual') or 0)))}</p>"
+            "<table border='1' cellspacing='0' cellpadding='4'>"
+            "<tr><th>Período</th><th>Atual</th><th>Anterior</th></tr>"
+            f"{linhas_html}</table>"
+        )
+        impressora = QPrinter()
+        impressora.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        impressora.setOutputFileName(caminho)
+        gerenciador = QApplication.instance().property("themeManager") if QApplication.instance() else None
+        if gerenciador is not None:
+            with gerenciador.temporary_light():
+                documento.print_(impressora)
+        else:
+            documento.print_(impressora)
+
+    def _exportar_excel(self) -> None:
+        if not self._ultimo:
+            return
+        caminho, _ = QFileDialog.getSaveFileName(
+            self, "Exportar Excel", "vendas.xlsx", "Excel (*.xlsx)"
+        )
+        if not caminho:
+            return
+        try:
+            from openpyxl import Workbook
+        except ImportError:
+            QMessageBox.warning(
+                self, "Relatórios", "Componente de Excel indisponível nesta instalação."
+            )
+            return
+        livro = Workbook()
+        folha = livro.active
+        folha.title = "Vendas"
+        folha.append(["Período", "Atual", "Anterior"])
+        for linha in self._linhas_exportacao():
+            folha.append(
+                [
+                    _neutralizar(linha["periodo"]),
+                    float(Decimal(str(linha["atual"] or 0))),
+                    float(Decimal(str(linha["anterior"] or 0)))
+                    if linha["anterior"] is not None
+                    else None,
+                ]
+            )
+        livro.save(caminho)
 
 
 class PaginaRelClientes(_PaginaRelatorioBase):
@@ -244,7 +596,9 @@ class PaginaRelClientes(_PaginaRelatorioBase):
         return self._api.clientes_mais_compram(dias=int(valor_seletor or 90))
 
     def _resumo_texto(self, linhas: list[dict]) -> str:
-        total = sum(float(l.get("valor_total") or 0) for l in linhas)
+        total = sum(
+            (Decimal(str(l.get("valor_total") or 0)) for l in linhas), Decimal(0)
+        )
         return f"{len(linhas)} cliente(s) · {formatar_moeda(str(total))} no período"
 
 
@@ -261,7 +615,7 @@ class PaginaRelServicos(_PaginaRelatorioBase):
         return self._api.servicos_mais_executados(dias=int(valor_seletor or 90))
 
     def _resumo_texto(self, linhas: list[dict]) -> str:
-        total = sum(float(l.get("receita") or 0) for l in linhas)
+        total = sum((Decimal(str(l.get("receita") or 0)) for l in linhas), Decimal(0))
         return f"{len(linhas)} item(ns) · receita {formatar_moeda(str(total))} no período"
 
 

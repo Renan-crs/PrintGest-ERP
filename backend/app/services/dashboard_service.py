@@ -18,6 +18,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.fuso import hoje_local
 from app.deps import RANK
 from app.models.core import Filial
 from app.models.enums import (
@@ -39,7 +40,12 @@ from app.schemas.dashboard import (
     DashboardResumoOut,
     DashboardVendaDiaOut,
 )
-from app.services import estoque_service, financeiro_service, tenants
+from app.services import (
+    estoque_service,
+    financeiro_service,
+    relatorios_service,
+    tenants,
+)
 
 _NAO_ENTREGUE = (StatusOs.ENTREGUE, StatusOs.CANCELADO, StatusOs.CONVERTIDO)
 
@@ -142,41 +148,40 @@ def _contar_os_atrasadas(db: Session, filial_id: int, hoje: date) -> int:
 
 
 def _vendas_no_dia(db: Session, filial_id: int, dia: date) -> tuple[int, Decimal]:
-    qtd, valor = (
-        db.query(
-            func.count(VendaBalcao.id),
-            func.coalesce(func.sum(VendaBalcao.valor_total), 0),
-        )
+    # Definição ÚNICA de venda (relatorios_service._receita_por_dia):
+    # balcão OK + OS firmadas (tipo os, não canceladas/convertidas).
+    qtd_balcao = (
+        db.query(func.count(VendaBalcao.id))
         .filter(
             tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id),
             VendaBalcao.status == StatusVenda.OK,
             VendaBalcao.data_venda == dia,
         )
-        .one()
+        .scalar()
+        or 0
     )
-    return int(qtd or 0), _money(valor)
+    qtd_os = (
+        db.query(func.count(OrdemServico.id))
+        .filter(
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            OrdemServico.tipo == TipoOs.OS,
+            ~OrdemServico.status.in_([StatusOs.CANCELADO, StatusOs.CONVERTIDO]),
+            OrdemServico.data_emissao == dia,
+        )
+        .scalar()
+        or 0
+    )
+    valor = relatorios_service._receita_por_dia(db, filial_id, dia, dia).get(
+        dia, Decimal(0)
+    )
+    return int(qtd_balcao or 0) + int(qtd_os or 0), _money(valor)
 
 
 def _vendas_ultimos_dias(
     db: Session, filial_id: int, hoje: date, dias: int = 7
 ) -> list[DashboardVendaDiaOut]:
     inicio = hoje - timedelta(days=dias - 1)
-    por_dia: dict[date, Decimal] = {}
-    for data_venda, valor in (
-        db.query(
-            VendaBalcao.data_venda,
-            func.coalesce(func.sum(VendaBalcao.valor_total), 0),
-        )
-        .filter(
-            tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id),
-            VendaBalcao.status == StatusVenda.OK,
-            VendaBalcao.data_venda >= inicio,
-            VendaBalcao.data_venda <= hoje,
-        )
-        .group_by(VendaBalcao.data_venda)
-        .all()
-    ):
-        por_dia[data_venda] = valor
+    por_dia = relatorios_service._receita_por_dia(db, filial_id, inicio, hoje)
     serie: list[DashboardVendaDiaOut] = []
     for i in range(dias):
         dia = inicio + timedelta(days=i)
@@ -295,7 +300,7 @@ def resumo(
     usuario_id: int | None = None,
 ) -> DashboardResumoOut:
     filial = db.get(Filial, filial_id)
-    hoje = date.today()
+    hoje = hoje_local()
     ontem = hoje - timedelta(days=1)
 
     vendas_hoje_qtd, vendas_hoje_valor = _vendas_no_dia(db, filial_id, hoje)

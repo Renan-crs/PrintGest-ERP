@@ -184,6 +184,22 @@ def primeiro_acesso(
     return token, expira, usuario
 
 
+def preparar_codigo_primeiro_acesso(usuario: Usuario) -> str:
+    """Gera o código de posse e grava só o hash (7 dias). Devolve o claro.
+
+    Quem chama commita: bootstrap/funcionário já estão em transação aberta;
+    o endpoint de geração administrativa commita explicitamente.
+    """
+    from app.core.security import gerar_codigo_primeiro_acesso
+
+    codigo = gerar_codigo_primeiro_acesso()
+    usuario.codigo_primeiro_acesso_hash = hash_password(
+        normalizar_codigo_primeiro_acesso(codigo)
+    )
+    usuario.codigo_primeiro_acesso_expira_em = datetime.now(UTC) + timedelta(days=7)
+    return codigo
+
+
 def trocar_senha(
     db: Session,
     usuario: Usuario,

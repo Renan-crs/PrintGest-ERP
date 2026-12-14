@@ -1113,6 +1113,20 @@ class Api:
             params={"dias": dias, "limite": limite},
         )
 
+    def vendas_periodo(self, de: str, ate: str, comparar: bool = False) -> dict:
+        """Série de receita do período (+ comparação) — `/v1/relatorios/vendas`."""
+        return self._get(
+            "/v1/relatorios/vendas",
+            self._token,
+            params={"de": de, "ate": ate, "comparar": comparar},
+        )
+
+    def vendas_dia(self, data: str) -> dict:
+        """Detalhe de um dia (balcão + OS) — `/v1/relatorios/vendas/dia`."""
+        return self._get(
+            "/v1/relatorios/vendas/dia", self._token, params={"data": data}
+        )
+
     def aniversariantes(self, mes: int | None = None) -> list:
         params = {"mes": mes} if mes else None
         return self._get("/v1/relatorios/aniversariantes", self._token, params=params)

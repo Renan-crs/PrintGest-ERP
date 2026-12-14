@@ -315,11 +315,10 @@ def usuario_por_login(db: Session, login: str) -> Usuario | None:
         # Single-tenant legado: comportamento antigo (login global).
         return consulta.order_by(Usuario.id).first()
     filiais = filiais_do_tenant(db)
+    empresa_tenant = empresa_id_do_tenant(db)
     if not filiais:
         # Inquilino configurado SEM filiais: só o gestor único pode entrar.
-        gestores = (
-            consulta.filter(Usuario.filial_id.is_(None)).order_by(Usuario.id).all()
-        )
+        gestores = _gestores_candidatos(db, consulta, empresa_tenant)
         if len(gestores) == 1:
             return gestores[0]
         if len(gestores) > 1:
@@ -335,7 +334,7 @@ def usuario_por_login(db: Session, login: str) -> Usuario | None:
     )
     if do_inquilino is not None:
         return do_inquilino
-    gestores = consulta.filter(Usuario.filial_id.is_(None)).order_by(Usuario.id).all()
+    gestores = _gestores_candidatos(db, consulta, empresa_tenant)
     if len(gestores) == 1:
         return gestores[0]
     if len(gestores) > 1:
@@ -346,6 +345,23 @@ def usuario_por_login(db: Session, login: str) -> Usuario | None:
             len(gestores),
         )
     return None
+
+
+def _gestores_candidatos(db: Session, consulta, empresa_tenant: int | None):
+    """Gestores (filial nula) que podem ser DESTE tenant.
+
+    Com vínculo (`empresa_id`): só os da empresa resolvida. Legados sem
+    vínculo (`empresa_id` nulo) seguem candidatos transitórios — a regra
+    continua sendo "exatamente um", só que agora restrita ao tenant.
+    """
+    candidatos = consulta.filter(Usuario.filial_id.is_(None))
+    if empresa_tenant is not None:
+        from sqlalchemy import or_
+
+        candidatos = candidatos.filter(
+            or_(Usuario.empresa_id == empresa_tenant, Usuario.empresa_id.is_(None))
+        )
+    return candidatos.order_by(Usuario.id).all()
 
 
 def usuario_do_tenant(db: Session, usuario: Usuario) -> bool:
@@ -366,9 +382,7 @@ def usuario_do_tenant(db: Session, usuario: Usuario) -> bool:
             return False
         empresa = db.get(Empresa, filial.empresa_id)
         return bool(empresa is not None and cnpj_util.normalizar(empresa.cnpj) == cnpj)
-    gestores = (
-        db.query(Usuario)
-        .filter(Usuario.login == usuario.login, Usuario.filial_id.is_(None))
-        .count()
-    )
-    return gestores == 1
+    if usuario.empresa_id is not None:
+        return usuario.empresa_id == empresa_id_do_tenant(db)
+    consulta = db.query(Usuario).filter(Usuario.login == usuario.login)
+    return len(_gestores_candidatos(db, consulta, empresa_id_do_tenant(db))) == 1

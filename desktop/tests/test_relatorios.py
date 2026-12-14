@@ -32,6 +32,42 @@ def _handler(request: httpx.Request) -> httpx.Response:
                 }
             },
         )
+    if path == "/v1/relatorios/vendas":
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "de": request.url.params.get("de"),
+                    "ate": request.url.params.get("ate"),
+                    "agrupamento": "dia",
+                    "serie": [
+                        {"periodo_inicio": "2026-12-09", "valor": "100.00"},
+                        {"periodo_inicio": "2026-12-10", "valor": "50.00"},
+                    ],
+                    "total_atual": "150.00",
+                    "total_anterior": None,
+                }
+            },
+        )
+    if path == "/v1/relatorios/vendas/dia":
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "data": request.url.params.get("data"),
+                    "itens": [
+                        {
+                            "origem": "os",
+                            "id": 7,
+                            "descricao": "O.S. #7",
+                            "cliente": "Ana",
+                            "valor": "100.00",
+                        }
+                    ],
+                    "total": "100.00",
+                }
+            },
+        )
     if path == "/v1/relatorios/clientes":
         return httpx.Response(
             200,
@@ -94,9 +130,13 @@ def _api() -> Api:
 
 def test_rel_vendas_preenche_serie_e_resumo(app):
     pagina = PaginaRelVendas(_api())
-    assert pagina._tabela.rowCount() == 2
-    assert pagina._tabela.item(0, 0) is not None
+    assert len(pagina._grafico._serie) == 2
     assert "150" in pagina._lbl_resumo.text()
+    assert pagina._btn_pdf.isEnabled()
+    # Detalhe do dia via clique na barra (mock síncrono do conftest).
+    pagina._abrir_detalhe("2026-12-09")
+    assert pagina._tabela_detalhe.rowCount() == 1
+    assert "Ana" in pagina._tabela_detalhe.item(0, 2).text()
 
 
 def test_rel_clientes_e_servicos_preenchem(app):

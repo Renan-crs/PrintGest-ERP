@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     app_name: str = "PrintGest Local API Service"
-    version: str = "0.6.23"
+    version: str = "0.6.24"
     env: str = "dev"
     # Seguro por padrão: bind apenas em localhost. O instalador fixa
     # 127.0.0.1; uma instalação que servira ESTAÇÕES em rede local sobrescreve
@@ -124,6 +124,9 @@ class Settings(BaseSettings):
     # chamador na LAN força validação externa no RedGest a cada chamada.
     # O loop de fundo não passa por aqui. 0 desliga (testes).
     licenca_renovar_cooldown_segundos: int = 60
+    licenca_ativar_cooldown_segundos: int = 10
+    # Fuso da unidade para "hoje"/agrupamento diário nos relatórios.
+    fuso_horario: str = "America/Sao_Paulo"
     # Tolerância após a vigência (`expira_em`) vencer sem contato com o RedGest.
     # Sem isso o sistema caía em modo leitura no instante do vencimento.
     licenca_tolerancia_horas: int = 72

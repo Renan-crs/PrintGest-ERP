@@ -50,6 +50,7 @@ _ROTAS_MODULOS: tuple[tuple[str, str], ...] = (
     ("/v1/fiscal", "fiscal"),
     ("/v1/config", "configuracoes"),
     ("/v1/usuarios", "configuracoes"),
+    ("/v1/relatorios", "relatorios"),
     # Rotas futuras (custos, compras, arte, produção, relatórios) entram aqui
     # quando existirem — o id canônico já está na matriz do PRD §2.
 )

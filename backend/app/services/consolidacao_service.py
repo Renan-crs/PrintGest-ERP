@@ -31,12 +31,12 @@ from app.core import cofre_sync
 from app.models.cadastros import Cliente, Fornecedor, Produto
 from app.models.consolidacao import SyncEstado
 from app.services import filial_service, tenants
-from app.services.sync_service import validar_url_consolidado
+from app.services.sync_service import avisar_role_owner, validar_url_consolidado
 
 _MESTRES = ("mestre:produto", "mestre:fornecedor")
 
 
-def _conectar(filial_id: int):
+def _conectar(filial_id: int, empresa_id: int | None = None):
     url = cofre_sync.url(filial_id)
     if not url:
         raise HTTPException(
@@ -53,13 +53,20 @@ def _conectar(filial_id: int):
             detail="Consolidação indisponível (configuração TLS inválida).",
         ) from exc
     conn = psycopg.connect(url, connect_timeout=10)
-    if filial_id is not None:
-        # Leituras também sobem sob a RLS da filial (sessão, não transação:
-        # a conexão é dedicada a esta operação).
+    avisar_role_owner(conn)
+    if filial_id is not None or empresa_id is not None:
+        # Leituras também sobem sob a RLS (sessão, não transação: a conexão
+        # é dedicada a esta operação).
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT set_config('app.filial_id', %s, false)", (str(filial_id),)
-            )
+            if filial_id is not None:
+                cur.execute(
+                    "SELECT set_config('app.filial_id', %s, false)", (str(filial_id),)
+                )
+            if empresa_id is not None:
+                cur.execute(
+                    "SELECT set_config('app.empresa_id', %s, false)",
+                    (str(empresa_id),),
+                )
     return conn
 
 
@@ -122,18 +129,25 @@ def publicar_mestre(
 def descer_mestres(db: Session, *, filial_id: int, conexao=None) -> dict:
     """Aplica mestres com versão maior que o cursor local (RF-SY-05)."""
     dono = conexao is None
-    conn = conexao or _conectar(filial_id)
+    conn = conexao or _conectar(filial_id, tenants.empresa_id_do_tenant(db))
     aplicados: dict[str, int] = {}
     erros: list[str] = []
     try:
         with conn.cursor() as cur:
             for entidade in _MESTRES:
                 cursor = _cursor(db, filial_id, entidade)
-                cur.execute(
+                empresa_id = tenants.empresa_id_do_tenant(db)
+                sql_mestre = (
                     "SELECT versao, payload FROM consolidado.mestre "
-                    "WHERE entidade = %s AND versao > %s ORDER BY versao",
-                    (entidade, cursor),
+                    "WHERE entidade = %s AND versao > %s"
                 )
+                params_mestre: list = [entidade, cursor]
+                if empresa_id is not None:
+                    # Linhas legadas sem empresa_id entram (reaplicar o
+                    # script preenche as novas); as identificadas são do tenant.
+                    sql_mestre += " AND (empresa_id IS NULL OR empresa_id = %s)"
+                    params_mestre.append(empresa_id)
+                cur.execute(sql_mestre + " ORDER BY versao", tuple(params_mestre))
                 linhas = cur.fetchall()
                 maior = cursor
                 modelo = Produto if entidade == "mestre:produto" else Fornecedor
@@ -199,7 +213,7 @@ def descer_mestres(db: Session, *, filial_id: int, conexao=None) -> dict:
 def conflitos(db: Session, *, filial_id: int, conexao=None, limit: int = 50) -> dict:
     """Duplicatas de cliente por documento entre filiais (RF-FL-04)."""
     dono = conexao is None
-    conn = conexao or _conectar(filial_id)
+    conn = conexao or _conectar(filial_id, tenants.empresa_id_do_tenant(db))
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -245,7 +259,7 @@ def resolver_conflito(
 ) -> dict:
     """Registra a decisão da Gerente da matriz no Neon."""
     dono = conexao is None
-    conn = conexao or _conectar(filial_id)
+    conn = conexao or _conectar(filial_id, tenants.empresa_id_do_tenant(db))
     try:
         with conn.cursor() as cur:
             # Busca o payload do cliente escolhido no outbox consolidado:
@@ -302,7 +316,7 @@ def descer_resolucoes(db: Session, *, filial_id: int, conexao=None) -> dict:
     payload auditado. Idempotente via `sinc_estado` (`resolucao:<documento>`).
     """
     dono = conexao is None
-    conn = conexao or _conectar(filial_id)
+    conn = conexao or _conectar(filial_id, tenants.empresa_id_do_tenant(db))
     criados = 0
     inativados = 0
     ja_aplicados: list[str] = []
@@ -408,7 +422,7 @@ def relatorio_vendas(
 ) -> dict:
     """Faturamento por filial via `consolidado.vw_vendas` (§5.6)."""
     dono = conexao is None
-    conn = conexao or _conectar(filial_id)
+    conn = conexao or _conectar(filial_id, tenants.empresa_id_do_tenant(db))
     sql = (
         "SELECT filial_id, count(*) AS qtd, "
         "coalesce(sum(valor_total),0) AS total "
