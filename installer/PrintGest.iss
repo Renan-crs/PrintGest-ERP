@@ -13,7 +13,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.22"
+  #define VersaoApp "0.6.23"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -96,6 +96,8 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/IM PrintGest.exe /F"; Flags: runhi
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM PrintGestAPI.exe /F"; Flags: runhidden; RunOnceId: "EncerraAPI"
 ; RF-FW-12: remove SOMENTE a regra criada pelo PrintGest, nunca regras genericas.
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PrintGest Local API"""; Flags: runhidden; RunOnceId: "RemoveRegraFirewall"
+; Autostart do daemon (tarefa do modo Servidor): removida junto.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""PrintGest Local API"" /F"; Flags: runhidden; RunOnceId: "RemoveTarefaDaemon"
 
 [UninstallDelete]
 ; Logs do backend (uteis para suporte, mas descartaveis na desinstalacao).
@@ -119,6 +121,7 @@ Type: files; Name: "{app}\PrintGest\.env"
 const
   PortaPadraoDaemon = 8765;
   NomeRegraFirewall = 'PrintGest Local API';
+  NomeTarefaAgendada = 'PrintGest Local API';
   TentativasPorta = 20;        { 20 x 500 ms = 10 s de espera }
   IntervaloPortaMs = 500;
   { Separacao de linhas nas mensagens de erro. Fica numa constante porque o
@@ -636,6 +639,41 @@ begin
   end;
 end;
 
+{ Autostart do daemon no modo SERVIDOR: tarefa agendada ONSTART como SYSTEM
+  sobe o PrintGestAPI.exe no boot, antes de qualquer login — as estacoes nao
+  dependem de alguem abrir o desktop na maquina servidora. O desktop segue
+  podendo derrubar/subir via garantir quando a sonda falha. Best-effort:
+  falha so vai para o log (o desktop continua subindo sob demanda). }
+procedure GarantirTarefaDaemon;
+var
+  Codigo: Integer;
+  Params: String;
+begin
+  Params := '/Create /TN "' + NomeTarefaAgendada + '" /TR "\"' +
+    ExpandConstant('{app}\PrintGestAPI\PrintGestAPI.exe') + '\"" ' +
+    '/SC ONSTART /RU SYSTEM /RL HIGHEST /F';
+  if Exec(ExpandConstant('{sys}\schtasks.exe'), Params, '', SW_HIDE,
+    ewWaitUntilTerminated, Codigo) and (Codigo = 0) then
+    Log('PrintGest: autostart do daemon criado (tarefa ' +
+      NomeTarefaAgendada + ', ONSTART/SYSTEM).')
+  else
+    Log('PrintGest: schtasks nao criou o autostart (codigo ' +
+      IntToStr(Codigo) + ') — o desktop sobe o daemon sob demanda.');
+end;
+
+{ Remove a tarefa de autostart (modo Estacao ou desinstalacao): sem isto, a
+  maquina viraria "servidora fantasma" subindo API sem ninguem precisar. }
+procedure RemoverTarefaDaemon;
+var
+  Codigo: Integer;
+begin
+  if Exec(ExpandConstant('{sys}\schtasks.exe'),
+    '/Delete /TN "' + NomeTarefaAgendada + '" /F', '', SW_HIDE,
+    ewWaitUntilTerminated, Codigo) then
+    Log('PrintGest: autostart do daemon removido (codigo ' +
+      IntToStr(Codigo) + '; 1 = nao existia).');
+end;
+
 { O .env mora na pasta do programa (legivel por qualquer usuario local por
   padrao): remove a heranca e concede acesso so a SYSTEM, Administradores e
   ao usuario que instalou (o mesmo que roda o daemon). Best-effort: falha so
@@ -768,6 +806,9 @@ begin
     { Migracao AppData -> Program Files: preserva o endereco ja configurado. }
     MigrarEnvAntigo(EnvPath,
       '{localappdata}\Programs\PrintGest\PrintGest\.env');
+    { Estacao nao sobe daemon: remove autostart leftover de instalacao
+      servidora anterior nesta maquina (se houver). }
+    RemoverTarefaDaemon;
 
     Endereco := Trim(EdEndereco.Text);
 
@@ -965,6 +1006,10 @@ begin
         IntToStr(PortaDoDaemon) + ' profile=any remoteip=LocalSubnet' + #13#10 + #13#10 +
         'Sem a regra, as estacoes da mesma rede podem nao alcancar a API.',
         mbError, MB_OK);
+
+    { Autostart no boot (R09b): o daemon sobe sozinho como SYSTEM antes de
+      qualquer login — as estacoes nao dependem do desktop do servidor. }
+    GarantirTarefaDaemon;
 
     { .env do servidor (+ desktop local): leitura restrita apos todas as
       escritas/migracoes desta instalacao (ver RestringirEnv). }

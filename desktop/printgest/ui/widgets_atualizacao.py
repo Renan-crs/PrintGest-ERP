@@ -45,7 +45,7 @@ class NotificacaoAtualizacao(QWidget):
         titulo = QLabel(
             f"Atualização disponível: PrintGest {self._inf.get('versao_nova', '')}"
         )
-        titulo.setStyleSheet("font-weight: 600; font-size: 14px; color: #1e293b;")
+        titulo.setStyleSheet("font-weight: 600; font-size: 14px;")
         data_label = QLabel(f"• {self._inf.get('data', '')}")
         estado_muted(data_label)
         linha1.addWidget(titulo)
@@ -64,7 +64,7 @@ class NotificacaoAtualizacao(QWidget):
         revisoes = list(self._inf.get("revisoes") or [])[:3]
         if revisoes:
             rotulo = QLabel("Principais melhorias:")
-            rotulo.setStyleSheet("font-weight: 500; font-size: 13px; color: #334155;")
+            rotulo.setStyleSheet("font-weight: 500; font-size: 13px;")
             layout.addWidget(rotulo)
             texto = QTextEdit()
             texto.setReadOnly(True)
@@ -101,11 +101,9 @@ class NotificacaoAtualizacao(QWidget):
         principal = QVBoxLayout(self)
         principal.setContentsMargins(0, 0, 0, 0)
         principal.addWidget(container)
-        self.setStyleSheet(
-            "#bannerAtualizacao { background: #fef3c7; "
-            "border-bottom: 1px solid #fcd34d; }"
-            "#containerAtualizacao { background: white; border-radius: 8px; }"
-        )
+        # Fundo/borda do banner vivem no base.qss (#bannerAtualizacao com
+        # tokens de atenção) — stylesheet local com hex fixo nascia claro
+        # também no tema escuro.
 
     def _ao_instalar(self) -> None:
         self.instalacao_solicitada.emit(dict(self._inf))

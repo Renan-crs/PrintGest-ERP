@@ -35,6 +35,7 @@ from printgest.ui.formulario import formatar_moeda, para_decimal
 from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import (
     FlowLayout,
+    cor_tema,
     estado_atencao,
     estado_muted,
     estado_primario,
@@ -584,9 +585,11 @@ class GradeItens(QWidget):
                     flags &= ~Qt.ItemFlag.ItemIsEditable
                 celula.setFlags(flags)
                 if pendente:
-                    celula.setBackground(QBrush(_COR_PENDENTE))
+                    celula.setBackground(QBrush(cor_tema("atencao_container", _COR_PENDENTE)))
                     if coluna in (9, 10):
-                        celula.setForeground(QBrush(_COR_TEXTO_ATENCAO))
+                        celula.setForeground(
+                            QBrush(cor_tema("atencao", _COR_TEXTO_ATENCAO))
+                        )
             if pendente:
                 botao = QPushButton("Lançar Cotação")
                 botao.setObjectName("acaoLinha")

@@ -67,6 +67,7 @@ from printgest.ui.widgets import (
     FlowLayout,
     PilhaResponsiva,
     aplicar_estilo,
+    cor_tema,
     estado_atencao,
     estado_erro,
     estado_muted,
@@ -610,7 +611,9 @@ class EditorItensVenda(QWidget):
                 celula_desconto.setToolTip(
                     f"Desconto aplicado: {formatar_moeda(str(desconto_item))}"
                 )
-                celula_desconto.setBackground(QColor("#DCFCE7"))  # selo verde suave
+                celula_desconto.setBackground(
+                    cor_tema("sucesso_container", "#DCFCE7")
+                )  # selo verde suave (token do tema vigente)
             self._tabela.setItem(linha, self._COL_DESC_ITEM, celula_desconto)
             self._tabela.setItem(
                 linha,

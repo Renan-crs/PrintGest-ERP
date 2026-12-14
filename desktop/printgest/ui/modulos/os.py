@@ -60,6 +60,7 @@ from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import (
     ElideLabel,
     aplicar_estilo,
+    cor_tema,
     botao_com_atalho,
     estado_atencao,
     estado_erro,
@@ -1287,7 +1288,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         self._lbl_totais_os.setText(
             f"Itens ({len(itens)}): {formatar_moeda(str(subtotal))} &nbsp;·&nbsp; "
             f"Desconto: {formatar_moeda(str(desconto))} &nbsp;·&nbsp; "
-            f'<span style="color:#0071E3; font-weight:700">'
+            f'<span style="color:{cor_tema("acao", "#0071E3").name()}; font-weight:700">'
             f"TOTAL: {formatar_moeda(str(total))}</span>{saldo_txt}"
         )
 

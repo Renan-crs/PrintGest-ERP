@@ -22,8 +22,16 @@ import socket
 from datetime import UTC, datetime
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QColor,
+    QDesktopServices,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -96,13 +104,16 @@ _COR_TEXTO = QColor("#1D1D1F")
 
 def _cor_tema(token: str, legado: QColor) -> QColor:
     """Cor do tema vigente para desenho manual (fallback: valor legado)."""
-    from PySide6.QtWidgets import QApplication
+    from printgest.ui.widgets import cor_tema
 
-    app = QApplication.instance()
-    gerenciador = app.property("themeManager") if app is not None else None
-    if gerenciador is not None:
-        return gerenciador.color(token)
-    return QColor(legado)
+    return cor_tema(token, legado)
+
+
+def _ajustar_altura_lista(lista: QListWidget, quantidade: int) -> None:
+    """Altura sob medida (até 5 linhas com rolagem): 1 item não ocupa o
+    cartão inteiro empurrando o resto da Home para baixo da dobra."""
+    linhas = min(max(quantidade, 1), 5)
+    lista.setFixedHeight(linhas * 32 + 10)
 _PERFIL_CURTO = {
     "admin": "Admin",
     "gerente": "Gerente",
@@ -369,7 +380,6 @@ class PaginaInicial(QWidget):
             pl.setSpacing(8)
             pl.addWidget(self._cabecalho_card("O que preciso fazer agora"))
             self._lista_pendencias = QListWidget()
-            self._lista_pendencias.setMinimumHeight(96)
             self._lista_pendencias.setAccessibleName("Pendências do dia")
             self._lista_pendencias.itemClicked.connect(self._abrir_pendencia)
             pl.addWidget(self._lista_pendencias)
@@ -427,7 +437,6 @@ class PaginaInicial(QWidget):
             el.setSpacing(8)
             el.addWidget(self._cabecalho_card("Entregas de hoje e atrasadas"))
             self._lista_entregas = QListWidget()
-            self._lista_entregas.setMinimumHeight(120)
             self._lista_entregas.setAccessibleName("Entregas de hoje e atrasadas")
             # P3/1024px: nomes longos de clientes geravam rolagem horizontal no
             # card de entregas; textos longos elidem e o tooltip traz o completo.
@@ -683,6 +692,7 @@ class PaginaInicial(QWidget):
                 # (quick-reference §1 `color-not-only`, §2 `error-feedback`).
                 linha.setData(Qt.ItemDataRole.ForegroundRole, _cor_tema("erro", _COR_ATRASO))
             self._lista_entregas.addItem(linha)
+        _ajustar_altura_lista(self._lista_entregas, len(itens))
 
     @staticmethod
     def _texto_entrega(e: dict) -> str:
@@ -860,6 +870,7 @@ class PaginaInicial(QWidget):
                 Qt.ItemDataRole.ForegroundRole, _cor_tema("texto", _COR_TEXTO)
             )
             self._lista_pendencias.addItem(item)
+        _ajustar_altura_lista(self._lista_pendencias, len(linhas))
 
     def _abrir_pendencia(self, item: QListWidgetItem) -> None:
         destino = item.data(Qt.ItemDataRole.UserRole)
@@ -1356,6 +1367,26 @@ class TelaPrincipal(QMainWindow):
         self._menu_usuario.setCursor(Qt.CursorShape.PointingHandCursor)
         self._menu_usuario.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(self._menu_usuario)
+        # Tema no menu do usuário (todos os perfis): preferência local da
+        # estação aplicada na hora pelo manager — não depende da tela de
+        # Configuração (admin) nem de salvar nada no servidor.
+        submenu_tema = menu.addMenu("Tema")
+        self._acoes_tema: dict[str, QAction] = {}
+        grupo_tema = QActionGroup(submenu_tema)
+        grupo_tema.setExclusive(True)
+        for rotulo, valor in (
+            ("Automático (seguir o computador)", "system"),
+            ("Claro", "light"),
+            ("Escuro", "dark"),
+        ):
+            acao_tema = QAction(rotulo, submenu_tema)
+            acao_tema.setCheckable(True)
+            acao_tema.setData(valor)
+            grupo_tema.addAction(acao_tema)
+            submenu_tema.addAction(acao_tema)
+            self._acoes_tema[valor] = acao_tema
+        grupo_tema.triggered.connect(self._trocar_tema_menu)
+        menu.aboutToShow.connect(self._sincronizar_menu_tema)
         menu.addAction("Preferências", self._abrir_preferencias)
         menu.addAction("Trocar senha", self._abrir_trocar_senha)
         acao_atualizacao = menu.addAction(
@@ -1372,6 +1403,26 @@ class TelaPrincipal(QMainWindow):
         self._menu_usuario.setMenu(menu)
         linha.addWidget(self._menu_usuario)
         return cabecalho
+
+    def _gerenciador_tema(self):
+        app = QApplication.instance()
+        return app.property("themeManager") if app is not None else None
+
+    def _sincronizar_menu_tema(self) -> None:
+        gerenciador = self._gerenciador_tema()
+        if gerenciador is None:
+            return
+        modo = gerenciador.mode.value
+        for valor, acao in self._acoes_tema.items():
+            acao.setChecked(valor == modo)
+
+    def _trocar_tema_menu(self, acao: QAction) -> None:
+        gerenciador = self._gerenciador_tema()
+        if gerenciador is None:
+            return
+        from printgest.ui.tema.manager import ThemeMode
+
+        gerenciador.set_mode(ThemeMode(acao.data()))
 
     @staticmethod
     def _iniciais(nome: str) -> str:

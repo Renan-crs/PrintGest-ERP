@@ -9,6 +9,41 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.23] - 2026-12-13 — Autostart do daemon no servidor, Home compacta, tema no menu do usuário e fim dos hex soltos
+
+### Adicionado
+
+- **Autostart do daemon (R09b)**: instalar/atualizar como **Servidor** cria a
+  tarefa agendada `PrintGest Local API` (`ONSTART`, SYSTEM) que sobe o
+  `PrintGestAPI.exe` no boot, antes de qualquer login — as estações não
+  dependem de alguém abrir o desktop na máquina servidora. A tarefa é
+  removida ao instalar como Estação e na desinstalação. Falha de
+  `schtasks` é best-effort com log (o desktop continua subindo sob demanda).
+- **Tema no menu do usuário**: submenu *Tema* (Automático/Claro/Escuro,
+  exclusivo e sincronizado com o modo vigente) no chip do usuário na barra
+  superior — todos os perfis alcançam, sem depender da tela admin de
+  Configuração.
+- **Termo de cor central** `cor_tema(token, legado)` em `ui/widgets.py`:
+  desenho manual (marca do produto, skeletons, balão do tour, célula de
+  desconto, grade de itens pendentes, placeholder de conexão/ativação,
+  total da OS) lê a cor do tema vigente, com o hex legado só como fallback
+  sem manager. Banner de atualização sem stylesheet inline com hex — fundo
+  e borda vivem no `base.qss` por tokens (`$atencao_container`/`$atencao_borda`).
+
+### Corrigido
+
+- **Home compacta**: listas de pendências/entregas com altura dinâmica
+  (32px por linha, máx. 5 com rolagem) em vez de mínimo fixo de 96/120px —
+  um item só não empurra mais o Faturamento para baixo da dobra.
+
+### Validação (beta)
+
+- Desktop: 145 testes verdes nas áreas afetadas (tema/config/login/main/
+  tour/conexão/atualização/tela principal, ordem da suíte); validador do
+  instalador OK (compilação ISCC + asserções de tarefa/ACL); sintaxe do
+  comando `schtasks` conferida até a checagem de permissão (esta sessão não
+  é elevada; o instalador roda admin).
+
 ## [0.6.22] - 2026-12-13 — Correção: listas da Home ilegíveis no tema escuro
 
 ### Corrigido

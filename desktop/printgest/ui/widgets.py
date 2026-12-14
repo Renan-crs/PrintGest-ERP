@@ -34,6 +34,22 @@ _MARCA_TRACO = "#0F1B2D"  # navy do símbolo
 _MARCA_PONTO = "#1166D6"  # azul do ponto central
 
 
+def cor_tema(token: str, legado: str | QColor) -> QColor:
+    """Cor de `token` no tema vigente (manager do app), com fallback legado.
+
+    Fonte única para desenho manual (QPainter, ForegroundRole, paletas):
+    usa a propriedade `themeManager` do QApplication quando presente e cai
+    para o hexadecimal legado (tema claro único) fora dela (testes/dev).
+    """
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    gerenciador = app.property("themeManager") if app is not None else None
+    if gerenciador is not None:
+        return gerenciador.color(token)
+    return QColor(legado)
+
+
 def marca_printgest(tamanho: int = 44) -> QLabel:
     """Símbolo oficial do produto (SVG vetorial, fallback desenhada em código).
 
@@ -48,7 +64,7 @@ def marca_printgest(tamanho: int = 44) -> QLabel:
         p = QPainter(pm)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.scale(escala, escala)
-        caneta = QPen(QColor(_MARCA_TRACO), 4)
+        caneta = QPen(cor_tema("texto", _MARCA_TRACO), 4)
         caneta.setCapStyle(Qt.PenCapStyle.RoundCap)
         p.setPen(caneta)
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -61,7 +77,7 @@ def marca_printgest(tamanho: int = 44) -> QLabel:
         ):
             p.drawRoundedRect(linha, 2, 2)  # retículas com pontas arredondadas
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(_MARCA_PONTO))
+        p.setBrush(cor_tema("primary", _MARCA_PONTO))
         p.drawEllipse(28, 28, 8, 8)  # ponto central
         p.end()
     lbl = QLabel()
@@ -440,7 +456,7 @@ class SkeletonBase(QWidget):
         pintor.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         pintor.setPen(Qt.PenStyle.NoPen)
         barras = self._especificar()
-        pintor.setBrush(QColor(_COR_BARRA))
+        pintor.setBrush(cor_tema("surface_muted", _COR_BARRA))
         caminho = QPainterPath()
         for x, y, largura, altura in barras:
             rect = QRectF(x, y, max(largura, 4), altura)

@@ -67,6 +67,7 @@ from printgest.ui.kanban import CartaoKanban, QuadroKanban
 from printgest.ui.widgets import (
     ElideLabel,
     botao_com_atalho,
+    cor_tema,
     estado_danger,
     estado_muted,
     estado_primario,
@@ -383,7 +384,10 @@ class DialogoCartao(QDialog):
         if not ok:
             return
         cor, ok = QInputDialog.getText(
-            self, "Nova etiqueta", "Cor (#RRGGBB):", text="#0071E3"
+            self,
+            "Nova etiqueta",
+            "Cor (#RRGGBB):",
+            text=cor_tema("primary", "#0071E3").name(),
         )
         if not ok or not cor.strip():
             return

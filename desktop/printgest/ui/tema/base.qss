@@ -190,7 +190,7 @@ QPushButton[role="danger"]:hover { background-color: $erro_container; border-col
 QPushButton[role="amber"] {
     background-color: $atencao;
     border: 1px solid $atencao;
-    color: #FFFFFF;
+    color: $on_primary;
     font-weight: 600;
 }
 QPushButton[role="amber"]:hover { background-color: $atencao_hover; border-color: $atencao_hover; }
@@ -472,7 +472,7 @@ QPushButton[chave="true"] {
     padding: 4px 12px;
 }
 QPushButton[chave="true"]:hover { border-color: $borda_forte; color: $texto; }
-QPushButton[chave="true"]:checked { background-color: $primary; border-color: $primary; color: #FFFFFF; }
+QPushButton[chave="true"]:checked { background-color: $primary; border-color: $primary; color: $on_primary; }
 
 /* Controle segmentado (visões/filtros) — mesmo visual, por objectName. */
 QPushButton#chaveRapida {
@@ -485,7 +485,7 @@ QPushButton#chaveRapida {
     padding: 5px 14px;
 }
 QPushButton#chaveRapida:hover { border-color: $borda_forte; color: $texto; }
-QPushButton#chaveRapida:checked { background-color: $primary; border-color: $primary; color: #FFFFFF; }
+QPushButton#chaveRapida:checked { background-color: $primary; border-color: $primary; color: $on_primary; }
 
 /* Quadro Kanban (Projetos) — uma coluna por etapa, cartões sem corte. */
 QScrollArea#areaQuadro { background: transparent; border: none; }
@@ -696,3 +696,5 @@ QLabel[status="success"] { background: $sucesso_container; color: $sucesso; bord
 QCalendarWidget { background: $surface; color: $texto; }
 QCalendarWidget QAbstractItemView:enabled { background: $surface; color: $texto; selection-background-color: $primary; selection-color: $on_primary; }
 QCalendarWidget QWidget#qt_calendar_navigationbar { background: $surface_muted; }
+#bannerAtualizacao { background: $atencao_container; border-bottom: 1px solid $atencao_borda; }
+#containerAtualizacao { background: $surface; border-radius: 8px; }

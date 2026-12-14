@@ -163,6 +163,9 @@ Exigir 'regra de firewall nao e recriada de forma idempotente' 'firewall delete 
 Exigir 'desinstalacao nao remove a regra do produto' 'RemoveRegraFirewall'
 Exigir 'falha de firewall nao e visivel ao usuario' 'Nao foi possivel criar a regra de firewall'
 Exigir 'instalador nao pede elevacao (UAC) para criar a regra de firewall' 'runas'
+Exigir 'autostart do daemon (tarefa ONSTART) ausente no instalador' 'GarantirTarefaDaemon'
+Exigir 'tarefa de autostart nao usa schtasks ONSTART/SYSTEM' '/SC ONSTART /RU SYSTEM'
+Exigir 'desinstalacao nao remove a tarefa de autostart' 'RemoveTarefaDaemon'
 Exigir 'elevacao nao e suprimida em instalacao silenciosa' 'if WizardSilent then'
 
 # 9) O [Code] do instalador COMPILA (quando o Inno Setup esta disponivel).

@@ -52,6 +52,7 @@ from printgest.core.tarefas import rodar
 from printgest.ui.widgets import (
     EtiquetaQuebra,
     aplicar_estilo,
+    cor_tema,
     estado_erro,
     estado_primario,
     estado_secundario,
@@ -472,7 +473,9 @@ class AtivacaoWindow(QMainWindow):
         ed.setAccessibleName(rotulo)
         # Placeholder no cinza secundário (A3): 5,1:1 sobre branco.
         paleta = ed.palette()
-        paleta.setColor(QPalette.ColorRole.PlaceholderText, QColor("#6E6E73"))
+        paleta.setColor(
+            QPalette.ColorRole.PlaceholderText, cor_tema("texto_muted", "#6E6E73")
+        )
         ed.setPalette(paleta)
         return ed
 
