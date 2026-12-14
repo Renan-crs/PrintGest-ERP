@@ -9,6 +9,32 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.25] - 2026-12-14 — Seção Faturamento da Home revisada
+
+### Corrigido
+
+- **Estado vazio do gráfico não ocupa mais a altura das barras**: sem
+  vendas no período, o container colapsa para 0, a linha de base some e o
+  card sai do mínimo de 220px (volta ao abrir dados na recarga seguinte) —
+  o "Sem vendas nos últimos N dias" fica logo abaixo da legenda, sem o vão
+  vazio anterior.
+- **Total do período no cabeçalho do card**: rótulo "Realizado no período:
+  R$ …" (soma `Decimal` da série realizada) ao lado da legenda, em vez de
+  obrigar a abrir Relatórios para ler o número.
+- **Legenda com amostras nas cores das barras** (quadrado `primary` +
+  contêiner tracejado para o previsto, via QSS tokenizado) em vez dos
+  glifos monocromáticos; amostras e barras acompanham Claro/Escuro.
+- **"Hoje" do divisor pelo fuso local** (`astimezone()` do sistema) em vez
+  de `date.today()` ingênuo.
+
+### Validação (beta)
+
+- `test_dashboard`/`test_theme`/`test_main`/`test_conexao_servidor` verdes
+  (58 testes, ordem da suíte), incluindo regressões do estado vazio
+  (container/linha de base colapsados, total vazio) e do estado populado
+  (altura 120 restaurada, total 245 no rótulo) e do item Tema no menu do
+  usuário.
+
 ## [0.6.24] - 2026-12-13 — Relatórios U2, definição única de venda e fechamentos da auditoria
 
 ### Adicionado

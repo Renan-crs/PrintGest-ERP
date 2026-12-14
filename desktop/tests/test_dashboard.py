@@ -141,6 +141,9 @@ def test_admin_ve_cards_reais_e_filial_no_cabecalho(app, pumpar):
     # hoje é par) + 1 divisor "hoje"
     assert inicio._combo_dias.currentData() == 7
     assert inicio._container_barras.layout().count() == 14
+    # Total do período no cabeçalho do card + container com altura de gráfico.
+    assert "245" in inicio._lbl_total_faturamento.text()
+    assert inicio._container_barras.height() == 120
 
     # filial chega no cabeçalho pelo signal do resumo
     assert principal._lbl_filial.text() == "Matriz"
@@ -344,6 +347,10 @@ def test_faturamento_vazio_mostra_convite(app, pumpar):
     inicio = principal._pagina_inicio
     pumpar(lambda: "sem vendas" in inicio._lbl_grafico.text().lower())
     assert "Sem vendas nos últimos 7 dias" in inicio._lbl_grafico.text()
+    # Vazio colapsa o container de barras em vez de deixar vão de 120px.
+    assert inicio._container_barras.height() == 0
+    assert not inicio._base_grafico.isVisible()
+    assert inicio._lbl_total_faturamento.text() == ""
 
 
 def test_acesso_rapido_navega_para_cliente(app, pumpar):
@@ -414,6 +421,7 @@ def test_cabecalho_sem_duplicar_usuario_nem_daemon(app):
     assert "Admin" in principal._menu_usuario.text()
     acoes = [a.text() for a in principal._menu_usuario.menu().actions() if a.text()]
     assert acoes == [
+        "Tema",
         "Preferências",
         "Trocar senha",
         "Verificar atualização",

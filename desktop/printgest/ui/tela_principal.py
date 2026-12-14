@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 import socket
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
@@ -518,13 +519,26 @@ class PaginaInicial(QWidget):
             gl.setContentsMargins(16, 12, 16, 12)
             gl.setSpacing(8)
             gl.addWidget(self._cabecalho_card("Faturamento"))
+            self._card_faturamento = grafico
             topo = QHBoxLayout()
-            legenda_r = QLabel("■ Realizado")
+            amostra_r = QLabel()
+            amostra_r.setObjectName("legendaRealizado")
+            amostra_r.setFixedSize(10, 10)
+            topo.addWidget(amostra_r)
+            legenda_r = QLabel("Realizado")
             legenda_r.setObjectName("legendaSerie")
             topo.addWidget(legenda_r)
-            legenda_p = QLabel("□ Previsto")
+            amostra_p = QLabel()
+            amostra_p.setObjectName("legendaPrevisto")
+            amostra_p.setFixedSize(10, 10)
+            topo.addWidget(amostra_p)
+            legenda_p = QLabel("Previsto")
             legenda_p.setObjectName("legendaSerie")
             topo.addWidget(legenda_p)
+            topo.addStretch(1)
+            self._lbl_total_faturamento = ElideLabel("")
+            estado_muted(self._lbl_total_faturamento)
+            topo.addWidget(self._lbl_total_faturamento)
             topo.addStretch(1)
             self._combo_dias = QComboBox()
             self._combo_dias.addItem("7 dias", 7)
@@ -549,6 +563,7 @@ class PaginaInicial(QWidget):
             base = QFrame()
             base.setFrameShape(QFrame.Shape.HLine)
             base.setObjectName("linhaBaseGrafico")
+            self._base_grafico = base
             gl.addWidget(base)
             self._skeletons.append(SkeletonCartao(grafico))
             layout.addWidget(grafico)
@@ -742,7 +757,7 @@ class PaginaInicial(QWidget):
             if item.widget() is not None:
                 item.widget().deleteLater()
 
-        hoje = datetime.now().date()
+        hoje = datetime.now().astimezone().date()
         colunas: dict[str, dict[str, int]] = {}
         for v in realizado if isinstance(realizado, list) else []:
             if isinstance(v, dict):
@@ -763,7 +778,27 @@ class PaginaInicial(QWidget):
         )
         self._lbl_grafico.setVisible(bool(vazio))
         if vazio:
+            # Estado vazio não ocupa a altura do gráfico nem força o card:
+            # volta a crescer quando houver dado (recarga seguinte).
+            self._lbl_total_faturamento.setText("")
+            self._container_barras.setFixedHeight(0)
+            self._base_grafico.setVisible(False)
+            self._card_faturamento.setMinimumHeight(0)
             return
+        self._container_barras.setFixedHeight(120)
+        self._base_grafico.setVisible(True)
+        self._card_faturamento.setMinimumHeight(220)
+        total_realizado = sum(
+            (
+                Decimal(str(v.get("valor") or 0))
+                for v in (realizado if isinstance(realizado, list) else [])
+                if isinstance(v, dict)
+            ),
+            Decimal(0),
+        )
+        self._lbl_total_faturamento.setText(
+            f"Realizado no período: {self._moeda(str(total_realizado))}"
+        )
 
         maior = max(max(valores.values()) for valores in colunas.values() if valores)
         linha = container.layout()

@@ -388,6 +388,8 @@ QLabel#vazioCard {
     padding: 4px 0;
 }
 QLabel#legendaSerie { color: $texto_muted; font-size: 11px; font-weight: 600; }
+QLabel#legendaRealizado { background-color: $primary; border-radius: 2px; }
+QLabel#legendaPrevisto { background-color: $primary_container; border: 1px dashed $borda_forte; border-radius: 2px; }
 
 QWidget#sidebar { background-color: $surface; border-right: 1px solid $borda; }
 /* A lista de navegação rola quando o menu não cabe em 768px (ADMIN). */
