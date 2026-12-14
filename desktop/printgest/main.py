@@ -22,9 +22,9 @@ from printgest.core.notificacao import mensagem_segura, titulo_erro
 from printgest.core.sessao import carregar_sessao, limpar_sessao, salvar_sessao
 from printgest.core.tarefas import rodar
 from printgest.core.tls_cliente import (
-    MENSAGEM_PROTOCOLO,
     eh_erro_protocolo_tls,
     eh_erro_tls,
+    mensagem_erro_protocolo,
 )
 from printgest.ui.ativacao import AtivacaoWindow
 from printgest.ui.conexao import ConexaoWindow
@@ -358,8 +358,9 @@ class _Roteador:
         caixa.setText("Não foi possível concluir a abertura (sessão ou licença).")
         if eh_erro_protocolo_tls(msg):
             # Estação e servidor em protocolos diferentes: o erro cru do
-            # OpenSSL não ajuda ninguém — a ação é atualizar os dois lados.
-            detalhe = MENSAGEM_PROTOCOLO
+            # OpenSSL não ajuda ninguém — a ação depende da ponta (estação
+            # sem TLS instalada × versões desencontradas).
+            detalhe = mensagem_erro_protocolo(estacao=modo_estacao())
         elif eh_erro_tls(msg):
             detalhe = (
                 "O certificado do servidor não pôde ser validado. Confira o "

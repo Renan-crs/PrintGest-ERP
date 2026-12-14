@@ -80,6 +80,7 @@ def _handler(request: httpx.Request) -> httpx.Response:
                         "porta": 8765,
                         "tls_habilitado": True,
                         "tls_pin": "a" * 64,
+                        "tls_certificado": "-----BEGIN CERTIFICATE-----\nFAKE\n-----END CERTIFICATE-----\n",
                         "versao": "0.6.3",
                         "empresa_cnpj": "32667694000101",
                         "banco_host": "ep-exemplo.neon.tech",
@@ -182,9 +183,8 @@ def test_diagnostico_exibe_conexao_local_e_do_servidor(app, monkeypatch):
     assert "SERVIDOR-01" in texto
     assert "192.168.0.10" in texto
     assert "8765" in texto
-    # Pin TLS é hash público: exibido truncado, nunca os 64 caracteres.
-    assert "aaaaaaaa" in texto
-    assert "a" * 64 not in texto
+    # PIN TLS completo na tela (fingerprint público necessário à estação).
+    assert "a" * 64 in texto
 
     pagina._copiar()
     copiado = QApplication.clipboard().text()
@@ -203,3 +203,26 @@ def test_diagnostico_exibe_conexao_local_e_do_servidor(app, monkeypatch):
     assert "ep-exemplo.neon.tech" in texto
     assert "CNPJ do inquilino: 32667694000101" in copiado
     assert "Banco (host): ep-exemplo.neon.tech" in copiado
+
+
+def test_diagnostico_copia_pin_completo_e_exporta_certificado(app, monkeypatch, tmp_path):
+    """0.6.27: PIN 64 hex copiável e .crt exportável para instalar estações."""
+    from printgest.ui.modulos.plataforma import PaginaDiagnostico
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+    monkeypatch.setattr(QMessageBox, "information", lambda *_a, **_k: None)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *_a, **_k: None)
+    pagina = PaginaDiagnostico(_api())
+    pagina._copiar_pin()
+    assert QApplication.clipboard().text() == "a" * 64
+
+    destino = tmp_path / "servidor.crt"
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        staticmethod(lambda *_a, **_k: (str(destino), "Certificado (*.crt)")),
+    )
+    pagina._exportar_certificado()
+    assert destino.read_text(encoding="ascii") == (
+        "-----BEGIN CERTIFICATE-----\nFAKE\n-----END CERTIFICATE-----\n"
+    )

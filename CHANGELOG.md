@@ -9,6 +9,45 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.27] - 2026-12-14 — Estação instala com TLS: PIN completo, certificado exportável e guarda de papel
+
+### Corrigido
+
+- **PIN SHA-256 completo no Diagnóstico** (antes `a8a0e642…4ab6`): o backend
+  já enviava os 64 hex; quem truncava era o desktop. Tela e "Copiar
+  diagnóstico" agora mostram o fingerprint inteiro — é público (não é
+  segredo) e é o valor que o instalador da estação exige.
+- **Exportar certificado público (.crt) e Copiar PIN** em Configurações ▸
+  Diagnóstico do servidor: o diagnóstico passa a trazer o PEM público
+  (`tls_certificado`; a chave privada nunca sai do servidor) e dois botões
+  novos entregam o par certificado+PIN para o instalador da estação, sem
+  passear pela pasta restrita `PrintGestAPI\tls\`.
+- **Wizard da estação valida antes de avançar**: endereço loopback
+  rejeitado na hora; com TLS ligado, certificado precisa existir e PIN
+  precisa ser 64 hex — tudo no `NextButtonClick`. Antes a checagem só
+  existia no fim da instalação, depois de gravar `modo.txt='estacao'` e
+  remover a tarefa: campo em branco deixava a estação sem `.env`, bootando
+  como servidor local (`127.0.0.1:8765`) e caindo no erro genérico
+  HTTP×HTTPS da abertura (homologação Kurosaki).
+- **Guarda de papel na mesma pasta**: Servidor e Estação compartilham
+  `AppId`/pasta de propósito (upgrade no lugar), mas instalar um papel por
+  cima do outro agora **aborta** em `PrepareToInstall` com instrução de
+  desinstalar o papel atual — nada de máquina convertida pela metade com
+  binários órfãos do outro papel. Títulos do wizard por papel
+  ("Instalacao da Estacao" / "Instalacao do Servidor").
+- **Erro de protocolo acionável**: estação falando HTTP (instalada sem TLS)
+  contra servidor HTTPS agora ouve "reinstale a estação com certificado+PIN"
+  em vez de "atualize as versões" (`mensagem_erro_protocolo` na abertura e
+  na tela Conectar ao Servidor).
+
+### Validação (beta)
+
+- Desktop: suítes conexao/plataforma/rede/tls/main verdes (68 testes —
+  incluindo PIN completo na tela/cópia, exportação do `.crt`, copiar PIN e
+  a nova mensagem); backend: `test_tls_local` verde local, diagnóstico com
+  os campos novos (suíte completa com PG roda no CI). Validador do
+  instalador OK (compilação ISCC do `[Code]` com guarda/títulos/validação).
+
 ## [0.6.26] - 2026-12-14 — Instaladores separados por papel (Servidor × Estação)
 
 ### Adicionado

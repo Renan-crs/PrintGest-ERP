@@ -104,6 +104,9 @@ class ServidorDiagnosticoOut(BaseModel):
     porta: int | None = None
     tls_habilitado: bool = False
     tls_pin: str | None = None
+    # PEM do certificado público (não é segredo): permite exportar o .crt
+    # para instalar estações. A chave privada nunca sai do servidor.
+    tls_certificado: str | None = None
     versao: str | None = None
     empresa_cnpj: str | None = None
     banco_host: str | None = None

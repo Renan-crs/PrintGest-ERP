@@ -16,7 +16,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.26"
+  #define VersaoApp "0.6.27"
 #endif
 
 #ifndef ModoInstalacao
@@ -31,8 +31,10 @@
 #define NomeExibicao NomeApp
 
 [Setup]
-; AppId e pasta do antigo pacote Servidor: atualizacoes sobre servidor mantem
-; a identidade. Maquinas com o antigo pacote Estacao devem desinstalar antes.
+; AppId e pasta UNICOS para os dois papeis (mesmo produto, upgrade no lugar):
+; Servidor e Estacao compartilham {pf}\PrintGest de proposito — o que muda e
+; o payload/papel. Trocar de papel por cima e ABORTADO em PrepareToInstall
+; (0.6.27): desinstalar o papel atual antes de instalar o outro.
 AppId={{9B3D4C0E-6D2A-4D47-8C11-3C79AB5F01A4}
 DefaultDirName={pf}\PrintGest
 UsePreviousAppDir=no
@@ -304,6 +306,33 @@ begin
   Result := False;
 end;
 
+{ Papel da instalacao existente NESTA pasta: '' quando nao ha
+  instalacao anterior reconhecivel. Segue o mesmo criterio de
+  ModoEstacaoInstalado (marcador modo.txt; legado sem marcador pelo .env). }
+function PapelInstaladoExistente: String;
+var
+  Marcador: AnsiString;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\modo.txt')) then
+  begin
+    if LoadStringFromFile(ExpandConstant('{app}\modo.txt'), Marcador) then
+    begin
+      if Trim(Marcador) = 'estacao' then
+        Result := 'estacao'
+      else if Trim(Marcador) = 'servidor' then
+        Result := 'servidor';
+    end;
+    Exit;
+  end;
+  if FileExists(ExpandConstant('{app}\PrintGest\PrintGest.exe')) and
+     FileExists(ExpandConstant('{app}\PrintGest\.env')) and
+     (not FileExists(ExpandConstant('{app}\PrintGestAPI\PrintGestAPI.exe'))) then
+    Result := 'estacao'
+  else if FileExists(ExpandConstant('{app}\PrintGestAPI\PrintGestAPI.exe')) then
+    Result := 'servidor';
+end;
+
 { Aborta a instalacao (mensagem nao vazia) quando o processo antigo nao pode
   ser encerrado ou quando a porta do daemon continua ocupada. Sem isso o
   instalador sobrescrevia binarios em uso e a maquina ficava sem API apos a
@@ -313,6 +342,30 @@ var
   Porta: Integer;
 begin
   Result := '';
+  { Guarda de papel (0.6.27): os DOIS instaladores usam a MESMA pasta/AppId
+    (upgrade no lugar do mesmo produto). Instalar a Estacao por cima de um
+    Servidor (ou vice-versa) convertia a maquina pela metade: modo.txt
+    trocado, tarefa removida e binarios do outro papel orfaos na pasta.
+    Nos builds por papel, papel divergente ABORTA aqui — antes de qualquer
+    arquivo ser substituido. Para trocar de papel: desinstalar a instalacao
+    atual (dados preservados) e rodar o instalador do papel desejado. }
+#if ModoInstalacao == "servidor"
+  if PapelInstaladoExistente = 'estacao' then
+  begin
+    Result := 'Este é o instalador do SERVIDOR, mas esta máquina já tem uma instalação como ESTAÇÃO nesta mesma pasta.' +
+      LinhaDupla +
+      'A instalação foi cancelada para não misturar os papéis. Desinstale a estação atual (Windows ▸ Aplicativos ▸ PrintGest ERP) e execute este instalador novamente.';
+    Exit;
+  end;
+#elif ModoInstalacao == "estacao"
+  if PapelInstaladoExistente = 'servidor' then
+  begin
+    Result := 'Este é o instalador da ESTAÇÃO, mas esta máquina já tem uma instalação como SERVIDOR nesta mesma pasta.' +
+      LinhaDupla +
+      'A instalação foi cancelada para não misturar os papéis. Desinstale o servidor atual (Windows ▸ Aplicativos ▸ PrintGest ERP — os dados do servidor são preservados) e execute este instalador novamente.';
+    Exit;
+  end;
+#endif
   { A existencia do exe indica atualizacao sobre instalacao anterior —
     primeira instalacao nao tem processo para encerrar. }
   if not FileExists(ExpandConstant('{app}\PrintGest\PrintGest.exe')) then
@@ -426,8 +479,16 @@ var
   Painel: TPanel;
   Topo: Integer;
 begin
+#if ModoInstalacao == "estacao"
+  PaginaModo := CreateCustomPage(wpWelcome, 'Instalacao da Estacao',
+    'Este computador conecta ao servidor da grafica.');
+#elif ModoInstalacao == "servidor"
+  PaginaModo := CreateCustomPage(wpWelcome, 'Instalacao do Servidor',
+    'Este computador guarda a licenca e atende as estacoes.');
+#else
   PaginaModo := CreateCustomPage(wpWelcome, 'Tipo de instalacao',
     'Como este computador sera usado?');
+#endif
 
   Painel := TPanel.Create(PaginaModo);
   Painel.Parent := PaginaModo.Surface;
@@ -604,10 +665,37 @@ begin
       (S[14] >= '0') and (S[14] <= '9');
 end;
 
+{ PIN SHA-256 valido: 64 hexadecimais (o mesmo criterio de
+  desktop/printgest/core/tls_cliente.py). So conferir Length<>64 aceitava
+  64 caracteres quaisquer — e a estacao so descobria no primeiro login. }
+function PinHexValido(const Valor: String): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := False;
+  if Length(Valor) <> 64 then
+    Exit;
+  for I := 1 to 64 do
+  begin
+    C := Valor[I];
+    if not (((C >= '0') and (C <= '9')) or ((C >= 'a') and (C <= 'f')) or
+            ((C >= 'A') and (C <= 'F'))) then
+      Exit;
+  end;
+  Result := True;
+end;
+
 { Valida o CNPJ ainda no wizard (modo Servidor, quando preenchido): um CNPJ
   com mascara errada gravado no .env faria o bootstrap criar OUTRO inquilino
-  e o login do cliente sumiria de novo. Vazio segue (cofre/ativacao ou legado). }
+  e o login do cliente sumiria de novo. Vazio segue (cofre/ativacao ou legado).
+  Na ESTACAO, certificado/PIN (com TLS) e endereco nao-loopback tambem sao
+  validados AQUI (0.6.27): antes a checagem so existia no ssPostInstall,
+  depois de modo.txt='estacao' e da remocao da tarefa — campo em branco
+  deixava a estacao sem .env, bootando como servidor local em 127.0.0.1. }
 function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  EnderecoDigitado: String;
 begin
   Result := True;
   if CurPageID <> PaginaModo.ID then
@@ -619,6 +707,52 @@ begin
       '(com ou sem mascara), ou deixe o campo em branco para resolver o ' +
       'inquilino pela ativacao desta maquina.', mbError, MB_OK);
     Result := False;
+    Exit;
+  end;
+  if (RbEstacao <> nil) and RbEstacao.Checked then
+  begin
+    EnderecoDigitado := Trim(EdEndereco.Text);
+    if (Pos('127.0.0.1', EnderecoDigitado) > 0) or
+       (Pos('localhost', Lowercase(EnderecoDigitado)) > 0) then
+    begin
+      MsgBox('Endereco invalido: 127.0.0.1/localhost aponta para esta propria ' +
+        'estacao. Informe o IP do servidor na rede (ex.: 192.168.0.10:8765).',
+        mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    { TLS exige certificado + PIN quando ha endereco novo OU nao ha .env
+      existente para preservar. Excecao: reinstalacao interativa SEM
+      endereco sobre estacao existente (o .env dela e preservado no
+      ssPostInstall) — sem campos novos, nada a validar. }
+    if ChTls.Checked and ((EnderecoDigitado <> '') or
+       (not FileExists(ExpandConstant('{app}\PrintGest\.env')))) then
+    begin
+      if Trim(EdCert.Text) = '' then
+      begin
+        MsgBox('Com TLS ligado, informe o caminho do certificado publico ' +
+          'do servidor (arquivo .crt exportado). No servidor: ' +
+          'Configuracoes ▸ Diagnostico ▸ Exportar certificado (.crt).',
+          mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+      if not FileExists(Trim(EdCert.Text)) then
+      begin
+        MsgBox('Certificado do servidor nao encontrado: ' +
+          Trim(EdCert.Text) + '.', mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+      if not PinHexValido(Trim(EdPin.Text)) then
+      begin
+        MsgBox('PIN invalido: cole os 64 caracteres hexadecimais completos ' +
+          'do PIN SHA-256 (no servidor: Configuracoes ▸ Diagnostico ▸ ' +
+          'Copiar PIN do servidor).', mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+    end;
   end;
 end;
 

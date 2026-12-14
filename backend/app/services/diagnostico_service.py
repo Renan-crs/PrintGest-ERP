@@ -106,13 +106,24 @@ def diagnosticar(db: Session) -> dict:
     # instalação. Hostname/IP/porta são dados de suporte, não segredos; o pin
     # do certificado é um hash público (o mesmo exposto em `/health`).
     tls_pin = None
+    tls_certificado = None
     if settings.tls_habilitado:
         try:
+            from pathlib import Path
+
             from app.core.tls_local import garantir_certificado
 
-            tls_pin = garantir_certificado(diretorio=settings.tls_diretorio or None).pin
+            cert = garantir_certificado(diretorio=settings.tls_diretorio or None)
+            tls_pin = cert.pin
+            # Certificado PÚBLICO (PEM) para o operador exportar na tela de
+            # Diagnóstico e entregar à estação: sem ele + PIN, a estação não
+            # instala com TLS (fail-closed) — era o gargalo da homologação.
+            tls_certificado = Path(cert.certfile).read_text(
+                encoding="ascii", errors="ignore"
+            ) or None
         except Exception:  # noqa: BLE001 - diagnóstico nunca falha por isso
             tls_pin = None
+            tls_certificado = None
     servidor = {
         "hostname": socket.gethostname() or None,
         "lan_ip": ip_lan(),
@@ -120,6 +131,7 @@ def diagnosticar(db: Session) -> dict:
         "porta": settings.api_port,
         "tls_habilitado": bool(settings.tls_habilitado),
         "tls_pin": tls_pin,
+        "tls_certificado": tls_certificado,
         "versao": str(settings.version),
         # Tenant/banco DESTA instalação (sem credencial): explica "usuário
         # não reconhecido" quando o .env aponta outro banco/inquilino.

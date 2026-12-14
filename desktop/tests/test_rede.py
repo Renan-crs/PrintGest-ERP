@@ -68,8 +68,9 @@ def test_linhas_conexao_filtra_nao_ipv4():
     )
     assert linhas["IPs deste computador"] == "192.168.3.34"
     assert linhas["IP do servidor"] == "—"
-    assert "bbbbbbbb" in linhas["TLS no servidor"]
-    assert "b" * 64 not in linhas["TLS no servidor"]
+    # PIN completo (64 hex): é o fingerprint público que a estação cola no
+    # instalador — truncado, ela não instala com TLS (0.6.27).
+    assert linhas["TLS no servidor"] == f"Habilitado (pin {'b' * 64})"
     # Tenant/banco da instalação do servidor (explica login não reconhecido).
     assert linhas["CNPJ do inquilino"] == "32667694000101"
     assert linhas["Banco (host)"] == "127.0.0.1"

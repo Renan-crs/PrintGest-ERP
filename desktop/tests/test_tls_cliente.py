@@ -60,3 +60,17 @@ def test_reconhece_protocolo_divergente():
     assert tls_cliente.eh_erro_protocolo_tls(
         "Server disconnected without sending a response."
     ) is True
+
+
+def test_mensagem_protocolo_estacao_sem_tls_pede_reinstalar_com_certificados(monkeypatch):
+    """Estação instalada sem TLS falando HTTP com servidor HTTPS: a correção
+    é reinstalar com certificado+PIN, não 'atualizar versões' (0.6.27)."""
+    monkeypatch.delenv("PRINTGEST_TLS", raising=False)
+    texto = tls_cliente.mensagem_erro_protocolo(estacao=True)
+    assert "sem TLS" in texto
+    assert "certificado" in texto.lower()
+    assert "PIN" in texto
+    # Servidor local (ou estação com TLS): mensagem genérica de versão.
+    assert tls_cliente.mensagem_erro_protocolo(estacao=False) == tls_cliente.MENSAGEM_PROTOCOLO
+    monkeypatch.setenv("PRINTGEST_TLS", "true")
+    assert tls_cliente.mensagem_erro_protocolo(estacao=True) == tls_cliente.MENSAGEM_PROTOCOLO

@@ -107,14 +107,15 @@ def linhas_conexao(
 
     `servidor` é o bloco `servidor` do diagnóstico do backend (a máquina que
     hospeda o Local API Service); `base_url` é o endereço que ESTE cliente usa
-    para falar com ele. O pin TLS é exibido truncado (hash público, mas não há
-    motivo para imprimir 64 caracteres na tela).
+    para falar com ele. O PIN TLS é exibido COMPLETO: é o fingerprint público
+    do certificado (não é segredo) e é exatamente o que o operador precisa
+    colar no instalador da estação — truncado, a estação não instala (0.6.27).
     """
     srv = servidor if isinstance(servidor, dict) else {}
     ips_validos = [ip for ip in (ipv4_de_rede(v) for v in ips) if ip is not None]
     pin = srv.get("tls_pin")
     if pin:
-        pin_txt = f"Habilitado (pin {str(pin)[:8]}…{str(pin)[-4:]})"
+        pin_txt = f"Habilitado (pin {pin})"
     elif srv.get("tls_habilitado"):
         pin_txt = "Habilitado"
     else:

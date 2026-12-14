@@ -18,7 +18,7 @@ import os
 from urllib.parse import urlparse
 
 from PySide6.QtCore import QSettings, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
+from PySide6.QtGui import QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -33,9 +33,11 @@ from PySide6.QtWidgets import (
 from printgest.core.api import Api, base_url_padrao
 from printgest.core.tarefas import rodar
 from printgest.core.tls_cliente import (
-    MENSAGEM_PROTOCOLO,
     eh_erro_protocolo_tls,
     eh_erro_tls,
+    mensagem_erro_protocolo,
+)
+from printgest.core.tls_cliente import (
     esquema as esquema_tls,
 )
 from printgest.ui.widgets import (
@@ -335,7 +337,7 @@ class ConexaoWindow(QMainWindow):
                 estado_erro(self._status)
                 aplicar_estilo(self._status)
                 self._erro.setText(
-                    MENSAGEM_PROTOCOLO
+                    mensagem_erro_protocolo(estacao=True)
                     if self._erro_protocolo
                     else "Certificado do servidor não pôde ser validado. Confira o "
                     "certificado instalado e o PIN da estação."
@@ -360,7 +362,7 @@ class ConexaoWindow(QMainWindow):
             estado_erro(self._status)
             aplicar_estilo(self._status)
             self._erro.setText(
-                MENSAGEM_PROTOCOLO
+                mensagem_erro_protocolo(estacao=True)
                 if eh_erro_protocolo_tls(msg)
                 else "Certificado do servidor não pôde ser validado. Confira o "
                 "certificado instalado e o PIN da estação."

@@ -12,6 +12,7 @@ import html
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
+    QFileDialog,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -215,7 +216,9 @@ class PaginaDiagnostico(_PaginaSimples):
     TITULO = "Diagnóstico da licença"
     SUBTITULO = (
         "Dados para suporte. Nenhum segredo, código de licença ou token "
-        "completo é exibido nem copiado."
+        "completo é exibido nem copiado. O PIN SHA-256 e o certificado "
+        "público do servidor NÃO são segredos: são exibidos e exportáveis "
+        "para instalar as estações."
     )
 
     CAMPOS = [
@@ -246,10 +249,26 @@ class PaginaDiagnostico(_PaginaSimples):
         self._btn_copiar = QPushButton("Copiar diagnóstico")
         estado_secundario(self._btn_copiar)
         self._btn_copiar.clicked.connect(self._copiar)
+        # PIN completo + certificado público: o que o instalador da ESTAÇÃO
+        # pede (arquivo .crt + 64 hex). Públicos, sem risco de exposição.
+        self._btn_pin = QPushButton("Copiar PIN do servidor")
+        estado_secundario(self._btn_pin)
+        self._btn_pin.setStatusTip(
+            "Copia o PIN SHA-256 completo (64 caracteres) do certificado do servidor"
+        )
+        self._btn_pin.clicked.connect(self._copiar_pin)
+        self._btn_cert = QPushButton("Exportar certificado (.crt)")
+        estado_secundario(self._btn_cert)
+        self._btn_cert.setStatusTip(
+            "Salva o certificado público do servidor para entregar à estação"
+        )
+        self._btn_cert.clicked.connect(self._exportar_certificado)
         atualizar = QPushButton("Atualizar")
         estado_primario(atualizar)
         atualizar.clicked.connect(self._carregar)
         linha.addStretch(1)
+        linha.addWidget(self._btn_pin)
+        linha.addWidget(self._btn_cert)
         linha.addWidget(self._btn_copiar)
         linha.addWidget(atualizar)
         self._corpo.addLayout(linha)
@@ -323,6 +342,66 @@ class PaginaDiagnostico(_PaginaSimples):
         QApplication.clipboard().setText(texto)
         QMessageBox.information(
             self, "Diagnóstico", "Diagnóstico copiado (sem segredos)."
+        )
+
+    def _servidor(self) -> dict:
+        servidor = self._dados.get("servidor")
+        return servidor if isinstance(servidor, dict) else {}
+
+    def _copiar_pin(self) -> None:
+        pin = str(self._servidor().get("tls_pin") or "")
+        if not pin:
+            QMessageBox.warning(
+                self,
+                "PIN do servidor",
+                "O servidor não informou um PIN TLS (TLS desabilitado ou "
+                "diagnóstico ainda carregando). Clique em Atualizar e tente "
+                "novamente.",
+            )
+            return
+        QApplication.clipboard().setText(pin)
+        QMessageBox.information(
+            self,
+            "PIN do servidor",
+            "PIN SHA-256 completo copiado (64 caracteres). Cole no campo "
+            "'PIN SHA-256 do certificado' do instalador da estação.",
+        )
+
+    def _exportar_certificado(self) -> None:
+        pem = str(self._servidor().get("tls_certificado") or "")
+        if not pem:
+            QMessageBox.warning(
+                self,
+                "Certificado do servidor",
+                "O servidor não informou o certificado público. Atualize o "
+                "Local API Service do servidor para a versão atual, clique "
+                "em Atualizar e tente novamente.",
+            )
+            return
+        caminho, _ = QFileDialog.getSaveFileName(
+            self,
+            "Salvar certificado público do servidor",
+            "servidor.crt",
+            "Certificado (*.crt);;Todos os arquivos (*)",
+        )
+        if not caminho:
+            return
+        try:
+            with open(caminho, "w", encoding="ascii") as arq:
+                arq.write(pem if pem.endswith("\n") else pem + "\n")
+        except OSError as exc:
+            QMessageBox.warning(
+                self,
+                "Certificado do servidor",
+                f"Não foi possível salvar o certificado:\n{exc}",
+            )
+            return
+        QMessageBox.information(
+            self,
+            "Certificado do servidor",
+            "Certificado público salvo. No instalador da estação, aponte "
+            "'Certificado público do servidor' para este arquivo e cole o "
+            "PIN completo (botão 'Copiar PIN do servidor').",
         )
 
 

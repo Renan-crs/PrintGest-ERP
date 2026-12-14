@@ -69,6 +69,27 @@ MENSAGEM_PROTOCOLO = (
 )
 
 
+def mensagem_erro_protocolo(*, estacao: bool) -> str:
+    """Texto do desencontro HTTP x HTTPS, conforme a configuração DESTA ponta.
+
+    Estação falando HTTP puro (TLS não configurado na instalação) contra
+    servidor HTTPS-only recebe o mesmo resíduo de protocolo de uma estação
+    desatualizada — mas a correção é outra: reinstalar a estação marcando
+    "Conexão HTTPS/TLS" com certificado público + PIN completos do servidor
+    (Configurações ▸ Diagnóstico no servidor), não "atualizar versões".
+    """
+    if estacao and not habilitado():
+        return (
+            "Esta estação está falando HTTP (sem TLS), mas o servidor "
+            "respondeu em outro protocolo (HTTPS/TLS). Reinstale o instalador "
+            "da ESTAÇÃO com 'Conexão HTTPS/TLS com o servidor' marcada, "
+            "informando o certificado público (.crt) e o PIN SHA-256 completo "
+            "do servidor (no servidor: Configurações ▸ Diagnóstico ▸ "
+            "'Exportar certificado' e 'Copiar PIN')."
+        )
+    return MENSAGEM_PROTOCOLO
+
+
 def contexto() -> ssl.SSLContext | None:
     """Contexto que confia somente no certificado entregue pela instalação.
 
