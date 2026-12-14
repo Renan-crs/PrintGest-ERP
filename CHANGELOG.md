@@ -9,6 +9,46 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.26] - 2026-12-14 — Instaladores separados por papel (Servidor × Estação)
+
+### Adicionado
+
+- **Dois instaladores**: `PrintGest-Servidor-Setup-*.exe` (desktop + API +
+  PostgreSQL embarcado + template/autostart/firewall) e
+  `PrintGest-Estacao-Setup-*.exe` (**só o desktop** — sem daemon, sem
+  PostgreSQL: nada para subir local por engano numa estação). Ambos saem do
+  mesmo `PrintGest.iss` com `/DModoInstalacao=servidor|estacao`; o wizard
+  abre já no papel do setup (radios ocultos, campos do papel visíveis) e a
+  atualização silenciosa segue o papel compilado, não o marcador anterior.
+  `-Modo unico` no empacotar volta ao setup único com wizard (dev). Mesmo
+  `AppId`/pasta dos dois — um reconhece a instalação do outro como upgrade.
+- **Manifesto por papel**: `latest-servidor.json` e `latest-estacao.json`
+  (+ alias `latest.json` = servidor para desktops antigos). O desktop lê o
+  manifesto **do seu papel**, valida que o `arquivo` é dele (nunca cruza) e
+  a estação volta a verificar/baixar atualização — pelo instalador dela.
+- **Estação nunca sobe daemon local**: `_preparar_daemon` retorna cedo em
+  modo estação (a guarda existia só no chamador) — com o instalador de
+  estação sem API/PG, caminho duplamente fechado.
+
+### Corrigido
+
+- **Bind do servidor forçado em loopback por ambiente herdado**: o daemon
+  empacotado expurga `PRINTGEST_API_URL`/`PRINTGEST_MODO_ESTACAO` herdados
+  do processo pai quando eles não estão no `.env` vizinho ao
+  `PrintGestAPI.exe` (o diagnóstico mostrava `0.0.0.0` mas ninguém na LAN
+  conectava). O log de subida agora nomeia o host resolvido de forma
+  consistente e **avisa em destaque** quando o modo estação é detectado no
+  serviço.
+
+### Validação (beta)
+
+- Desktop: suítes afetadas verdes (tema/main/login/conexão/atualização —
+  incluindo manifesto por papel, rejeição cruzada e guarda de estação no
+  `_preparar_daemon`); backend: unitários puros verdes, ruff/mypy verdes.
+  Validador do instalador OK (compilação ISCC do `[Code]` + asserções de
+  tarefa/ACL/manifestos). Os dois setups são compilados no build desta
+  versão (`-Modo ambos`).
+
 ## [0.6.25] - 2026-12-14 — Seção Faturamento da Home revisada
 
 ### Corrigido

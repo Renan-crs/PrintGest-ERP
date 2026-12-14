@@ -1166,11 +1166,9 @@ class TelaPrincipal(QMainWindow):
         self._timer_atualizacao.setSingleShot(True)
         self._timer_atualizacao.setInterval(2000)
         self._timer_atualizacao.timeout.connect(self._verificar_atualizacao)
-        # Estação não tem daemon nem licença própria: o `latest.json` publicado
-        # descreve o instalador SERVIDOR. Avisar a estação baixá-lo trocaria o
-        # papel da máquina — por isso a checagem fica desligada aqui.
-        if not self._estacao:
-            self._timer_atualizacao.start()
+        # Estação tem instalador/manifesto próprios (0.6.24+): checa e baixa
+        # o SEU setup — nunca o de servidor.
+        self._timer_atualizacao.start()
 
     def _notificar_sistema(self, titulo: str, mensagem: str, severidade: str) -> None:
         """Balão do system tray para avisos críticos/de atenção."""
@@ -1183,12 +1181,10 @@ class TelaPrincipal(QMainWindow):
     # ------------------------------------------------------- atualização
 
     def _verificar_atualizacao(self) -> None:
-        if self._estacao:
-            return  # manifesto de servidor não se aplica a estações
         from printgest.core import atualizacao
 
         rodar(
-            lambda: atualizacao.verificar(__version__),
+            lambda: atualizacao.verificar(__version__, estacao=self._estacao),
             on_ok=self._mostrar_atualizacao,
             on_erro=lambda _msg: None,
         )
@@ -1452,7 +1448,7 @@ class TelaPrincipal(QMainWindow):
         acao_atualizacao = menu.addAction(
             "Verificar atualização", self._verificar_atualizacao
         )
-        acao_atualizacao.setVisible(not self._estacao)
+        acao_atualizacao.setVisible(True)
         acao_atualizacao.setShortcut(QKeySequence("Ctrl+Alt+U"))
         acao_atualizacao.setStatusTip(
             "Verificar se existe uma versão mais nova do PrintGest"

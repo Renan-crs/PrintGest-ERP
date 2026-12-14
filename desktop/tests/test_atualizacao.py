@@ -61,6 +61,41 @@ def test_manifesto_valido_gera_dados_do_banner():
     assert dados["revisoes"] == ["Aviso de nova versão"]
 
 
+def test_manifesto_por_papel_usa_url_e_instalador_do_papel():
+    caminhos: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        caminhos.append(request.url.path)
+        eh_estacao = "estacao" in request.url.path
+        dados = dict(MANIFESTO)
+        dados["arquivo"] = (
+            "PrintGest-Estacao-Setup-0.5.35.exe"
+            if eh_estacao
+            else "PrintGest-Servidor-Setup-0.5.35.exe"
+        )
+        dados["url"] = (
+            "https://github.com/Renan-crs/PrintGest-ERP/releases/download/"
+            f"v0.5.35/{dados['arquivo']}"
+        )
+        return httpx.Response(200, json=dados)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as cliente:
+        estacao = atualizacao.verificar("0.5.34", cliente, estacao=True)
+        servidor = atualizacao.verificar("0.5.34", cliente, estacao=False)
+    assert caminhos[0].endswith("/latest-estacao.json")
+    assert caminhos[1].endswith("/latest-servidor.json")
+    assert "Estacao" in estacao["arquivo"]
+    assert "Servidor" in servidor["arquivo"]
+
+
+def test_manifesto_de_outro_papel_e_rejeitado():
+    dados = dict(MANIFESTO)
+    dados["arquivo"] = "PrintGest-Estacao-Setup-0.5.35.exe"
+    with _cliente(dados) as cliente:
+        # Servidor nunca baixa o instalador de estação.
+        assert atualizacao.verificar("0.5.34", cliente, estacao=False) is None
+
+
 def test_versao_igual_ou_mais_nova_nao_avisa():
     for atual in ("0.5.35", "0.5.36"):
         with _cliente() as cliente:
@@ -163,11 +198,11 @@ def test_api_delega_para_o_manifesto(monkeypatch):
     esperado = {"versao_nova": "0.5.35", "download_url": MANIFESTO["url"]}
     monkeypatch.setattr(
         "printgest.core.atualizacao.verificar",
-        lambda versao: chamadas.append(versao) or esperado,
+        lambda versao, estacao=False: chamadas.append((versao, estacao)) or esperado,
     )
     api = Api(base_url="http://daemon.test")
     resultado = api.verificar_atualizacao("0.5.34")
-    assert chamadas == ["0.5.34"]
+    assert chamadas == [("0.5.34", False)]  # sem API_URL no ambiente: servidor
     assert resultado == esperado
 
 

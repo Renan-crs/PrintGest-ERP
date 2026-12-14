@@ -1,9 +1,11 @@
-# Empacota o PrintGest ERP em UM instalador Inno Setup (com desinstalador).
-#
-# O wizard da instalacao pergunta se a maquina e SERVIDOR ou ESTACAO:
-#   - Servidor: grava o .env do Neon (credenciais) e atende as estacoes;
-#   - Estacao:  grava apenas PRINTGEST_API_URL / PRINTGEST_MODO_ESTACAO.
-# Ambos os binarios viajam no Setup; nenhuma credencial e gravada na estacao.
+# Empacota o PrintGest ERP em instaladores Inno Setup POR PAPEL (com
+# desinstalador): PrintGest-Servidor-Setup-*.exe e PrintGest-Estacao-Setup-*.exe,
+# compilados do mesmo PrintGest.iss com /DModoInstalacao=servidor|estacao.
+#   - Servidor: desktop + Local API Service + PostgreSQL embarcado; grava o
+#     .env do servidor, abre a porta no firewall e cria o autostart.
+#   - Estacao:  so o desktop; o assistente pede o endereco do servidor e
+#     grava PRINTGEST_API_URL / PRINTGEST_MODO_ESTACAO. Nenhum daemon/PG viaja.
+# -Modo unico (legado/dev) volta ao setup unico com wizard de escolha.
 #   powershell -ExecutionPolicy Bypass -File scripts\empacotar.ps1
 #
 # Assinatura digital (opcional - exige certificado de code signing):
@@ -16,10 +18,10 @@ param(
     # Thumbprint do certificado em Cert:\CurrentUser\My OU caminho de um .pfx.
     # Vazio = nao assina (o Windows pode mostrar SmartScreen no Setup).
     [string]$Assinar = "",
-    # Mantido por compatibilidade com scripts antigos: o valor NAO altera o
-    # pacote — sempre e gerado o instalador unico.
-    [ValidateSet("unico", "servidor", "estacao")]
-    [string]$Modo = "unico",
+    # Quais instaladores gerar: ambos (padrao, separados por papel), um so
+    # (servidor/estacao) ou o legado "unico" com wizard de escolha.
+    [ValidateSet("ambos", "servidor", "estacao", "unico")]
+    [string]$Modo = "ambos",
     # Tag do GitHub Release onde o instalador sera publicado (vai no manifesto
     # `latest.json`, que e o que o desktop usa para BAIXAR o .exe).
     # Padrao: "v<versao do app>". Informe a tag real quando ela NAO acompanha
@@ -43,7 +45,7 @@ $pyApi     = Join-Path $raiz "backend\.venv\Scripts\pyinstaller.exe"
 $pyDesktop = Join-Path $raiz "desktop\.venv\Scripts\pyinstaller.exe"
 $iscc      = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
 
-$sufixo = ""  # instalador unico: sem sufixo de modo
+$sufixo = ""  # sufixo livre do nome do Setup (vazio nos builds atuais)
 
 foreach ($ferramenta in @($pyDesktop, $pyApi, $iscc)) { if (-not (Test-Path $ferramenta)) { throw "Ferramenta nao encontrada: $ferramenta" } }
 
@@ -51,10 +53,8 @@ foreach ($ferramenta in @($pyDesktop, $pyApi, $iscc)) { if (-not (Test-Path $fer
 $versao = (Select-String -Path (Join-Path $raiz "desktop\printgest\__init__.py") `
     -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
 if ($Tag -eq "") { $Tag = "v$versao" }
-if ($Modo -ne "unico") {
-    Write-Host "[i] -Modo $Modo ignorado: este script gera sempre o instalador unico."
-}
-Write-Host "== PrintGest ERP $versao (instalador unico) =="
+$modosEfetivos = if ($Modo -eq "ambos") { @("servidor", "estacao") } elseif ($Modo -eq "unico") { @("") } else { @($Modo) }
+Write-Host "== PrintGest ERP $versao (instaladores: $($modosEfetivos -join ', ')) =="
 
 # ------------------------------------------- 0) .env da instalacao (validado
 # ANTES de qualquer build: um contrato c sem api_key nao pode gastar 4 min de
@@ -213,25 +213,28 @@ $blocoAdmin = if ($chavePrimeiroAcesso -eq "true") {
 }
 
 $leiaMe = @"
-PrintGest ERP $versao — instalador unico
+PrintGest ERP $versao — instaladores separados por papel
 
-O wizard pergunta se este computador e SERVIDOR ou ESTACAO.
+Use o instalador do SERVIDOR numa maquina por CNPJ/licenca e o de ESTACAO
+nas demais. Naomisture: cada setup ja sabe o seu papel.
 
-SERVIDOR (uma maquina por CNPJ/licenca)
-  1. Abra o PrintGest ERP. O sistema se conecta ao Neon Database (pode levar
-     alguns segundos na primeira execucao).
+SERVIDOR (PrintGest-Servidor-Setup)
+  1. Abra o PrintGest ERP. O servico local usa o PostgreSQL embarcado
+     (operacional offline; Neon so backup/consolidacao) e pode levar alguns
+     segundos na primeira execucao.
   2. A tela de ativacao pede a licenca emitida pelo RedGest (CNPJ + codigo).
 $blocoAdmin
-  4. Para atender as estacoes na rede, ajuste PRINTGEST_API_HOST no .env de
-     PrintGestAPI para o IP do servidor e libere a porta 8000/TCP. (Ou marque "Servidor atende estacoes na rede" no wizard.)
+  4. As estacoes sao atendidas automaticamente: a API escuta em 0.0.0.0:8765
+     e a porta e liberada no firewall do Windows a instalacao. O servico
+     sobe sozinho no boot (tarefa agendada), sem abrir o desktop.
   5. Cadastre a equipe em Cadastro de Funcionarios; cada usuario define a
-     propria senha no primeiro acesso.
+     propria senha no primeiro acesso (com o codigo entregue pela gerencia).
 
-ESTACAO (demais maquinas)
-  1. Escolha "Estacao" e informe o endereco do servidor, por exemplo
-     192.168.0.10:8000 (pode ser trocado na tela Conectar ao Servidor).
+ESTACAO (PrintGest-Estacao-Setup)
+  1. Informe o endereco do servidor, por exemplo 192.168.1.51:8765, e o
+     certificado/PIN (pode ser trocado na tela Conectar ao Servidor).
   2. Faca login com um usuario criado no servidor. Nao ha ativacao local,
-     nao ha daemon e nenhuma credencial do Neon e gravada nesta maquina.
+     nao ha daemon local e nenhuma credencial do banco e gravada nesta maquina.
 
 ONDE FICAM AS COISAS
   - Programa:        {localappdata}\Programs\PrintGest
@@ -288,47 +291,69 @@ if ($Assinar -ne "") {
     Write-Host "    O Windows pode avisar sobre o SmartScreen na primeira execucao do Setup."
 }
 
-# --------------------------------------------------- 6) instalador Inno Setup
-Write-Host "[4/4] Compilando o instalador Inno Setup (unico)..."
+# --------------------------------------------------- 6) instaladores Inno Setup
+Write-Host "[4/4] Compilando os instaladores Inno Setup (separados por papel)..."
 $saidaAbs = Join-Path $raiz $Saida
 if (-not (Test-Path $saidaAbs)) { New-Item -ItemType Directory -Force -Path $saidaAbs | Out-Null }
-$defines = @("/O$saidaAbs", "/DVersaoApp=$versao")
-& $iscc $defines (Join-Path $installer "PrintGest.iss")
-if ($LASTEXITCODE -ne 0) { throw "ISCC falhou." }
+foreach ($modoItem in $modosEfetivos) {
+    $rotuloModo = if ($modoItem -eq "") { "" } else { $modoItem.Substring(0,1).ToUpper() + $modoItem.Substring(1) }
+    $defines = @("/O$saidaAbs", "/DVersaoApp=$versao")
+    if ($modoItem -ne "") { $defines += "/DModoInstalacao=$modoItem" }
+    & $iscc $defines (Join-Path $installer "PrintGest.iss")
+    if ($LASTEXITCODE -ne 0) { throw "ISCC falhou (modo '$modoItem')." }
 
-$setup = Join-Path $saidaAbs "PrintGest-Setup-$versao$sufixo.exe"
-if (-not (Test-Path $setup)) { throw "Setup nao encontrado em $setup (verifique OutputBaseFilename do .iss)." }
+    $setupUnico = Join-Path $saidaAbs "PrintGest-Setup-$versao$sufixo.exe"
+    if (-not (Test-Path $setupUnico)) { throw "Setup nao encontrado em $setupUnico (verifique OutputBaseFilename do .iss)." }
+    $nomeSetup = if ($modoItem -eq "") { "PrintGest-Setup-$versao$sufixo.exe" } else { "PrintGest-$rotuloModo-Setup-$versao$sufixo.exe" }
+    $setup = Join-Path $saidaAbs $nomeSetup
+    if ($setup -ne $setupUnico) { Move-Item -Force $setupUnico $setup }
 
-# O proprio Setup tambem e assinado (e o que dispara/dispensa o SmartScreen).
-if ($Assinar -ne "") {
-    Assinar-Exe $setup $signtool $Assinar
+    # O proprio Setup tambem e assinado (e o que dispara/dispensa o SmartScreen).
+    if ($Assinar -ne "") {
+        Assinar-Exe $setup $signtool $Assinar
+    }
+
+    # Manifesto do papel — asset da release para o aviso de nova versao no
+    # desktop (apenas notifica; quem baixa e o instalador DO papel da maquina).
+    $hashSetup = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
+    $notaModo = switch ($modoItem) {
+        "servidor" { "Instalador do SERVIDOR (uma maquina por CNPJ/licenca) - dados do cliente preservados." }
+        "estacao" { "Instalador da ESTACAO (so o desktop; sem daemon local) - dados da instalacao preservados." }
+        default { "Instalador unico (Servidor ou Estacao escolhidos no wizard) - dados do cliente preservados." }
+    }
+    $manifesto = [ordered]@{
+        versao = $versao
+        # "release" = notifica o desktop; "beta"/"alpha" NAO notificam (ambiente
+        # controlado). O desktop so avisa quando o manifesto e mais novo.
+        tipo = $Tipo
+        arquivo = $nomeSetup
+        sha256 = $hashSetup
+        data = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
+        # URL direta do asset: a pagina da tag devolve HTML e o SHA-256 nunca confere.
+        url = "https://github.com/Renan-crs/PrintGest-ERP/releases/download/$Tag/$nomeSetup"
+        # release_url abre no navegador ("Ver atualizacao"); url baixa o .exe.
+        release_url = "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/$Tag"
+        notas = @($notaModo)
+    }
+    $jsonManifesto = $manifesto | ConvertTo-Json -Depth 4
+    $nomeManifesto = if ($modoItem -eq "") { "latest.json" } else { "latest-$modoItem.json" }
+    $destinoManifesto = Join-Path $saidaAbs $nomeManifesto
+    [System.IO.File]::WriteAllText(
+        $destinoManifesto, $jsonManifesto, (New-Object System.Text.UTF8Encoding($false))
+    )
+    Write-Host "[i] Manifesto de atualizacao: $destinoManifesto"
+    if ($modoItem -eq "servidor") {
+        # Alias de compat: desktops <=0.6.23 leem so latest.json (servidor).
+        [System.IO.File]::WriteAllText(
+            (Join-Path $saidaAbs "latest.json"), $jsonManifesto,
+            (New-Object System.Text.UTF8Encoding($false))
+        )
+        Write-Host "[i] Alias latest.json (compat desktops antigos) -> servidor."
+    }
+
+    $mb = [math]::Round((Get-Item $setup).Length / 1MB, 1)
+    Write-Host ""
+    Write-Host "OK: $setup ($mb MB)"
 }
-
-# Manifesto `latest.json` — publicado como asset da release para o aviso de
-# nova versao no desktop (Fase 1: apenas notifica, nunca instala sozinho).
-$hashSetup = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
-$manifesto = [ordered]@{
-    versao = $versao
-    # "release" = notifica o desktop; "beta"/"alpha" NAO notificam (ambiente
-    # controlado). O desktop so avisa quando o manifesto e mais novo.
-    tipo = $Tipo
-    arquivo = "PrintGest-Setup-$versao$sufixo.exe"
-    sha256 = $hashSetup
-    data = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
-    # URL direta do asset: a pagina da tag devolve HTML e o SHA-256 nunca confere.
-    url = "https://github.com/Renan-crs/PrintGest-ERP/releases/download/$Tag/PrintGest-Setup-$versao$sufixo.exe"
-    # release_url abre no navegador ("Ver atualizacao"); url baixa o .exe.
-    release_url = "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/$Tag"
-    notas = @("Instalador unico (Servidor ou Estacao escolhidos no wizard) - sem UAC, dados do cliente preservados.")
-}
-$jsonManifesto = $manifesto | ConvertTo-Json -Depth 4
-$destinoManifesto = Join-Path $saidaAbs "latest.json"
-[System.IO.File]::WriteAllText(
-    $destinoManifesto, $jsonManifesto, (New-Object System.Text.UTF8Encoding($false))
-)
-Write-Host "[i] Manifesto de atualizacao: $destinoManifesto"
-
-$mb = [math]::Round((Get-Item $setup).Length / 1MB, 1)
-Write-Host ""
-Write-Host "OK: $setup ($mb MB)"
-Write-Host "No wizard escolha SERVIDOR (uma maquina por CNPJ/licenca) ou ESTACAO (informe o endereco do servidor)."
+Write-Host "Servidor: uma maquina por CNPJ/licenca (porta liberada e autostart automaticos)."
+Write-Host "Estacao: informe o endereco do servidor (IP:8765) e o PIN do certificado dele."

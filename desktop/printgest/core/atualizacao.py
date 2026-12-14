@@ -27,6 +27,14 @@ import httpx
 URL_MANIFESTO = (
     "https://github.com/Renan-crs/PrintGest-ERP/releases/latest/download/latest.json"
 )
+# Instaladores separados por papel (0.6.24+): cada modo lê o SEU manifesto
+# e baixa o SEU instalador — estação nunca recebe o setup de servidor.
+URL_MANIFESTO_SERVIDOR = (
+    "https://github.com/Renan-crs/PrintGest-ERP/releases/latest/download/latest-servidor.json"
+)
+URL_MANIFESTO_ESTACAO = (
+    "https://github.com/Renan-crs/PrintGest-ERP/releases/latest/download/latest-estacao.json"
+)
 _HOST_GITHUB = "github.com"
 _VERSAO = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -75,12 +83,24 @@ def versao_e_maior(atual: str, disponivel: str) -> bool:
     return _tupla_versao(disponivel) > _tupla_versao(atual)
 
 
-def _manifesto_valido(dados: Any) -> bool:
+def _manifesto_valido(dados: Any, estacao: bool = False) -> bool:
     if not isinstance(dados, dict):
         return False
     if not _VERSAO.match(str(dados.get("versao", ""))):
         return False
-    if not str(dados.get("arquivo", "")).lower().endswith(".exe"):
+    arquivo = str(dados.get("arquivo", ""))
+    if not arquivo.lower().endswith(".exe"):
+        return False
+    # O instalador precisa ser DO papel desta máquina (nunca cruzar). O nome
+    # legado unificado (PrintGest-Setup-*, pré-separação) só vale no servidor:
+    # numa estação, o setup silencioso nasceria como servidor.
+    nome = arquivo.lower()
+    if estacao:
+        if "estacao" not in nome or "servidor" in nome:
+            return False
+    elif "estacao" in nome:
+        return False
+    elif "servidor" not in nome and not nome.startswith("printgest-setup-"):
         return False
     if not _SHA256.match(str(dados.get("sha256", ""))):
         return False
@@ -93,17 +113,20 @@ def _manifesto_valido(dados: Any) -> bool:
     return True
 
 
-def carregar_manifesto(cliente: httpx.Client | None = None) -> dict | None:
-    """Busca e valida o manifesto; nunca levanta exceção para a UI."""
+def carregar_manifesto(
+    cliente: httpx.Client | None = None, estacao: bool = False
+) -> dict | None:
+    """Busca e valida o manifesto DO PAPEL desta máquina; nunca levanta."""
     pertence_ao_chamador = cliente is None
+    url = URL_MANIFESTO_ESTACAO if estacao else URL_MANIFESTO_SERVIDOR
     try:
         cliente = cliente or novo_cliente()
-        resp = cliente.get(URL_MANIFESTO)
+        resp = cliente.get(url)
         if resp.status_code != 200:
             logger.info("Sem atualização: manifesto HTTP %s", resp.status_code)
             return None
         dados = resp.json()
-        if not _manifesto_valido(dados):
+        if not _manifesto_valido(dados, estacao=estacao):
             logger.warning("Manifesto de atualização inválido; ignorado.")
             return None
         return dados
@@ -117,14 +140,16 @@ def carregar_manifesto(cliente: httpx.Client | None = None) -> dict | None:
             cliente.close()
 
 
-def verificar(versao_atual: str, cliente: httpx.Client | None = None) -> dict | None:
+def verificar(
+    versao_atual: str, cliente: httpx.Client | None = None, estacao: bool = False
+) -> dict | None:
     """Devolve dados para o banner somente se houver versão mais nova.
     
     NÃO notifica sobre releases beta ou alpha — esses tipos são apenas para
     testes em ambiente controlado. Um beta só vira notificação quando for
     promovido a release.
     """
-    manifesto = carregar_manifesto(cliente)
+    manifesto = carregar_manifesto(cliente, estacao=estacao)
     if manifesto is None:
         return None
     if not versao_e_maior(versao_atual, manifesto["versao"]):

@@ -1,6 +1,9 @@
-; PrintGest ERP - instalador UNICO (Servidor ou Estacao escolhidos no wizard).
+; PrintGest ERP - instaladores separados por papel (0.6.24+):
+; PrintGest-Servidor-Setup-*.exe e PrintGest-Estacao-Setup-*.exe, compilados
+; do MESMO script com /DModoInstalacao=servidor|estacao (modo fixo no wizard
+; e nos arquivos). Sem o define, volta o wizard com escolha (build unico).
 ;
-; Na instalacao o operador escolhe:
+; Em cada instalacao:
 ;   SERVIDOR: desktop + Local API Service + PostgreSQL local embarcado
 ;             (operacional offline; Neon só backup/consolidação). O .env do
 ;             servidor é gravado somente neste modo. Atende as estações.
@@ -13,7 +16,14 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.25"
+  #define VersaoApp "0.6.26"
+#endif
+
+#ifndef ModoInstalacao
+  ; Vazio = wizard pergunta Servidor/Estacao (build unico de dev).
+  ; O empacotar (0.6.24+) compila dois setups com /DModoInstalacao=servidor
+  ; e /DModoInstalacao=estacao — instaladores separados por papel.
+  #define ModoInstalacao ""
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -54,24 +64,33 @@ Name: "icone_area_trabalho"; Description: "Criar atalho na area de trabalho"; Gr
 ; Dados mutaveis sob o exe (logs, TLS, backups padrao): gravaveis pelos
 ; usuarios mesmo com os binarios em Program Files (somente leitura).
 ; {app}\postgres gravavel: o initdb cria data/ e o postgres.log na 1a subida.
+#if ModoInstalacao != "estacao"
 Name: "{app}\postgres"; Permissions: users-modify
 Name: "{app}\PrintGestAPI\logs"; Permissions: users-modify
 Name: "{app}\PrintGestAPI\tls"; Permissions: users-modify
 Name: "{app}\PrintGestAPI\.dev\backups"; Permissions: users-modify
+#endif
 Name: "{app}\PrintGest\logs"; Permissions: users-modify
 
 [Files]
-; Os DOIS binarios viajam no Setup; a decisao de gravar credenciais e do wizard.
+; Instaladores separados por papel (0.6.24+): o de ESTACAO leva so o desktop
+; (sem daemon, sem PostgreSQL embarcado — nada para subir local por engano);
+; o de SERVIDOR leva os dois binarios + PG. Sem define (build unico de dev),
+; viajam os dois e quem decide e o wizard, como antes.
+#if ModoInstalacao != "estacao"
 ; PostgreSQL local embarcado (operacional offline; Neon = backup/consolidacao).
 Source: "..\build\dist\postgres\*"; DestDir: "{app}\postgres"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "data\*"
+#endif
 ; NUNCA distribuir dados do cliente: .env (tenant/credenciais locais), cofres
 ; cifrados (licenca.dat/integracoes.dat) e dumps ficam FORA do pacote.
 ; `ignoreversion` preserva o que ja existe quando o arquivo e identico.
 Source: "..\build\dist\PrintGest\*"; DestDir: "{app}\PrintGest"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.env,.env.*,*.dat,*.dump,*.log,backups\*"
+#if ModoInstalacao != "estacao"
 Source: "..\build\dist\PrintGestAPI\*"; DestDir: "{app}\PrintGestAPI"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.env,.env.*,*.dat,*.dump,*.log,backups\*,logs\*"
 ; Template de configuracao do servidor: removido do disco ao final da instalacao
 ; em AMBOS os modos. So e copiado para .env se o operador escolher Servidor.
 Source: "..\build\pacote\config-servidor.txt"; DestDir: "{app}\PrintGestAPI"; Flags: ignoreversion
+#endif
 Source: "..\build\pacote\LEIA-ME.txt"; DestDir: "{app}"; Flags: ignoreversion
 ; Licencas e avisos de terceiros - devem acompanhar toda redistribuicao.
 Source: "..\LICENSE"; DestDir: "{app}\Licencas"; Flags: ignoreversion
@@ -111,6 +130,12 @@ Type: files; Name: "{app}\PrintGest\.env"
 ; desinstalacao nem na atualizacao — nenhuma versao perde dados do cliente.
 
 [Code]
+#ifndef ModoInstalacao
+  { Default repetido aqui: o validador compila este trecho [Code] isolado
+    (scripts/validar_regra_instalador.ps1) e precisa do define também aqui.
+    /DModoInstalacao=... na linha do ISCC continua vencendo. }
+  #define ModoInstalacao ""
+#endif
 { ---------------------------------------------------------------------------
   Atualizacao segura (PRD v3.3): ao instalar uma versao MAIS NOVA sobre uma
   instalacao existente, o Local API Service e o desktop DEVEM ser encerrados
@@ -487,6 +512,21 @@ begin
   EdPin.SetBounds(10, 262, Painel.Width - 40, 23);
   EdPin.Text := '';
 
+  { Instalador separado por papel: o modo vem compilado, os radios somem
+    (os campos do papel continuam — endereco/cert na estacao, CNPJ no
+    servidor) e a escolha nao pode ser trocada no wizard. }
+#if ModoInstalacao == "servidor"
+  RbServidor.Checked := True;
+  RbEstacao.Checked := False;
+  RbServidor.Visible := False;
+  RbEstacao.Visible := False;
+#elif ModoInstalacao == "estacao"
+  RbEstacao.Checked := True;
+  RbServidor.Checked := False;
+  RbServidor.Visible := False;
+  RbEstacao.Visible := False;
+#endif
+
   ModoClick(nil);
 end;
 
@@ -772,10 +812,16 @@ begin
   if CurStep <> ssPostInstall then
     Exit;
 
+#if ModoInstalacao == "estacao"
+  ModoEstacaoFinal := True;
+#elif ModoInstalacao == "servidor"
+  ModoEstacaoFinal := False;
+#else
   if WizardSilent then
     ModoEstacaoFinal := ModoEstacaoInstalado
   else
     ModoEstacaoFinal := RbEstacao.Checked;
+#endif
 
   { Servidor escolhido = rede ligada e porta liberada, tambem no silencioso:
     nao depende mais do marcador nem de checkbox esquecido marcado. }

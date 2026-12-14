@@ -470,6 +470,11 @@ def _preparar_daemon(app: QApplication) -> None:
     pode ser cancelado (a abertura segue e o fluxo normal trata a ausência).
     Sem nada para subir (dev) a chamada é uma sondagem rápida.
     """
+    if modo_estacao():
+        # Estação fala com o daemon do servidor (outra máquina): nunca sonda
+        # nem sobe daemon local aqui — era o que travava a abertura da
+        # estação quando restava binário local do instalador único.
+        return
     if daemon.saude():
         return
     if daemon.caminho_do_backend() is None:

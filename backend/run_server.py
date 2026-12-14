@@ -25,19 +25,43 @@ from pathlib import Path
 _LIGADO = {"1", "true", "yes", "on", "sim"}
 
 
-def _carregar_env_do_executavel() -> None:
-    """Injeta o `.env` ao lado do exe no ambiente (só chaves ainda não definidas)."""
+def _carregar_env_do_executavel() -> dict[str, str]:
+    """Injeta o `.env` ao lado do exe no ambiente (só chaves ainda não definidas).
+
+    Devolve o mapa do arquivo para o chamador distinguir o que é do serviço
+    do que foi herdado do processo pai (desktop).
+    """
     if not getattr(sys, "frozen", False):
-        return
+        return {}
     ini = Path(sys.executable).resolve().parent / ".env"
     if not ini.exists():
-        return
+        return {}
+    pares: dict[str, str] = {}
     for linha in ini.read_text(encoding="utf-8-sig").splitlines():
         linha = linha.strip()
         if not linha or linha.startswith("#") or "=" not in linha:
             continue
         chave, _, valor = linha.partition("=")
+        pares[chave.strip()] = valor.strip()
         os.environ.setdefault(chave.strip(), valor.strip())
+    return pares
+
+
+def _expurgar_estacao_herdada(pares_do_arquivo: dict[str, str]) -> None:
+    """Modo estação NÃO se herda do desktop pai no serviço empacotado.
+
+    O desktop carrega o SEU `.env` (de estação, se este PC já foi estação)
+    no próprio ambiente e o passa ao filho ao subir o daemon — o serviço
+    então forçava bind em loopback (`resolver_host`) mesmo sendo o servidor
+    (diagnóstico mostrava 0.0.0.0, mas ninguém conectava). No exe instalado,
+    quem manda é o `.env` ao lado do PrintGestAPI.exe: sem as chaves de
+    estação nele, elas saem do ambiente herdado.
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    for chave in ("PRINTGEST_API_URL", "PRINTGEST_MODO_ESTACAO"):
+        if chave not in pares_do_arquivo:
+            os.environ.pop(chave, None)
 
 
 def _garantir_streams() -> None:
@@ -120,7 +144,7 @@ def resolver_host(api_host: str, *, modo_estacao: bool = False) -> str:
 
 
 def main() -> None:
-    _carregar_env_do_executavel()
+    _expurgar_estacao_herdada(_carregar_env_do_executavel())
     _garantir_streams()
 
     # Log em arquivo PRIMEIRO: basicConfig() não acrescenta StreamHandler
@@ -198,7 +222,10 @@ def main() -> None:
     # O app herda o handler de arquivo instalado acima (sem stderr).
     from app.main import app
 
-    logger.info("Iniciando uvicorn em %s:%s", settings.api_host, settings.api_port)
+    logger.info(
+        "Iniciando uvicorn na porta %s (host resolvido a seguir).",
+        settings.api_port,
+    )
     # `log_config=None`: não deixa o uvicorn substituir os handlers de arquivo
     # instalados por `_anexar_log_em_arquivo()` (nem apontá-los para o DEVNULL).
     #
@@ -211,6 +238,15 @@ def main() -> None:
         or os.environ.get("PRINTGEST_MODO_ESTACAO", "").strip().lower() in _LIGADO
     )
     host = resolver_host(settings.api_host, modo_estacao=modo_estacao)
+    if modo_estacao:
+        logger.warning(
+            "AVISO: modo ESTAÇÃO detectado neste serviço (ambiente) — bind "
+            "forçado em loopback (%s:%s); estações remotas NÃO conectarão. "
+            "Confira PRINTGEST_API_URL/PRINTGEST_MODO_ESTACAO no .env ao "
+            "lado do PrintGestAPI.exe.",
+            host,
+            settings.api_port,
+        )
     if host == "0.0.0.0":
         logger.info(
             "Servidor ouvindo em todas as interfaces (0.0.0.0:%s) "

@@ -1092,7 +1092,7 @@ class Api:
         """
         from printgest.core import atualizacao
 
-        return atualizacao.verificar(versao_atual)
+        return atualizacao.verificar(versao_atual, estacao=modo_estacao())
 
     def resumo_dashboard(self, dias: int = 7) -> dict:
         """KPIs da Tela Inicial: `GET /v1/dashboard/resumo?dias=`."""

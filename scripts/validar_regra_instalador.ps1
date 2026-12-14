@@ -86,8 +86,11 @@ if ($posDesktop -lt 0 -or $posApi -lt 0) {
 }
 
 $empacotar = Get-Content (Join-Path $PSScriptRoot '..\scripts\empacotar.ps1') -Raw
-if ($empacotar -match 'DModoEstacao') {
-  $falhas += 'empacotar.ps1 ainda gera o instalador Estacao separado'
+if ($empacotar -notmatch 'PrintGest-\$rotuloModo-Setup-') {
+  $falhas += 'empacotar.ps1 nao gera os instaladores separados por papel'
+}
+if ($empacotar -notmatch 'latest-\$modoItem\.json') {
+  $falhas += 'empacotar.ps1 nao gera manifestos por papel (latest-<modo>.json)'
 }
 if ($empacotar -notmatch 'config-servidor\.txt') {
   $falhas += 'empacotar.ps1 nao gera o template de credenciais do servidor'

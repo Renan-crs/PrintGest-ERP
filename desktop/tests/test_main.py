@@ -358,3 +358,16 @@ def test_sem_daemon_retry_com_token_revalida_sessao(app, monkeypatch):
 
     assert chamadas and chamadas[0][0] == api.validar_sessao
     assert chamadas[0][1] == roteador._sessao_validada
+
+
+def test_preparar_daemon_estacao_nao_sonda_nem_sobe_local(app, monkeypatch):
+    """Estação (Kurosaki): _preparar_daemon retorna sem sondar loopback."""
+    from printgest import main as mod
+
+    def _proibido(*_a, **_k):
+        raise AssertionError("estação não deve sondar/subir daemon local")
+
+    monkeypatch.setattr(mod, "modo_estacao", lambda: True)
+    monkeypatch.setattr(mod.daemon, "saude", _proibido)
+    monkeypatch.setattr(mod.daemon, "garantir", _proibido)
+    mod._preparar_daemon(app)
