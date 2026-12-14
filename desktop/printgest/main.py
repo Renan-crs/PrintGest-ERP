@@ -31,7 +31,8 @@ from printgest.ui.conexao import ConexaoWindow
 from printgest.ui.login import LoginWindow
 from printgest.ui.modoleitura import ModoLeituraWindow
 from printgest.ui.tela_principal import TelaPrincipal
-from printgest.ui.theme import aplicar_theme
+from printgest.ui.tema import ThemeManager
+from printgest.ui.theme import resolver_fonte
 from printgest.ui.widgets import icone_printgest
 
 # Timeout para aguardar daemon estar pronto (segundos)
@@ -523,7 +524,18 @@ def main() -> None:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setWindowIcon(icone_printgest())  # taskbar/barra de título (dev e pacote)
-    aplicar_theme(app)
+    # Tema Claro/Escuro/Automático (U1): manager ANTES da primeira janela —
+    # vale já para conexão/ativação/login. A fonte resolvida do tema atual
+    # entra no QSS portado; a referência fica na propriedade do app para as
+    # telas (Configurações>Aparência, gráficos) alcançarem o mesmo manager.
+    from PySide6.QtGui import QFont
+
+    familia_fonte = resolver_fonte()
+    fonte = QFont(familia_fonte, 10)
+    fonte.setStyleHint(QFont.StyleHint.SansSerif)
+    app.setFont(fonte)
+    gerenciador_tema = ThemeManager(app, font_family=familia_fonte)
+    app.setProperty("themeManager", gerenciador_tema)
 
     if modo_estacao():
         _iniciar_modo_estacao(app)

@@ -9,6 +9,46 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.21] - 2026-12-13 — Tema Claro/Escuro/Automático integrado (U1)
+
+### Adicionado
+
+- **Tema Claro, Escuro e Automático** (pacote `printgest_tema` integrado a
+  `desktop/printgest/ui/tema/`): `ThemeManager` criado logo após o
+  `QApplication` e **antes da primeira janela** — vale já para conexão,
+  ativação e login; padrão Automático seguindo o tema do Windows em tempo
+  real (Qt 6.8 no pacote); preferência por usuário do Windows/estação via
+  `QSettings`; troca imediata sem reiniciar.
+- **QSS portado para tokens**: o stylesheet atual (~680 linhas de
+  `ui/theme.py`) virou `base.qss` tokenizado (`$nome`), com os valores
+  claros **idênticos** aos atuais (aparência clara não muda; `primary_hover`
+  claro escurecido para passar contraste 4,5:1 com `on_primary`) e o escuro
+  derivado da paleta Slate do pacote — pares de texto/fundo ≥4,5:1 nos dois
+  temas (teste de contraste mantido). Fontes resolvidas e assets SVG entram
+  na substituição como antes. `base.qss` declarada nos `datas` do spec do
+  PyInstaller (sem isso o exe quebrava na abertura).
+- **Seletor em Configurações > Personalização > Aparência**: aplica na hora,
+  não passa pelo Salvar da ficha nem pelo servidor (preferência local da
+  estação); o balão do tour redesenha com as cores do tema vigente.
+- **`temporary_light()`** no manager: força claro só no bloco
+  (impressão/PDF, RF-UI-07) sem persistir nem mudar o modo configurado.
+
+### Limitações conhecidas
+
+- Alto contraste do Windows ainda não é tratado (aceite pendente do plano).
+- Widgets que ainda usam `CORES`/hex literais fora do QSS (ex.: banner de
+  atualização) seguem em cores claras — inventário de 15 ocorrências em
+  `.py` para a migração seguinte. A cor primária do pacote de tema pode ser
+  substituída pela oficial do Design System quando ela existir.
+
+### Validação (beta)
+
+- `test_theme` novo (contraste dos dois temas incl. tokens legados, modo
+  automático seguindo o sistema, persistência, `temporary_light`,
+  presença de tokens) + suítes de login/config/conexão/main/tour verdes
+  (83 testes); smoke de boot offscreen (stylesheet sem placeholders,
+  seção Aparência presente com o manager via propriedade do app).
+
 ## [0.6.20] - 2026-12-12 — Continuação da auditoria: chave TLS protegida, renovar com cooldown, docs fora de produção e sessão com teto/tenant
 
 ### Corrigido

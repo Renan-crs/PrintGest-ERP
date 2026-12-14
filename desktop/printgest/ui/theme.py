@@ -769,6 +769,13 @@ QProgressBar#barraAtiva::chunk { background-color: %primary%; border-radius: 2px
 """
 
 
+def resolver_fonte() -> str:
+    """Família resolvida (Inter ou fallback do sistema) — uso do ThemeManager."""
+    global FONT_RESOLVIDA
+    FONT_RESOLVIDA = _resolver_familia()
+    return FONT_RESOLVIDA
+
+
 def aplicar_theme(app: QApplication) -> QApplication:
     global FONT_RESOLVIDA
     FONT_RESOLVIDA = _resolver_familia()  # exige QApplication vivo

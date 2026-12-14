@@ -19,6 +19,7 @@ from decimal import Decimal, InvalidOperation
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QApplication,
     QGridLayout,
     QHBoxLayout,
     QInputDialog,
@@ -51,6 +52,7 @@ from printgest.ui.formulario import (
 )
 from printgest.ui.modulos.integracoes import PaginaIntegracoes
 from printgest.ui.modulos.pagina_crud import PaginaCrud
+from printgest.ui.tema.selector import ThemeSelector
 from printgest.ui.modulos.plataforma import (
     PaginaBackup,
     PaginaConsolidacao,
@@ -361,6 +363,41 @@ class PaginaEmpresa(PaginaFicha):
 
 class PaginaPersonalizacao(PaginaFicha):
     ROTULO_PAGINA = "Personalização"
+
+    def __init__(self, api: Api, modo_leitura: bool = False) -> None:
+        super().__init__(api, modo_leitura)
+        self._inserir_secao_aparencia()
+
+    def _inserir_secao_aparencia(self) -> None:
+        """Tema Claro/Escuro/Automático (U1): preferência LOCAL desta estação
+        (QSettings por usuário do Windows), aplicada na hora pelo manager —
+        não passa pela ficha/salvar do servidor. Sem manager vivo (testes,
+        uso fora do main), a seção simplesmente não aparece."""
+        instancia = QApplication.instance()
+        gerenciador = (
+            instancia.property("themeManager") if instancia is not None else None
+        )
+        if gerenciador is None:
+            return
+        caixa = QWidget()
+        coluna = QVBoxLayout(caixa)
+        coluna.setContentsMargins(0, 0, 0, 0)
+        coluna.setSpacing(6)
+        coluna.addWidget(rotulo_secao("Aparência"))
+        linha = QHBoxLayout()
+        linha.addWidget(QLabel("Tema"))
+        self._seletor_tema = ThemeSelector(gerenciador)
+        linha.addWidget(self._seletor_tema, 1)
+        coluna.addLayout(linha)
+        dica = QLabel(
+            "Automático segue o tema do Windows, inclusive com o app aberto. "
+            "A escolha vale nesta estação para este usuário do Windows."
+        )
+        dica.setWordWrap(True)
+        coluna.addWidget(dica)
+        conteudo = self._painel_form.widget()
+        if conteudo is not None and conteudo.layout() is not None:
+            conteudo.layout().insertWidget(0, caixa)
 
     def _secoes(self):
         self._logotipo = CampoArquivo("Logotipo")

@@ -41,6 +41,11 @@ a = Analysis(
             os.path.join(DESKTOP, "printgest", "ui", "assets"),
             os.path.join("printgest", "ui", "assets"),
         ),
+        # Tema Claro/Escuro/Automático: o manager lê o QSS ao lado do módulo.
+        (
+            os.path.join(DESKTOP, "printgest", "ui", "tema", "base.qss"),
+            os.path.join("printgest", "ui", "tema"),
+        ),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],

@@ -28,6 +28,17 @@ from PySide6.QtWidgets import (
 from printgest.ui.theme import CORES
 from printgest.ui.widgets import estado_primario, estado_secundario
 
+
+def _cor(token_tema: str, chave_legada: str) -> QColor:
+    """Cor do tema vigente (manager) com fallback para o tema único legado."""
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    gerenciador = app.property("themeManager") if app is not None else None
+    if gerenciador is not None:
+        return gerenciador.color(token_tema)
+    return QColor(CORES[chave_legada])
+
 #: Largura do cartão do balão (o conteúdo quebra em ~288 px úteis).
 LARGURA_BALAO = 320
 #: Distância entre o alvo e a **ponta da seta** (não o cartão).
@@ -102,7 +113,7 @@ class TourSpotlight(QWidget):
         pintor.setBrush(Qt.BrushStyle.NoBrush)
         # Halo: camadas concêntricas com opacidade decrescente — o alvo "acende"
         # sem escurecer o resto da tela (o app continua legível).
-        cor = QColor(CORES["primary"])
+        cor = _cor("primary", "primary")
         for camada in range(ESPESSURA_HALO, 0, -1):
             tom = QColor(cor)
             tom.setAlpha(int(78 * (1 - camada / (ESPESSURA_HALO + 1))))
@@ -284,8 +295,8 @@ class TourBalloon(QWidget):
             return
         pintor = QPainter(self)
         pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
-        preenchimento = QColor(CORES["surface"])
-        contorno = QColor(CORES["borda-forte"])
+        preenchimento = _cor("surface", "surface")
+        contorno = _cor("borda_forte", "borda-forte")
 
         # 1) Sombra difusa do cartão — sem ela o balão branco "gruda" no
         #    fundo branco da janela e some. Camadas concêntricas, deslocadas
