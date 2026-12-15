@@ -9,6 +9,28 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.30] - 2026-12-14 — Wizard do instalador limpo por papel
+
+### Corrigido
+
+- **Tela do Servidor sem controles de estação**: o bloco TLS
+  ("Conexao HTTPS/TLS com o servidor", certificado público e PIN) aparecia
+  desabilitado na página do servidor — agora é **ocultado** por completo
+  nesse papel (e, na estação com TLS desligado, certificado/PIN somem junto).
+  A página do servidor mostra só o atendimento em rede e o CNPJ.
+- **Layout compactado nos builds por papel**: sem os radios de papel, os
+  campos sobem para o topo (antes ficava um vão grande entre o título e o
+  primeiro campo).
+- **Sem página de destino** (`DisableDirPage=yes`): a pasta é fixa em
+  `Program Files\PrintGest`; some o prompt genérico "A Pasta Existe" do Inno
+  ao atualizar/trocar de papel na mesma máquina — nesse caso quem fala é a
+  guarda de papel, com a instrução de desinstalar o papel atual.
+
+### Validação (beta)
+
+- Validador do instalador OK (compilação ISCC do `[Code]` com a nova
+  visibilidade/posições); os dois setups compilados no build desta versão.
+
 ## [0.6.29] - 2026-12-14 — Ícone escuro restrito ao desktop da Estação + guia de marca
 
 ### Corrigido

@@ -16,7 +16,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.29"
+  #define VersaoApp "0.6.30"
 #endif
 
 #ifndef ModoInstalacao
@@ -45,6 +45,11 @@
 AppId={{9B3D4C0E-6D2A-4D47-8C11-3C79AB5F01A4}
 DefaultDirName={pf}\PrintGest
 UsePreviousAppDir=no
+; Pasta fixa em Program Files (0.6.30): sem pagina de destino e sem o prompt
+; generico "A Pasta Existe" do Inno ao reinstalar/atualizar — trocar de papel
+; na mesma maquina cai direto na guarda de papel de PrepareToInstall, com a
+; mensagem certa, em vez do dialogo padrao do Inno.
+DisableDirPage=yes
 DefaultGroupName=PrintGest ERP
 AppName={#NomeExibicao}
 AppVersion={#VersaoApp}
@@ -476,12 +481,21 @@ begin
     ChRede.Checked := True;
   ChRede.Enabled := False;
   ChRede.Visible := RbServidor.Checked;
-  { D-LAN-02: certificado/PIN só são pedidos na estação com TLS ligado. }
+  { D-LAN-02: certificado/PIN só são pedidos na estação com TLS ligado.
+    VISIBILIDADE (0.6.30): no SERVIDOR o bloco inteiro some (antes ficava
+    aparecendo desabilitado — "Conexao HTTPS/TLS com o servidor" sobre um
+    servidor não faz sentido); na estação com TLS desligado, cert/PIN somem
+    junto (nada a preencher). }
   ChTls.Enabled := RbEstacao.Checked;
+  ChTls.Visible := RbEstacao.Checked;
   LblCert.Enabled := RbEstacao.Checked and ChTls.Checked;
   EdCert.Enabled := RbEstacao.Checked and ChTls.Checked;
   LblPin.Enabled := RbEstacao.Checked and ChTls.Checked;
   EdPin.Enabled := RbEstacao.Checked and ChTls.Checked;
+  LblCert.Visible := RbEstacao.Checked and ChTls.Checked;
+  EdCert.Visible := RbEstacao.Checked and ChTls.Checked;
+  LblPin.Visible := RbEstacao.Checked and ChTls.Checked;
+  EdPin.Visible := RbEstacao.Checked and ChTls.Checked;
 end;
 
 procedure InitializeWizard;
@@ -591,11 +605,24 @@ begin
   RbEstacao.Checked := False;
   RbServidor.Visible := False;
   RbEstacao.Visible := False;
+  { Sem os radios, sobe o conteudo do servidor (rede + CNPJ) para o topo —
+    antes ficava um vao grande entre o titulo e os campos (0.6.30). }
+  ChRede.Top := 12;
+  LblCnpj.Top := 40;
+  EdCnpj.Top := 64;
 #elif ModoInstalacao == "estacao"
   RbEstacao.Checked := True;
   RbServidor.Checked := False;
   RbServidor.Visible := False;
   RbEstacao.Visible := False;
+  { Idem na estacao: TLS + endereco/cert/PIN compactados no topo. }
+  ChTls.Top := 12;
+  LblEndereco.Top := 40;
+  EdEndereco.Top := 64;
+  LblCert.Top := 96;
+  EdCert.Top := 120;
+  LblPin.Top := 148;
+  EdPin.Top := 172;
 #endif
 
   ModoClick(nil);
