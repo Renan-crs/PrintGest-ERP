@@ -20,6 +20,11 @@ import sys
 RAIZ = os.path.abspath(os.path.join(SPECPATH, ".."))
 DESKTOP = os.path.join(RAIZ, "desktop")
 ICONE = os.path.join(DESKTOP, "printgest", "ui", "assets", "printgest.ico")
+# Instaladores por papel (0.6.28): o empacotar compila o desktop duas vezes —
+# icone do SERVIDOR (padrao) e icone da ESTACAO — via PRINTGEST_ICONE_DESKTOP.
+_ICONE_ENV = os.environ.get("PRINTGEST_ICONE_DESKTOP", "").strip()
+if _ICONE_ENV:
+    ICONE = _ICONE_ENV
 
 # collect_submodules precisa do pacote importável neste ponto do spec.
 if DESKTOP not in sys.path:

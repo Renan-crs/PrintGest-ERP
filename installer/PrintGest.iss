@@ -16,7 +16,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.27"
+  #define VersaoApp "0.6.28"
 #endif
 
 #ifndef ModoInstalacao
@@ -24,6 +24,13 @@
   ; O empacotar (0.6.24+) compila dois setups com /DModoInstalacao=servidor
   ; e /DModoInstalacao=estacao — instaladores separados por papel.
   #define ModoInstalacao ""
+#endif
+
+#ifndef DistPrintGest
+  ; Pasta do build do desktop que este setup empacota. Padrao = build unico;
+  ; o empacotar por papel aponta para o staging com o icone do papel
+  ; (/DDistPrintGest=..\build\dist-<papel>\PrintGest, 0.6.28).
+  #define DistPrintGest "..\build\dist\PrintGest"
 #endif
 
 #define NomeApp "PrintGest ERP"
@@ -51,7 +58,11 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#NomeExibicao}
 UninstallDisplayIcon={app}\PrintGest\PrintGest.exe
+#if ModoInstalacao == "estacao"
+SetupIconFile=..\desktop\printgest\ui\assets\printgest-estacao.ico
+#else
 SetupIconFile=..\desktop\printgest\ui\assets\printgest.ico
+#endif
 ; Caminho relativo ao diretorio do script (compilado via /O no empacotar.ps1)
 OutputDir=..\dist_installer
 OutputBaseFilename=PrintGest-Setup-{#VersaoApp}
@@ -86,7 +97,7 @@ Source: "..\build\dist\postgres\*"; DestDir: "{app}\postgres"; Flags: ignorevers
 ; NUNCA distribuir dados do cliente: .env (tenant/credenciais locais), cofres
 ; cifrados (licenca.dat/integracoes.dat) e dumps ficam FORA do pacote.
 ; `ignoreversion` preserva o que ja existe quando o arquivo e identico.
-Source: "..\build\dist\PrintGest\*"; DestDir: "{app}\PrintGest"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.env,.env.*,*.dat,*.dump,*.log,backups\*"
+Source: "{#DistPrintGest}\*"; DestDir: "{app}\PrintGest"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.env,.env.*,*.dat,*.dump,*.log,backups\*"
 #if ModoInstalacao != "estacao"
 Source: "..\build\dist\PrintGestAPI\*"; DestDir: "{app}\PrintGestAPI"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.env,.env.*,*.dat,*.dump,*.log,backups\*,logs\*"
 ; Template de configuracao do servidor: removido do disco ao final da instalacao

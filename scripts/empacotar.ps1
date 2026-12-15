@@ -134,17 +134,39 @@ $apiChave = ""
     }
 
 # ------------------------------------------------------------ 1) limpeza
-foreach ($alvo in @((Join-Path $dist "PrintGest"), (Join-Path $dist "PrintGestAPI"))) {
+foreach ($alvo in @(
+    (Join-Path $dist "PrintGest"), (Join-Path $dist "PrintGestAPI"),
+    (Join-Path $build "dist-servidor\PrintGest"),
+    (Join-Path $build "dist-estacao\PrintGest")
+)) {
     if (Test-Path $alvo) { Remove-Item -Recurse -Force $alvo }
 }
 
 # ---------------------------------------------------- 2) desktop (PrintGest)
-Write-Host "[1/4] PyInstaller: PrintGest.exe (desktop)..."
-Push-Location $installer
-try {
-    & $pyDesktop "printgest.spec" --clean --noconfirm --distpath (Join-Path $dist "") --workpath (Join-Path $build "work_desktop")
-    if ($LASTEXITCODE -ne 0) { throw "PyInstaller falhou no desktop." }
-} finally { Pop-Location }
+# Um build por PAPEL: o icone embutido no PrintGest.exe difere (servidor =
+# printgest.ico; estacao = printgest-estacao.ico, 0.6.28) e cada setup leva
+# o exe do seu papel via /DDistPrintGest no ISCC. Modo unico: build padrao.
+$buildsDesktop = @()
+if ($modosEfetivos -contains "servidor") {
+    $buildsDesktop += @{ Modo = "servidor"; Icone = "printgest.ico"; Destino = (Join-Path $build "dist-servidor") }
+}
+if ($modosEfetivos -contains "estacao") {
+    $buildsDesktop += @{ Modo = "estacao"; Icone = "printgest-estacao.ico"; Destino = (Join-Path $build "dist-estacao") }
+}
+if ($modosEfetivos -contains "") {
+    $buildsDesktop += @{ Modo = ""; Icone = "printgest.ico"; Destino = $dist }
+}
+foreach ($bd in $buildsDesktop) {
+    $rotuloBuild = if ($bd.Modo -eq "") { "unico" } else { $bd.Modo }
+    Write-Host "[1/4] PyInstaller: PrintGest.exe (desktop $rotuloBuild, icone $($bd.Icone))..."
+    $env:PRINTGEST_ICONE_DESKTOP = Join-Path $raiz "desktop\printgest\ui\assets\$($bd.Icone)"
+    Push-Location $installer
+    try {
+        & $pyDesktop "printgest.spec" --clean --noconfirm --distpath (Join-Path $bd.Destino "") --workpath (Join-Path $build "work_desktop")
+        if ($LASTEXITCODE -ne 0) { throw "PyInstaller falhou no desktop ($rotuloBuild)." }
+    } finally { Pop-Location }
+}
+Remove-Item Env:PRINTGEST_ICONE_DESKTOP -ErrorAction SilentlyContinue
 
 # ------------------------------------- 3) backend (presente no instalador unico)
 Write-Host "[2/4] PyInstaller: PrintGestAPI.exe (backend)..."
@@ -299,6 +321,9 @@ foreach ($modoItem in $modosEfetivos) {
     $rotuloModo = if ($modoItem -eq "") { "" } else { $modoItem.Substring(0,1).ToUpper() + $modoItem.Substring(1) }
     $defines = @("/O$saidaAbs", "/DVersaoApp=$versao")
     if ($modoItem -ne "") { $defines += "/DModoInstalacao=$modoItem" }
+    # Desktop do papel (icone embutido proprio, 0.6.28): staging do build.
+    if ($modoItem -eq "servidor") { $defines += "/DDistPrintGest=..\build\dist-servidor\PrintGest" }
+    elseif ($modoItem -eq "estacao") { $defines += "/DDistPrintGest=..\build\dist-estacao\PrintGest" }
     & $iscc $defines (Join-Path $installer "PrintGest.iss")
     if ($LASTEXITCODE -ne 0) { throw "ISCC falhou (modo '$modoItem')." }
 

@@ -9,6 +9,24 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.28] - 2026-12-14 — Ícone próprio da Estação
+
+### Adicionado
+
+- **Ícone da Estação** (`printgest-estacao-icone.svg` / `.ico`, tile escuro
+  `#0F1B2D`): o setup da Estação usa o `.ico` próprio no `SetupIconFile` e o
+  build do desktop passa a ser **por papel** — servidor com
+  `printgest.ico`, estação com `printgest-estacao.ico` embutido no
+  `PrintGest.exe` (atalho, barra de tarefas, Explorer e desinstalador
+  mostram o ícone do papel da máquina). O empacotar compila o desktop duas
+  vezes em stagings próprios (`dist-servidor`/`dist-estacao`) e o `.iss`
+  recebe o staging do papel via `/DDistPrintGest`.
+
+### Validação (beta)
+
+- Validador do instalador OK; os dois setups são compilados no build desta
+  versão (`-Modo ambos`) com os ícones extraídos e conferidos distintos.
+
 ## [0.6.27] - 2026-12-14 — Estação instala com TLS: PIN completo, certificado exportável e guarda de papel
 
 ### Corrigido
