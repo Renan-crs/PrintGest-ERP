@@ -9,6 +9,36 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.29] - 2026-12-14 — Ícone escuro restrito ao desktop da Estação + guia de marca
+
+### Corrigido
+
+- **Setup volta ao ícone padrão nos dois papéis**: o ícone escuro da estação
+  vale **somente** para o executável do desktop dela (atalho, barra de
+  tarefas, Explorer, janela do app, desinstalador). O `SetupIconFile` do
+  instalador da Estação volta a ser o `printgest.ico` azul, igual ao do
+  servidor (a 0.6.28 havia escurecido também o setup).
+- **Janela em execução na estação** usa o SVG escuro
+  (`icone_printgest()` por papel): antes o `setWindowIcon` era sempre azul,
+  ignorando o ícone embutido no build da estação.
+
+### Adicionado
+
+- **`docs/guia_integracao_marca.md`** — inventário dos assets oficiais
+  (ícone, símbolo, logos horizontal/mono/negativo), cores, tabela de ícone
+  por papel/superfície, como regenerar os `.ico`, regras de uso e
+  verificação pós-build. Os demais logos/ícones ficam **mantidos** como
+  estavam (os arquivos entregues trazem metadados C2PA; a arte é idêntica à
+  do repo, que guarda as versões limpas).
+- `desktop/tools/gerar_ico.py` gera **os dois** `.ico` (servidor e estação)
+  numa execução só, pelo rasterizador Qt.
+
+### Validação (beta)
+
+- Testes de ícone verdes (janela azul no servidor × tile `#0F1B2D` na
+  estação); validador do instalador OK; os dois setups compilados no build
+  desta versão com ícones conferidos (setup igual nos papéis, exe distinto).
+
 ## [0.6.28] - 2026-12-14 — Ícone próprio da Estação
 
 ### Adicionado

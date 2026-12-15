@@ -204,8 +204,19 @@ def marca_printgest(tamanho: int = 44) -> QLabel:
 
 
 def icone_printgest() -> QIcon:
-    """Ícone das janelas (quadrado azul): taskbar/barra de título."""
-    return QIcon(str(_ASSETS / "printgest-icone.svg"))
+    """Ícone das janelas (taskbar/barra de título) por papel.
+
+    Servidor: quadrado azul (`printgest-icone.svg`). Estação: tile escuro
+    (`printgest-estacao-icone.svg`) — ÚNICO ponto visual da estação com o
+    ícone próprio (desktop/taskbar); setup e telas mantêm a marca padrão.
+    Import preguiçoso: `core.api` não pode entrar no import de módulo daqui.
+    """
+    from printgest.core.api import modo_estacao
+
+    nome = (
+        "printgest-estacao-icone.svg" if modo_estacao() else "printgest-icone.svg"
+    )
+    return QIcon(str(_ASSETS / nome))
 
 
 def aplicar_estilo(widget: QWidget) -> None:

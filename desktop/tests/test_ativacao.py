@@ -451,6 +451,17 @@ def test_icone_do_produto_disponivel():
     assert ico.exists() and ico.stat().st_size > 0
 
 
+def test_icone_da_estacao_e_o_tile_escuro(app, monkeypatch):
+    """0.6.29: na estação, janela/taskbar usam o ícone escuro próprio."""
+    from printgest.ui.widgets import icone_printgest
+
+    monkeypatch.setenv("PRINTGEST_MODO_ESTACAO", "sim")
+    icone = icone_printgest()
+    assert not icone.isNull()
+    centro = icone.pixmap(64, 64).toImage().pixelColor(32, 32).getRgb()[:3]
+    assert centro == (0x0F, 0x1B, 0x2D)  # #0F1B2D, não o azul #1166D6
+
+
 def test_detalhes_tecnicos_abrem_e_fecha(app, monkeypatch):
     """Painel recolhido por padrão; o toggle mostra/oculta (D7)."""
     janela = _janela(lambda r: httpx.Response(200), contrato="b")

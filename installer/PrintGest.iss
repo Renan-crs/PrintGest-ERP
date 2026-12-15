@@ -16,7 +16,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.28"
+  #define VersaoApp "0.6.29"
 #endif
 
 #ifndef ModoInstalacao
@@ -58,11 +58,10 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#NomeExibicao}
 UninstallDisplayIcon={app}\PrintGest\PrintGest.exe
-#if ModoInstalacao == "estacao"
-SetupIconFile=..\desktop\printgest\ui\assets\printgest-estacao.ico
-#else
+; Icone do SETUP: sempre o padrao nos dois papeis (0.6.29). O icone escuro da
+; estacao vale so para o executavel dela (desktop/taskbar), embutido no build
+; por papel (PRINTGEST_ICONE_DESKTOP) — ver docs/guia_integracao_marca.md.
 SetupIconFile=..\desktop\printgest\ui\assets\printgest.ico
-#endif
 ; Caminho relativo ao diretorio do script (compilado via /O no empacotar.ps1)
 OutputDir=..\dist_installer
 OutputBaseFilename=PrintGest-Setup-{#VersaoApp}
