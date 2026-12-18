@@ -144,6 +144,11 @@ class _TabelaItensVenda(QTableWidget):
         super().resizeEvent(evento)
         self._limitar_colunas()
 
+    # Larguras-alvo das colunas fixas (0.6.31): cabem "R$ 9.999,99" em
+    # Unit./Desc./Total sem elidir ("0...") em janela larga — antes o
+    # ResizeToContents era congelado pelo sizeHint da 1ª linha ("0,00").
+    _LARGURAS_FIXAS = {0: 44, 2: 56, 3: 104, 4: 104, 5: 120}
+
     def _limitar_colunas(self) -> None:
         disponivel = self.viewport().width()
         if disponivel <= 0 or self.columnCount() == 0:
@@ -154,16 +159,22 @@ class _TabelaItensVenda(QTableWidget):
         for c in fixas:
             if cab.sectionResizeMode(c) == QHeaderView.ResizeMode.ResizeToContents:
                 cab.setSectionResizeMode(c, QHeaderView.ResizeMode.Interactive)
-                largura = min(self.sizeHintForColumn(c), 150)
-                self.setColumnWidth(c, max(40, largura))
+                alvo = self._LARGURAS_FIXAS.get(c)
+                if alvo is None:
+                    alvo = min(self.sizeHintForColumn(c), 150)
+                self.setColumnWidth(c, max(40, alvo))
         soma_fixas = sum(self.columnWidth(c) for c in fixas)
-        # Reserva mínima para a descrição; se ainda não couber, comprime as fixas.
+        # Reserva mínima para a descrição; se ainda não couber, comprime as
+        # fixas — mas nunca abaixo do piso de cada coluna (legibilidade do
+        # valor monetário; abaixo disso aceita-se a descrição menor).
+        pisos = {5: 96, 3: 84, 4: 84, 2: 48, 0: 40}
         if soma_fixas + 150 > disponivel:
             excesso = soma_fixas + 150 - disponivel
             for c in sorted(fixas, key=lambda x: self.columnWidth(x), reverse=True):
                 if excesso <= 0:
                     break
-                reducao = min(excesso, max(0, self.columnWidth(c) - 40))
+                piso = pisos.get(c, 40)
+                reducao = min(excesso, max(0, self.columnWidth(c) - piso))
                 self.setColumnWidth(c, self.columnWidth(c) - reducao)
                 excesso -= reducao
 
@@ -317,7 +328,9 @@ class EditorItensVenda(QWidget):
         cab.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         cab.setSectionResizeMode(self._COL_DESC, QHeaderView.ResizeMode.Stretch)
         cab.setSectionResizeMode(self._COL_REM, QHeaderView.ResizeMode.Fixed)
-        self._tabela.setColumnWidth(self._COL_REM, 34)
+        # 40px: o botão de remover é 40x40 (alvo de toque) — em 34px ficava
+        # cortado ("meio ícone" na captura da homologação).
+        self._tabela.setColumnWidth(self._COL_REM, 40)
         self._tabela.setMinimumHeight(160)
         self._tabela.itemChanged.connect(self._linha_mudou)
         return self._tabela
@@ -890,13 +903,14 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         col_e.addWidget(self._itens_editor, 1)
         linha.addWidget(esquerda, 3)
 
-        # Coluna direita (340–380 px): campos roláveis + Total/ações FIXOS no
+        # Coluna direita (360–400 px): campos roláveis + Total/ações FIXOS no
         # rodapé do cartão — o painel inteiro nunca é cortado em 1024×768
-        # (revisão PDV P0#1).
+        # (revisão PDV P0#1). 360px de mínimo (0.6.31): em 340px, "Cartão de
+        # Crédito" caía sozinho na 2ª linha e PIX/Boleto/Fiado ~60px.
         direita = QWidget()
         direita.setObjectName("card")
-        direita.setMinimumWidth(340)
-        direita.setMaximumWidth(380)
+        direita.setMinimumWidth(360)
+        direita.setMaximumWidth(400)
         col_d = QVBoxLayout(direita)
         col_d.setContentsMargins(16, 14, 16, 14)
         col_d.setSpacing(10)
@@ -986,8 +1000,13 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         # Toggles ocupam a largura inteira: o FlowLayout reparte as 6 formas
         # entre linhas em vez de espremer duas colunas de 150 px.
         grade.addWidget(self._campo_forma, 2, 0, 1, 2)
+        # Parcelas/Troco na MESMA linha (0.6.31): Cartão de Crédito ocupava a
+        # linha inteira e o layout empurrava o Troco para a linha de baixo,
+        # desalinhando Valor recebido × Desconto. Oculto = lugar liberado.
         grade.addWidget(self._campo_parcelas, 3, 0)
         grade.addWidget(self._campo_troco, 3, 1)
+        # Valor recebido e Desconto ocupam LARGURAS IGUAIS (0.6.31): antes o
+        # CampoValor do Desconto esticava e o do Recebido encurtava.
         grade.addWidget(self._campo_recebido, 4, 0)
         grade.addWidget(self._campo_desconto, 4, 1)
         grade.setColumnStretch(0, 1)
@@ -1037,6 +1056,10 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
         col.addWidget(self._lbl_troco_rotulo)
         self._lbl_troco = QLabel("R$ 0,00")
         self._lbl_troco.setObjectName("valorDestaque")
+        # Alinhado à direita dentro da célula (0.6.31): o valor não fica mais
+        # flutuando no meio quando o Parcelas ocupa a outra coluna.
+        self._lbl_troco.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self._lbl_troco.setMinimumHeight(40)
         estado_sucesso(self._lbl_troco)
         col.addWidget(self._lbl_troco)
         return caixa

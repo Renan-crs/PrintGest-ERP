@@ -9,6 +9,36 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.31] - 2026-12-18 — PDV: colunas monetárias legíveis e pagamento alinhado
+
+### Corrigido
+
+- **Grade de itens sem valores elididos** (`0...`/`R...` na captura): as
+  colunas Unit./Desc./Total tinham largura congelada no `sizeHint` da
+  primeira linha ("0,00") na primeira passagem do `_limitar_colunas` e
+  nunca mais cresciam. Agora têm larguras-alvo fixas (44/56/104/104/120px —
+  "#" / Qtd / Unit. / Desc. / Total) que cabem "R$ 9.999,99"; a compressão
+  em janela estreita respeita pisos por coluna (96/84/84/48) em vez de
+  espremer tudo a 40px. A descrição continua absorvendo o restante.
+- **Botão remover inteiro**: coluna de remoção de 34px → **40px** (o botão
+  é 40×40; antes aparecia cortado, "meio ícone").
+- **Painel de pagamento mais largo** (mín. 340→360px, máx. 380→400px):
+  "Cartão de Crédito" não cai mais sozinho na segunda linha e
+  PIX/Boleto/Fiado ganham largura tocável.
+- **Troco alinhado**: valor do troco alinhado à direita na célula (não fica
+  flutuando no meio quando Parcelas ocupa a coluna vizinha) e altura mínima
+  de 40px como os demais campos.
+- **Valor recebido × Desconto com larguras iguais**: conferido 234×234px no
+  painel — antes os `CampoValor` vizinhos divergiam.
+
+### Validação (beta)
+
+- `test_venda_balcao_layout` verde (17 testes, 5 resoluções: sem rolagem
+  horizontal, soma das colunas ≤ viewport, toggles inteiros no painel);
+  captura offscreen 1920×1080 conferida (colunas
+  44/746/56/104/104/120/40; campos de valor simétricos). Os dois setups são
+  compilados no build desta versão.
+
 ## [0.6.30] - 2026-12-14 — Wizard do instalador limpo por papel
 
 ### Corrigido
