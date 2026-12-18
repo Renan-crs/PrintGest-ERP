@@ -60,6 +60,8 @@ def _receita_por_dia(
         )
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra em relatório.
+            OrdemServico.ativo.is_(True),
             OrdemServico.tipo == TipoOs.OS,
             ~OrdemServico.status.in_(_STATUS_OS_FORA),
             OrdemServico.data_emissao >= inicio,
@@ -130,6 +132,8 @@ def _clientes_agregados(db: Session, *, filial_id: int | None, dias: int) -> lis
         .outerjoin(Cliente, OrdemServico.cliente_id == Cliente.id)
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra em relatório.
+            OrdemServico.ativo.is_(True),
             OrdemServico.tipo == TipoOs.OS,
             ~OrdemServico.status.in_(_STATUS_OS_FORA),
             OrdemServico.data_emissao >= inicio,
@@ -187,6 +191,8 @@ def _query_servicos(db: Session, filial_id: int | None, dias: int):
         .outerjoin(Produto, OrdemServicoItem.produto_id == Produto.id)
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra em relatório.
+            OrdemServico.ativo.is_(True),
             ~OrdemServico.status.in_([StatusOs.CANCELADO, StatusOs.CONVERTIDO]),
             OrdemServico.data_emissao >= _inicio(dias),
         )
@@ -382,6 +388,8 @@ def vendas_do_dia(db: Session, *, filial_id: int | None, dia: date) -> dict:
         .outerjoin(Cliente, OrdemServico.cliente_id == Cliente.id)
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra em relatório.
+            OrdemServico.ativo.is_(True),
             OrdemServico.tipo == TipoOs.OS,
             ~OrdemServico.status.in_(_STATUS_OS_FORA),
             OrdemServico.data_emissao == dia,

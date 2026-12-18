@@ -685,6 +685,7 @@ def sincronizar_cartao_da_os(
     os_obj,
     usuario_id: int | None = None,
     origem_os_id: int | None = None,
+    arquivar: bool = False,
 ) -> Cartao | None:
     """RN2: espelha OS/orçamento no cartão vinculado (`ordem_servico_id` único).
 
@@ -701,6 +702,20 @@ def sincronizar_cartao_da_os(
         cartao = (
             db.query(Cartao).filter(Cartao.ordem_servico_id == origem_os_id).first()
         )
+    if arquivar:
+        # OS excluída (exclusão lógica, 0.6.32): o cartão do quadro sai de
+        # circulação; restaurar a OS reabre (o fluxo normal desarquiva).
+        if cartao is not None and not cartao.arquivado:
+            cartao.arquivado = True
+            cartao.versao += 1
+            _registrar_atividade(
+                db,
+                cartao.id,
+                usuario_id or os_obj.criado_por,
+                "arquivado",
+                {"origem": "os_exclusao", "ordem_servico_id": os_obj.id},
+            )
+        return cartao
     if status_txt == "convertido":
         return cartao
     if status_txt == "cancelado":

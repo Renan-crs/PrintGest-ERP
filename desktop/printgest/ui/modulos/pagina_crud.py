@@ -45,6 +45,17 @@ from printgest.ui.widgets import (
 )
 
 
+def rotular_sim_nao(caixa: QMessageBox) -> None:
+    """Rótulos PT-BR nos botões pergunta Sim/Não (Qt padrão exibe Yes/No)."""
+    for padrao, texto in (
+        (QMessageBox.StandardButton.Yes, "Sim"),
+        (QMessageBox.StandardButton.No, "Não"),
+    ):
+        botao = caixa.button(padrao)
+        if botao is not None:
+            botao.setText(texto)
+
+
 class PaginaCrud(QWidget):
     solicitado_detalhe = Signal(int)
     navegar_com_contexto = Signal(str, dict)
@@ -67,6 +78,10 @@ class PaginaCrud(QWidget):
     AVISO_LEITURA = "Modo leitura: consulta habilitada, escrita bloqueada."
     # Entidade usada no DELETE. Estoque aponta para `produtos` (soft delete).
     ENTIDADE_EXCLUIR: str | None = None
+    # Exclusão lógica com recuperação pelo suporte (0.6.32): filtro padrão
+    # "Excluídos" aparece quando o backend suporta `?excluidos=true` E a
+    # entidade tem rota de restaurar. Subclasses desligam onde não se aplica.
+    SUPORTA_EXCLUIDOS = False
     VAZIO = "Nenhum registro encontrado. Clique em {novo} (F6)."
     # Quando True, edição/novo ocupa a área inteira e a lista cede lugar
     # (útil para formulários complexos em 1024x768).
@@ -81,6 +96,8 @@ class PaginaCrud(QWidget):
         self._offset = 0
         self._seq = 0
         self._filtro = ""
+        # Lixeira do suporte (0.6.32): True = lista só excluídos (recuperáveis).
+        self._vendo_excluidos = False
         self._editando_id: int | None = None
         self._lista_secoes = self._secoes()
 
@@ -147,13 +164,25 @@ class PaginaCrud(QWidget):
         )
         novo, self._btn_novo = botao_com_atalho(self.ROTULO_NOVO, "F6", papel_novo)
         exp, self._btn_exportar = botao_com_atalho(self.ROTULO_EXPORTAR, "")
+        self._btn_excluidos = QPushButton("Excluídos (recuperar)")
+        self._btn_excluidos.setObjectName("btnExcluidos")
+        self._btn_excluidos.setCheckable(True)
+        self._btn_excluidos.setVisible(self.SUPORTA_EXCLUIDOS)
+        self._btn_excluidos.setToolTip(
+            "Lista dos registros excluídos — suporte pode recuperá-los"
+        )
+        self._btn_excluidos.clicked.connect(self._alternar_excluidos)
         self._btn_excluir = QPushButton("Excluir")
         self._btn_excluir.setObjectName("btnExcluir")
-        self._btn_excluir.setToolTip("Desativar o registro selecionado (Del)")
+        self._btn_excluir.setToolTip(
+            "Excluir o registro selecionado (Del) — sai das consultas; "
+            "o suporte pode recuperar"
+        )
         self._btn_excluir.setAccessibleName("Excluir registro")
         self._btn_excluir.setEnabled(False)
         layout.addWidget(novo)
         layout.addWidget(self._btn_excluir)
+        layout.addWidget(self._btn_excluidos)
         layout.addWidget(exp)
         self._btn_novo.clicked.connect(self._novo)
         self._btn_excluir.clicked.connect(self._excluir)
@@ -398,9 +427,25 @@ class PaginaCrud(QWidget):
 
         Recebe os `filtros` já resolvidos a partir de `CHAVE_FILTRO`/`_filtro`.
         """
+        if self._vendo_excluidos:
+            filtros = {**filtros, "excluidos": True}
         return self._api.listar_com_filtros(
             self.ENTIDADE, q=q, limit=LOTE, offset=offset, **filtros
         )
+
+    def _alternar_excluidos(self) -> None:
+        """Liga/desliga a visão da lixeira (0.6.32) e ajusta a ação principal."""
+        self._vendo_excluidos = self._btn_excluidos.isChecked()
+        self._btn_novo.setEnabled(not self._vendo_excluidos)
+        self._btn_excluir.setText("Recuperar" if self._vendo_excluidos else "Excluir")
+        self._btn_excluir.setToolTip(
+            "Recuperar o registro excluído selecionado (volta a aparecer)"
+            if self._vendo_excluidos
+            else "Excluir o registro selecionado (Del) — sai das consultas; "
+            "o suporte pode recuperar"
+        )
+        self._limpar_form()
+        self.recarregar(self._busca.texto(), 0)
 
     def _recebidos(self, q: str, offset: int, saida: dict) -> None:
         self._linhas = saida["data"]
@@ -421,12 +466,16 @@ class PaginaCrud(QWidget):
         if not dado:
             return
         self._btn_excluir.setEnabled(not self._modo_leitura)
+        if self._vendo_excluidos:
+            # Excluída não abre no formulário (detalhe responde 404); aqui
+            # só a ação de recuperar faz sentido.
+            return
         self._carregar_no_form(dado)
 
     # ------------------------------------------------------------- excluir
 
     def _excluir(self) -> None:
-        """Desativa o registro via DELETE (soft delete no backend)."""
+        """Exclui o registro via DELETE (exclusão lógica no backend, 0.6.32)."""
         if self._modo_leitura:
             return
         dado = self._tabela.objeto_selecionado() or {}
@@ -441,15 +490,52 @@ class PaginaCrud(QWidget):
         rotulo = str(
             dado.get(self.CAMPO_NOME) or dado.get("nome") or dado.get("id") or item_id
         )
-        resposta = QMessageBox.question(
-            self,
-            "Excluir registro",
-            f"Desativar “{rotulo}”?\n\n"
-            "O registro não será apagado — ele apenas deixa de aparecer "
-            "nas consultas e não pode ser usado em novas operações.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+        if self._vendo_excluidos:
+            resposta_rec = QMessageBox.question(
+                self,
+                "Recuperar registro",
+                f"Recuperar “{rotulo}”?\n\n"
+                "O registro volta a aparecer nas consultas e pode ser usado "
+                "novamente.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if resposta_rec != QMessageBox.StandardButton.Yes:
+                return
+            entidade_rec = self.ENTIDADE_EXCLUIR or self.ENTIDADE
+
+            def ok_rec(_saida) -> None:
+                self._limpar_form()
+                self.recarregar(self._busca.texto(), 0)
+                QMessageBox.information(
+                    self, "Recuperar registro", "Registro recuperado com sucesso."
+                )
+
+            def erro_rec(msg: str, status: int | None = None) -> None:
+                QMessageBox.warning(
+                    self,
+                    titulo_erro(status, msg, "Não foi possível recuperar"),
+                    mensagem_segura(msg),
+                )
+
+            tarefas.rodar(
+                lambda: self._api.restaurar(entidade_rec, item_id), ok_rec, erro_rec
+            )
+            return
+        pergunta = QMessageBox(self)
+        pergunta.setWindowTitle("Excluir registro")
+        pergunta.setIcon(QMessageBox.Icon.Question)
+        pergunta.setText(
+            f"Excluir “{rotulo}”?\n\n"
+            "O registro sai das consultas e não pode ser usado em novas "
+            "operações. Apenas o suporte pode recuperá-lo."
         )
+        pergunta.setStandardButtons(
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        pergunta.setDefaultButton(QMessageBox.StandardButton.No)
+        rotular_sim_nao(pergunta)
+        resposta = pergunta.exec()
         if resposta != QMessageBox.StandardButton.Yes:
             return
 
@@ -459,7 +545,7 @@ class PaginaCrud(QWidget):
             self._limpar_form()
             self.recarregar(self._busca.texto(), 0)
             QMessageBox.information(
-                self, "Excluir registro", "Registro desativado com sucesso."
+                self, "Excluir registro", "Registro excluído com sucesso."
             )
 
         def erro(msg: str, status: int | None = None) -> None:

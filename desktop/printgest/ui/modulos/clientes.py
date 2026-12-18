@@ -33,6 +33,7 @@ FILTROS = [("", "Todos"), ("pf", "Pessoa Física"), ("pj", "Pessoa Jurídica")]
 
 class PaginaClientes(PaginaCrud):
     ENTIDADE = ENTIDADE
+    SUPORTA_EXCLUIDOS = True  # lixeira + restaurar (0.6.32)
     ROTULO_PAGINA = "Cadastro de Clientes"
     ROTULO_NOVO = "Novo Cliente"
     GRUPO_LISTA = "REGISTROS DE BALCÃO E CONTRATOS"

@@ -60,8 +60,8 @@ from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import (
     ElideLabel,
     aplicar_estilo,
-    cor_tema,
     botao_com_atalho,
+    cor_tema,
     estado_atencao,
     estado_erro,
     estado_muted,
@@ -834,6 +834,9 @@ class DialogoTerceirizado(QDialog):
 
 class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
     ENTIDADE = "os"
+    # Exclusão lógica com recuperação (0.6.32): a lista tem a visão
+    # "Excluídos" e o suporte restaura pelo endpoint dedicado.
+    SUPORTA_EXCLUIDOS = True
     TIPO = "os"
     ROTULO_PAGINA = "Ordens de Serviço"
     ROTULO_NOVO = "Nova Ordem de Serviço"
@@ -1361,6 +1364,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             tipo=self.TIPO,
             atrasada=atrasada,
             entrega_hoje=entrega_hoje,
+            excluidas=True if self._vendo_excluidos else None,
             limit=LOTE,
             offset=offset,
         )
@@ -2004,6 +2008,11 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         self._erro_salvar(msg, status)
 
     def _cancelar_os(self) -> None:
+        """Cancela o FLUXO (status cancelado) — não é exclusão (0.6.32).
+
+        Excluir é o botão Excluir (exclusão lógica, recuperável pelo
+        suporte); cancelar mantém o registro visível no filtro Canceladas.
+        """
         dado = self._selecionado_ou_aviso(
             self.ROTULO_PAGINA, "Selecione um registro na lista."
         )
@@ -2012,8 +2021,9 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         resposta = QMessageBox.question(
             self,
             "Cancelar Projeto",
-            f"Cancelar permanentemente o projeto Nº {dado.get('numero')}?\n"
-            "Esta ação não pode ser desfeita.",
+            f"Cancelar o projeto Nº {dado.get('numero')}?\n"
+            "O registro continua no sistema (filtro Canceladas) e não pode "
+            "mais avançar de status.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -2021,7 +2031,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
             return
         item_id = dado["id"]
         tarefas.rodar(
-            lambda: self._api.excluir(self.ENTIDADE, item_id),
+            lambda: self._api.atualizar_status(item_id, "cancelado"),
             on_ok=lambda _out: self.recarregar(self._busca.texto()),
             on_erro=lambda msg, status=None: self._erro_salvar(msg, status),
         )

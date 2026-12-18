@@ -59,6 +59,8 @@ def _contar_os(db: Session, filial_id: int, status: StatusOs) -> int:
         db.query(func.count(OrdemServico.id))
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra nos KPIs.
+            OrdemServico.ativo.is_(True),
             OrdemServico.tipo == TipoOs.OS,
             OrdemServico.status == status,
         )
@@ -73,6 +75,8 @@ def _contar_orcamentos_aguardando_aprovacao(db: Session, filial_id: int) -> int:
         db.query(func.count(OrdemServico.id))
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra nos KPIs.
+            OrdemServico.ativo.is_(True),
             OrdemServico.tipo == TipoOs.ORCAMENTO,
             OrdemServico.status == StatusOs.AGUARDANDO_APROVACAO,
         )
@@ -137,6 +141,8 @@ def _contar_os_atrasadas(db: Session, filial_id: int, hoje: date) -> int:
         db.query(func.count(OrdemServico.id))
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra nos KPIs.
+            OrdemServico.ativo.is_(True),
             OrdemServico.tipo == TipoOs.OS,
             OrdemServico.data_previsao_entrega.is_not(None),
             OrdemServico.data_previsao_entrega < hoje,
@@ -164,6 +170,8 @@ def _vendas_no_dia(db: Session, filial_id: int, dia: date) -> tuple[int, Decimal
         db.query(func.count(OrdemServico.id))
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra nos KPIs.
+            OrdemServico.ativo.is_(True),
             OrdemServico.tipo == TipoOs.OS,
             ~OrdemServico.status.in_([StatusOs.CANCELADO, StatusOs.CONVERTIDO]),
             OrdemServico.data_emissao == dia,
@@ -265,6 +273,8 @@ def _entregas_do_dia(
         .options(joinedload(OrdemServico.cliente), selectinload(OrdemServico.itens))
         .filter(
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+            # Excluída (exclusão lógica, 0.6.32) não entra nos KPIs.
+            OrdemServico.ativo.is_(True),
             OrdemServico.tipo == TipoOs.OS,
             OrdemServico.data_previsao_entrega.is_not(None),
             OrdemServico.data_previsao_entrega <= hoje,

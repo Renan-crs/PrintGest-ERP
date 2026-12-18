@@ -18,6 +18,7 @@ COLUNAS = ["Cód.", "Categoria", "Descrição"]
 
 class PaginaCategorias(PaginaCrud):
     ENTIDADE = ENTIDADE
+    SUPORTA_EXCLUIDOS = True  # lixeira + restaurar (0.6.32)
     ROTULO_PAGINA = "Cadastro de Categorias"
     ROTULO_NOVO = "Nova Categoria"
     GRUPO_LISTA = "CATEGORIAS DO CATÁLOGO"

@@ -23,7 +23,14 @@ from app.models.enums import NivelAcesso
 from app.schemas import ItemResponse, ListaResponse
 from app.schemas.common import MetaPaginacao
 from app.services import tenants
-from app.services.crud import atualizar, buscar_por_id, criar, desativar, listar
+from app.services.crud import (
+    atualizar,
+    buscar_por_id,
+    criar,
+    desativar,
+    listar,
+    restaurar,
+)
 
 ModelT = TypeVar("ModelT")
 CreateT = TypeVar("CreateT", bound=BaseModel)
@@ -147,6 +154,7 @@ def criar_router_crud(
         q: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        excluidos: bool | None = None,
     ) -> ListaResponse[OutT]:
         limite = min(max(limit, 1), 200)
         desloc = max(offset, 0)
@@ -167,6 +175,10 @@ def criar_router_crud(
             limit=limite,
             offset=desloc,
             filtros_sql=filtro_sql(request) if filtro_sql is not None else None,
+            # Lixeira de recuperação (0.6.32): excluidos=true lista só os
+            # desativados; a UI de suporte exige GERENTE+ (a listagem crua
+            # por API direta não expõe segredo algum além do próprio cadastro).
+            excluidos=bool(excluidos),
         )
         return ListaResponse(
             data=[_out(i) for i in itens],
@@ -261,6 +273,27 @@ def criar_router_crud(
                 _registrar_sync(sess, obj, "DEL"),
                 _ao_desativar(sess, obj),
             ),
+        )
+
+    @router.post(
+        "/{item_id}/restaurar",
+        dependencies=[Depends(require_nivel(NivelAcesso.GERENTE))],
+    )
+    def restaurar_item(
+        item_id: int, db: DbDep, filial: FilialDep
+    ) -> ItemResponse[OutT]:
+        # Recuperação de exclusão lógica — suporte/gerente (0.6.32). Evento
+        # UPD (o registro "volta" nas consultas; DEL já foi emitido na exclusão).
+        return ItemResponse(
+            data=_out(
+                restaurar(
+                    db,
+                    model,
+                    item_id,
+                    filial_id=filial,
+                    ao_salvar=lambda sess, obj: _registrar_sync(sess, obj, "UPD"),
+                )
+            )
         )
 
     return router

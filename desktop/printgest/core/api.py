@@ -243,6 +243,7 @@ class Api:
         tipo: str | None = None,
         atrasada: bool | None = None,
         entrega_hoje: bool | None = None,
+        excluidas: bool | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> dict:
@@ -253,9 +254,14 @@ class Api:
             tipo=tipo,
             atrasada=atrasada,
             entrega_hoje=entrega_hoje,
+            excluidas=excluidas,
             limit=limit,
             offset=offset,
         )
+
+    def restaurar(self, entidade: str, item_id: int) -> dict:
+        """Recupera registro excluído (exclusão lógica) — suporte/gerente."""
+        return self._post(f"/v1/{entidade}/{item_id}/restaurar", {}, self._token)
 
     def listar_vendas(
         self,

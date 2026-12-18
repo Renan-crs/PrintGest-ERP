@@ -56,12 +56,17 @@ def _sincronizar_quadro(
     usuario_id: int | None = None,
     *,
     origem_os_id: int | None = None,
+    arquivar: bool = False,
 ) -> None:
     """RN2: espelha a OS no quadro de Projetos (import local evita ciclo)."""
     from app.services import projetos_service
 
     projetos_service.sincronizar_cartao_da_os(
-        db, os_obj=os_obj, usuario_id=usuario_id, origem_os_id=origem_os_id
+        db,
+        os_obj=os_obj,
+        usuario_id=usuario_id,
+        origem_os_id=origem_os_id,
+        arquivar=arquivar,
     )
 
 
@@ -335,7 +340,8 @@ def _para_out(os: OrdemServico) -> OsOut:
     return OsOut.model_validate(dados)
 
 
-def buscar(db: Session, os_id: int, *, filial_id: int) -> OrdemServico:
+def _carregar(db: Session, os_id: int, *, filial_id: int) -> OrdemServico:
+    """Carrega SEM filtro de exclusão (restaurar/excluir precisam ver)."""
     os_obj = (
         db.query(OrdemServico)
         .options(
@@ -352,6 +358,17 @@ def buscar(db: Session, os_id: int, *, filial_id: int) -> OrdemServico:
         .first()
     )
     if not os_obj:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ordem de serviço não encontrada.",
+        )
+    return os_obj
+
+
+def buscar(db: Session, os_id: int, *, filial_id: int) -> OrdemServico:
+    """Detalhe/edição: OS excluída (ativo=false) é invisível — 404 (0.6.32)."""
+    os_obj = _carregar(db, os_id, filial_id=filial_id)
+    if not os_obj.ativo:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Ordem de serviço não encontrada.",
@@ -1043,13 +1060,29 @@ def criar_refacao(
     return _para_out(nova)
 
 
-def cancelar(db: Session, *, filial_id: int, os_id: int) -> None:
-    os_obj = buscar(db, os_id, filial_id=filial_id)
-    if os_obj.status in (StatusOs.ENTREGUE, StatusOs.CANCELADO, StatusOs.CONVERTIDO):
+def excluir(db: Session, *, filial_id: int, os_id: int) -> None:
+    """Exclusão lógica (0.6.32): desativa; some do sistema, volta com restaurar.
+
+    É o que a UI apresenta como "excluir" (botão Excluir das telas de OS)
+    — distinto de CANCELAR o fluxo (status=cancelado, via PATCH status,
+    que continua visível/filtrável).
+    """
+    os_obj = buscar(db, os_id, filial_id=filial_id)  # excluída → 404
+    os_obj.ativo = False
+    _sincronizar_quadro(db, os_obj, os_obj.criado_por, arquivar=True)
+    db.commit()
+
+
+def restaurar(db: Session, *, filial_id: int, os_id: int) -> OrdemServico:
+    """Recupera uma OS excluída (suporte/gerente — endpoint dedicado)."""
+    os_obj = _carregar(db, os_id, filial_id=filial_id)
+    if os_obj.ativo:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Registro {os_obj.status.value} não pode ser cancelado.",
+            detail="Ordem de serviço não está excluída.",
         )
-    os_obj.status = StatusOs.CANCELADO
+    os_obj.ativo = True
     _sincronizar_quadro(db, os_obj, os_obj.criado_por)
     db.commit()
+    db.refresh(os_obj)
+    return os_obj

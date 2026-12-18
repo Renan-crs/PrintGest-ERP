@@ -9,6 +9,43 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.32] - 2026-12-18 — Exclusão com apresentação de exclusão e recuperação pelo suporte
+
+### Alterado
+
+- **Exclusão é exclusão na UI, desativação no banco**: o diálogo deixa de
+  dizer "Desativar" — pergunta **“Excluir ‘X’?”** (O registro sai das
+  consultas… apenas o suporte pode recuperá-lo), com botões **Sim/Não**
+  (antes Yes/No em inglês), e o retorno é “Registro excluído com sucesso”.
+- **OS/orçamento ganharam exclusão lógica própria** (`ordem_servico.ativo`
+  + migração `e9a1b2c3d4e5`): `DELETE /v1/os/{id}` não é mais cancelamento
+  nem apagamento físico — a OS some da lista, detalhe e edição (404) e da
+  conversão/repetição/refação/arte; `POST /v1/os/{id}/restaurar` (gerente+)
+  recupera. A lista aceita `?excluidas=true` para a visão de recuperação.
+- **Cancelar ≠ excluir**: o botão F8 “Cancelar Projeto” volta a cancelar o
+  fluxo (`PATCH status=cancelado`, registro visível no filtro Canceladas) em
+  vez de chamar o DELETE.
+- **Agendamento**: `DELETE` agora desativa (antes apagava de vez) e
+  `POST /v1/agendamento/{id}/restaurar` recupera; lista aceita
+  `?excluidos=true`.
+- **Cadastros do CRUD genérico** (clientes, fornecedores, produtos,
+  serviços, categorias, plano de contas…): `GET ?excluidos=true` lista a
+  lixeira e `POST /v1/{entidade}/{id}/restaurar` (gerente+) recupera. A
+  busca/listagem padrão continua só com ativos.
+- **Desktop**: tela de OS e dos cadastros acima ganharam a visão
+  **“Excluídos (recuperar)”** — nela o botão de ação vira **Recuperar** e a
+  linha não abre no formulário (excluída é invisível ao detalhe).
+
+### Validação
+
+- Backend: ruff + mypy verdes nos arquivos alterados; testes atualizados
+  para o novo contrato (`test_os`: cancelar via PATCH, exclusão lógica
+  invisível e recuperável, entregue excluível; `test_cadastros`: lixeira e
+  restauração de cliente) — a suíte completa roda no CI com PostgreSQL.
+- Desktop: 73 testes verdes (clientes/produtos/agendamento/cotações);
+  `test_os.py` não roda neste ambiente (aborta no Qt offscreen também no
+  HEAD sem mudanças — problema pré-existente do ambiente).
+
 ## [0.6.31] - 2026-12-18 — PDV: colunas monetárias legíveis e pagamento alinhado
 
 ### Corrigido

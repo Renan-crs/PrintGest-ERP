@@ -17,7 +17,7 @@ from app.models.movimento import Agendamento, OrdemServico
 from app.services import tenants
 
 
-def _base(db: Session, filial_id: int):
+def _base(db: Session, filial_id: int, *, excluidos: bool = False):
     return (
         db.query(
             Agendamento,
@@ -26,7 +26,12 @@ def _base(db: Session, filial_id: int):
         )
         .outerjoin(OrdemServico, Agendamento.ordem_servico_id == OrdemServico.id)
         .outerjoin(Cliente, OrdemServico.cliente_id == Cliente.id)
-        .filter(tenants.criterio_filial(db, Agendamento.filial_id, filial_id))
+        .filter(
+            tenants.criterio_filial(db, Agendamento.filial_id, filial_id),
+            # Exclusão lógica (0.6.32): padrão só ativos; excluidos=True é a
+            # lixeira do suporte.
+            Agendamento.ativo.is_(excluidos),
+        )
     )
 
 
@@ -38,15 +43,9 @@ def _item(ag: Agendamento, os_numero: int | None, cliente_nome: str | None) -> d
 
 
 def _buscar(db: Session, filial_id: int, item_id: int) -> Agendamento:
-    ag = (
-        db.query(Agendamento)
-        .filter(
-            Agendamento.id == item_id,
-            tenants.criterio_filial(db, Agendamento.filial_id, filial_id),
-        )
-        .first()
-    )
-    if ag is None:
+    """Busca de detalhe/edição: excluído é invisível — 404 (0.6.32)."""
+    ag = _carregar(db, filial_id, item_id)
+    if not ag.ativo:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Agendamento não encontrado.",
@@ -62,10 +61,11 @@ def listar(
     fim=None,
     tipo=None,
     status=None,
+    excluidos: bool = False,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[dict], int]:
-    query = _base(db, filial_id)
+    query = _base(db, filial_id, excluidos=excluidos)
     if inicio is not None:
         # Evento começa antes do fim da janela (ou não tem fim definido).
         query = query.filter(
@@ -130,6 +130,39 @@ def concluir(db: Session, *, filial_id: int, item_id: int) -> dict:
 
 
 def remover(db: Session, *, filial_id: int, item_id: int) -> None:
+    """Exclusão lógica (0.6.32): oculta o compromisso; `restaurar` recupera."""
     ag = _buscar(db, filial_id, item_id)
-    db.delete(ag)
+    ag.ativo = False
     db.commit()
+
+
+def restaurar(db: Session, *, filial_id: int, item_id: int) -> dict:
+    """Recuperação de exclusão lógica (suporte/gerente — endpoint dedicado)."""
+    ag = _carregar(db, filial_id, item_id)
+    if ag.ativo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Compromisso não está excluído.",
+        )
+    ag.ativo = True
+    db.commit()
+    db.refresh(ag)
+    return obter(db, filial_id=filial_id, item_id=ag.id)
+
+
+def _carregar(db: Session, filial_id: int, item_id: int):
+    """Busca SEM filtro de ativo (excluir/restaurar precisam enxergar)."""
+    ag = (
+        db.query(Agendamento)
+        .filter(
+            Agendamento.id == item_id,
+            tenants.criterio_filial(db, Agendamento.filial_id, filial_id),
+        )
+        .first()
+    )
+    if not ag:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Compromisso não encontrado.",
+        )
+    return ag

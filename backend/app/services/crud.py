@@ -32,14 +32,24 @@ def _escopo_filial(db: Session, model: type[ModelT], filial_id: int | None) -> A
     return tenants.criterio_filial(db, model.filial_id, filial_id)
 
 
-def _pagina(db: Session, model: type[ModelT], *, filial_id: int | None = None) -> Any:
-    """Query base: apenas registros ativos da filial efetiva (D5: multiprovisão por filial)."""
+def _pagina(
+    db: Session,
+    model: type[ModelT],
+    *,
+    filial_id: int | None = None,
+    excluidos: bool = False,
+) -> Any:
+    """Query base: registros ativos da filial efetiva (D5: multiprovisão por filial).
+
+    `excluidos=True` (suporte/gerente, 0.6.32): devolve só os excluídos
+    (ativo=false) — a "lixeira" de recuperação. Sem o flag, só ativos.
+    """
     query = db.query(model)
     escopo = _escopo_filial(db, model, filial_id)
     if escopo is not None:
         query = query.filter(escopo)
     if hasattr(model, "ativo"):
-        query = query.filter(model.ativo.is_(True))
+        query = query.filter(model.ativo.is_(not excluidos))
     return query
 
 
@@ -54,8 +64,9 @@ def listar(
     limit: int = 50,
     offset: int = 0,
     filtros_sql: list | None = None,
+    excluidos: bool = False,
 ) -> tuple[list[ModelT], int]:
-    query = _pagina(db, model, filial_id=filial_id)
+    query = _pagina(db, model, filial_id=filial_id, excluidos=excluidos)
     for campo, valor in (filtros or {}).items():
         if hasattr(model, campo):
             query = query.filter(getattr(model, campo) == valor)
@@ -199,3 +210,44 @@ def desativar(
     if ao_salvar is not None:
         ao_salvar(db, item)
     db.commit()
+
+
+def restaurar(
+    db: Session,
+    model: type[ModelT],
+    item_id: int,
+    *,
+    filial_id: int | None = None,
+    ao_salvar: Callable[[Session, ModelT], None] | None = None,
+) -> ModelT:
+    """Recupera exclusão lógica (0.6.32 — suporte/gerente).
+
+    Inverso exato de `desativar`: só vale para registro EXCLUÍDO
+    (ativo=false); ativo → 400. O chamador registra o evento de sync.
+    """
+    query = db.query(model).filter(model.id == item_id)
+    escopo = _escopo_filial(db, model, filial_id)
+    if escopo is not None:
+        query = query.filter(escopo)
+    item = query.first()
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Registro não encontrado.",
+        )
+    if not hasattr(item, "ativo"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este registro não usa exclusão lógica.",
+        )
+    if item.ativo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Registro não está excluído.",
+        )
+    item.ativo = True
+    if ao_salvar is not None:
+        ao_salvar(db, item)
+    db.commit()
+    db.refresh(item)
+    return item

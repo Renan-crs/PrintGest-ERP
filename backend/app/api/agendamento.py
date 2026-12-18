@@ -34,6 +34,8 @@ def listar(
     fim: datetime | None = Query(default=None, description="Fim da janela (ISO)"),
     tipo: TipoAgenda | None = None,
     status: StatusAgenda | None = None,
+    # Exclusão lógica (0.6.32): excluidos=true lista só os desativados (lixeira).
+    excluidos: bool | None = None,
     limit: int = Query(default=200, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ):
@@ -44,6 +46,7 @@ def listar(
         fim=fim,
         tipo=tipo,
         status=status,
+        excluidos=bool(excluidos),
         limit=limit,
         offset=offset,
     )
@@ -102,7 +105,19 @@ def concluir(item_id: int, db: DbDep, filial: FilialDep):
 
 @router.delete("/{item_id}", status_code=204)
 def remover(item_id: int, db: DbDep, filial: FilialDep):
+    # Exclusão lógica (0.6.32): apresenta "excluir"; no banco, só desativa.
     agendamento_service.remover(db, filial_id=filial, item_id=item_id)
+
+
+@router.post(
+    "/{item_id}/restaurar",
+    response_model=ItemResponse[AgendamentoOut],
+    dependencies=[Depends(require_nivel(NivelAcesso.GERENTE))],
+)
+def restaurar(item_id: int, db: DbDep, filial: FilialDep):
+    return ItemResponse(
+        data=agendamento_service.restaurar(db, filial_id=filial, item_id=item_id)
+    )
 
 
 def registrar(api: APIRouter) -> None:

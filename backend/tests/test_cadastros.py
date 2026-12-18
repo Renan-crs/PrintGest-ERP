@@ -127,6 +127,18 @@ def test_cliente_update_parcial_soft_delete(client, admin_token):
     )
     assert all(c["nome_razao"] != "Editar e Remover" for c in resp.json()["data"])
 
+    # 0.6.32: exclusão lógica recuperável pelo suporte (lixeira + restaurar).
+    caixa = client.get(
+        "/v1/clientes?excluidos=true", headers=auth(client, admin_token)
+    ).json()["data"]
+    assert any(c["id"] == cli_id for c in caixa)
+    resp = client.post(
+        f"/v1/clientes/{cli_id}/restaurar", headers=auth(client, admin_token)
+    )
+    assert resp.status_code == 200, resp.text
+    resp = client.get(f"/v1/clientes/{cli_id}", headers=auth(client, admin_token))
+    assert resp.status_code == 200
+
 
 def test_clientes_obrigatorio_nome(client, admin_token):
     resp = client.post(

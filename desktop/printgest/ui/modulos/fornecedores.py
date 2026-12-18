@@ -39,6 +39,7 @@ COLUNAS = [
 
 class PaginaFornecedores(PaginaCrud):
     ENTIDADE = ENTIDADE
+    SUPORTA_EXCLUIDOS = True  # lixeira + restaurar (0.6.32)
     ROTULO_PAGINA = "Cadastro de Fornecedores"
     ROTULO_NOVO = "Novo Fornecedor"
     GRUPO_LISTA = "FORNECEDORES E LINHAS DE INSUMO"

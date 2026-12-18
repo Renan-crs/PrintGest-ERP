@@ -37,6 +37,7 @@ _TIPOS = [("produto", "Produto"), ("servico", "Serviço")]
 
 class PaginaProdutos(PaginaCrud):
     ENTIDADE = ENTIDADE
+    SUPORTA_EXCLUIDOS = True  # lixeira + restaurar (0.6.32; herda em Serviços)
     ROTULO_PAGINA = "Cadastro de Produtos & Serviços"
     ROTULO_NOVO = "Novo Produto / Serviço"
     GRUPO_LISTA = "CATÁLOGO DE PRODUTOS E SERVIÇOS"

@@ -57,6 +57,9 @@ def listar(
     q: str | None = None,
     atrasada: bool | None = None,
     entrega_hoje: bool | None = None,
+    # Exclusão lógica (0.6.32): padrão só ativas; `excluidas=true` lista as
+    # excluídas para recuperação pelo suporte (GERENTE+ na tela).
+    excluidas: bool | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> ListaResponse[OsOut]:
@@ -66,7 +69,8 @@ def listar(
     desloc = max(offset, 0)
     hoje = date.today()
     base = db.query(OrdemServico).filter(
-        tenants.criterio_filial(db, OrdemServico.filial_id, filial)
+        tenants.criterio_filial(db, OrdemServico.filial_id, filial),
+        OrdemServico.ativo.is_(bool(excluidas)),
     )
     if status:
         base = base.filter(OrdemServico.status == status)
@@ -131,8 +135,24 @@ def atualizar(
 
 
 @router.delete("/{os_id}", status_code=204)
-def cancelar(os_id: int, db: DbDep, filial: FilialDep) -> None:
-    os_service.cancelar(db, filial_id=filial, os_id=os_id)
+def excluir(os_id: int, db: DbDep, filial: FilialDep) -> None:
+    # Exclusão lógica (0.6.32): apresenta "excluir" na UI; no banco, só
+    # desativa (o suporte recupera com POST .../restaurar). Cancelar o
+    # fluxo da OS segue existindo via PATCH .../status (status=cancelado).
+    os_service.excluir(db, filial_id=filial, os_id=os_id)
+
+
+@router.post(
+    "/{os_id}/restaurar",
+    dependencies=[Depends(require_nivel(NivelAcesso.GERENTE))],
+)
+def restaurar(os_id: int, db: DbDep, filial: FilialDep) -> ItemResponse[OsOut]:
+    # Recuperação de exclusão lógica — suporte/gerente (0.6.32).
+    return ItemResponse(
+        data=os_service._para_out(
+            os_service.restaurar(db, filial_id=filial, os_id=os_id)
+        )
+    )
 
 
 @router.post("/{os_id}/converter")

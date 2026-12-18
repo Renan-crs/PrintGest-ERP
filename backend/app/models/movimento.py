@@ -117,6 +117,11 @@ class OrdemServico(Base):
     )
     refacao_custo: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     observacoes: Mapped[str | None] = mapped_column(Text)
+    # Exclusão lógica (0.6.32): o DELETE da UI apresenta "excluir", o banco
+    # só desativa. Excluída some de lista/detalhe/edição e volta com ele.
+    ativo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
     criado_por: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -670,6 +675,10 @@ class Agendamento(Base):
         BigInteger, ForeignKey("ordem_servico.id")
     )
     usuario_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("usuario.id"))
+    # Exclusão lógica (0.6.32): DELETE desativa; restaurar recupera.
+    ativo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

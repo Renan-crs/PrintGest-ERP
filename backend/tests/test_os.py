@@ -314,25 +314,74 @@ def test_transicao_invalida_400(client, admin_token):
     assert resp.status_code == 400
 
 
-def test_cancelar_os(client, admin_token):
+def test_cancelar_os_e_excluir_sao_acoes_DISTINTAS(client, admin_token):
+    """0.6.32: PATCH status cancelado mantém o registro; DELETE o exclui."""
     cliente = _criar_cliente(client, admin_token)
     os_data = client.post(
         "/v1/os", headers=auth(client, admin_token), json=_min_payload(cliente)
     ).json()["data"]
 
-    resp = client.delete(f"/v1/os/{os_data['id']}", headers=auth(client, admin_token))
-    assert resp.status_code == 204
-
-    # confere o status por GET (DELETE é no content)
+    # Cancelar o FLUXO: continua no sistema, visível no filtro Canceladas.
+    resp = client.patch(
+        f"/v1/os/{os_data['id']}/status",
+        headers=auth(client, admin_token),
+        json={"status": "cancelado"},
+    )
+    assert resp.status_code == 200, resp.text
     resp = client.get(f"/v1/os/{os_data['id']}", headers=auth(client, admin_token))
     assert resp.json()["data"]["status"] == "cancelado"
 
-    # não cancela duas vezes
+    # Excluir: sai do sistema (exclusão lógica), recuperável pelo suporte.
     resp = client.delete(f"/v1/os/{os_data['id']}", headers=auth(client, admin_token))
+    assert resp.status_code == 204
+    resp = client.get(f"/v1/os/{os_data['id']}", headers=auth(client, admin_token))
+    assert resp.status_code == 404
+    # Excluir de novo: já não está no sistema.
+    resp = client.delete(f"/v1/os/{os_data['id']}", headers=auth(client, admin_token))
+    assert resp.status_code == 404
+
+
+def test_os_excluida_indisponivel_mas_recuperavel(client, admin_token):
+    """Exclusão lógica: some da lista/detalhe/edição, fica na lixeira, volta."""
+    cliente = _criar_cliente(client, admin_token)
+    os_data = client.post(
+        "/v1/os", headers=auth(client, admin_token), json=_min_payload(cliente)
+    ).json()["data"]
+    os_id = os_data["id"]
+
+    assert (
+        client.delete(f"/v1/os/{os_id}", headers=auth(client, admin_token)).status_code
+        == 204
+    )
+    # Some das consultas normais e não pode ser editada.
+    ids = [
+        o["id"]
+        for o in client.get("/v1/os", headers=auth(client, admin_token)).json()["data"]
+    ]
+    assert os_id not in ids
+    resp = client.put(
+        f"/v1/os/{os_id}",
+        headers=auth(client, admin_token),
+        json={"observacoes": "tentativa em excluída"},
+    )
+    assert resp.status_code == 404
+
+    # O registro continua no banco: listável na lixeira e recuperável.
+    lixeira = client.get(
+        "/v1/os?excluidas=true", headers=auth(client, admin_token)
+    ).json()["data"]
+    assert os_id in [o["id"] for o in lixeira]
+    resp = client.post(f"/v1/os/{os_id}/restaurar", headers=auth(client, admin_token))
+    assert resp.status_code == 200, resp.text
+    resp = client.get(f"/v1/os/{os_id}", headers=auth(client, admin_token))
+    assert resp.status_code == 200
+
+    # Restaurar de novo (já ativa) é recusado.
+    resp = client.post(f"/v1/os/{os_id}/restaurar", headers=auth(client, admin_token))
     assert resp.status_code == 400
 
 
-def test_entregue_nao_cancela_400(client, admin_token):
+def test_entregue_nao_cancela_mas_pode_excluir(client, admin_token):
     cliente = _criar_cliente(client, admin_token)
     os_data = client.post(
         "/v1/os", headers=auth(client, admin_token), json=_min_payload(cliente)
@@ -345,8 +394,16 @@ def test_entregue_nao_cancela_400(client, admin_token):
             json={"status": s},
         )
         assert resp.status_code == 200, resp.text
-    resp = client.delete(f"/v1/os/{os_data['id']}", headers=auth(client, admin_token))
+    # Entregue é terminal no FLUXO (não cancela)...
+    resp = client.patch(
+        f"/v1/os/{os_data['id']}/status",
+        headers=auth(client, admin_token),
+        json={"status": "cancelado"},
+    )
     assert resp.status_code == 400
+    # ...mas a exclusão lógica vale para qualquer status (recuperável).
+    resp = client.delete(f"/v1/os/{os_data['id']}", headers=auth(client, admin_token))
+    assert resp.status_code == 204
 
 
 def test_os_lista_filtro_status(client, admin_token):
