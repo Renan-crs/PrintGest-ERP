@@ -437,14 +437,14 @@ def repetir_pedido(
     body: RepetirIn | None = None,
 ) -> ItemResponse[OsOut]:
     """Repete um pedido: nova O.S./orçamento com os mesmos itens e arte aprovada."""
-    tipo = body.tipo if body else None
     return ItemResponse(
         data=os_service.repetir_pedido(
             db,
             filial_id=filial,
             os_id=os_id,
             usuario_id=usuario.id,
-            tipo=tipo,
+            tipo=body.tipo if body else None,
+            pagamento_confirmado=body.pagamento_confirmado if body else False,
         )
     )
 

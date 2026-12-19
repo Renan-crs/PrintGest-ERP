@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.deps import DbDep, FilialDep, UsuarioDep, require_nivel
@@ -126,6 +127,33 @@ def criar_ficha(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Serviço não pode controlar estoque.",
         )
+    # 0.6.35: duas fichas vigentes do MESMO produto+insumo dobram custo e
+    # consumo previsto (cada uma soma). Rejeita sobreposição de vigência.
+    inicio_novo = body.vigencia_inicio or datetime.now(UTC)
+    sobrepostas = (
+        db.query(FichaConsumo.id)
+        .filter(
+            FichaConsumo.filial_id == produto.filial_id,
+            FichaConsumo.produto_id == produto.id,
+            FichaConsumo.insumo_id == insumo.id,
+            or_(
+                FichaConsumo.vigencia_fim.is_(None),
+                FichaConsumo.vigencia_fim > inicio_novo,
+            ),
+        )
+    )
+    if body.vigencia_fim is not None:
+        sobrepostas = sobrepostas.filter(
+            FichaConsumo.vigencia_inicio < body.vigencia_fim
+        )
+    if sobrepostas.first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Já existe ficha de consumo vigente para este produto e insumo. "
+                "Encerre a ficha atual antes de criar outra."
+            ),
+        )
     ficha = FichaConsumo(
         uuid=str(uuid.uuid4()),
         # A ficha de consumo pertence ao PRODUTO que está sendo produzido
@@ -165,6 +193,13 @@ def encerrar_ficha(
     if ficha is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Ficha não encontrada."
+        )
+    if ficha.vigencia_fim is not None:
+        # 0.6.35: encerrar de novo empurraria o fim da vigência para agora
+        # (uma ficha já vencida voltaria a valer).
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ficha já encerrada.",
         )
     ficha.vigencia_fim = datetime.now(UTC)
     db.commit()

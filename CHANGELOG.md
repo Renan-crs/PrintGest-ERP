@@ -9,6 +9,48 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.35] - 2026-12-19 — Pendências do CHANGELOG revisadas (OS, fichas, repetição)
+
+### Corrigido
+
+- **Fichas de consumo duplicadas**: criar ficha com vigência sobreposta para o
+  mesmo produto+insumo é recusado (409) — cada ficha vigente somava custo e
+  consumo previsto em dobro. Encerrar ficha já encerrada é recusado (400):
+  antes o encerramento regravava `vigencia_fim` para agora e uma ficha
+  vencida voltava a valer.
+- **Repetir pedido preserva cliente avulso e sinal**: a OS repetida copia
+  `cliente_nome_avulso`, `valor_sinal` e `forma_sinal` da origem (antes
+  nascia sem cliente quando a origem era avulsa) e `RepetirIn` aceita
+  `pagamento_confirmado`, com o mesmo tratamento de adiantamento/saldo da
+  criação.
+- **Edição de OS não apaga histórico de produção**: o PUT recusa remover
+  item que tem consumo baixado (`os_item_consumo.baixado_em`) ou
+  terceirização registrada — o cascade apagaria esse histórico sem estorno.
+- **Conversão orçamento→OS copia `preco_snapshot`**: a OS convertida mantém
+  a explicação da regra de preço aplicada no orçamento (as cotações seguem no
+  orçamento de propósito, como histórico de auditoria).
+
+### Pendências revisadas (lista "Conhecido" do 0.6.33)
+
+- **Resolvidas aqui**: fichas duplicadas; repetir perdendo avulso/sinal;
+  remoção de itens executados no PUT; snapshot na conversão.
+- **Seguem abertas (dependem de regra de negócio ou desenho novo)**:
+  `PATCH status` não estorna caixa/estoque/pedido de compra ao cancelar e
+  aceita saltos de etapa; a arte altera status por fora do PATCH; link
+  público de arte não tem consumo/revogação e sobrevive à exclusão da OS;
+  ciclo do pedido de compra (recebimento → terceirizado) não fecha; cotações
+  ainda selecionáveis em OS finalizada e o rastreio terceirizado não muda ao
+  trocar a cotação; upload de arte lê o arquivo inteiro antes de validar o
+  tamanho; PUT ainda edita cabeçalho de OS em produção/pronta; no desktop,
+  F8/F7/F11 são dica visual e a grade usa fatores fixos para terceirizado.
+
+### Validação
+
+- Backend: ruff + mypy verdes; testes novos seguindo o padrão da suíte
+  (`test_producao`: ficha duplicada 409 e encerrar duas vezes 400;
+  `test_os`: repetir preserva avulso) — execução completa no CI com
+  PostgreSQL. Import smoke dos módulos alterados OK.
+
 ## [0.6.34] - 2026-12-19 — Versionamento SemVer 2.0.0 completo (pré-release no pipeline)
 
 ### Alterado

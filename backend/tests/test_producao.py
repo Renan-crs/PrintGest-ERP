@@ -137,6 +137,43 @@ def test_criar_ficha_e_consultar_custo(client, admin_token):
     assert dados["consumo_previsto"][0]["insumo_id"] == insumo["id"]
 
 
+def test_ficha_duplicada_vigente_e_rejeitada(client, admin_token):
+    """0.6.35: duas fichas vigentes do mesmo produto+insumo dobram o custo."""
+    servico = _produto(client, admin_token, tipo="servico", controla=False)
+    insumo = _produto(client, admin_token)
+    _ficha(client, admin_token, servico["id"], insumo["id"])
+    resp = client.post(
+        "/v1/producao/fichas",
+        headers=auth(client, admin_token),
+        json={
+            "produto_id": servico["id"],
+            "insumo_id": insumo["id"],
+            "quantidade_por_unidade": "1",
+        },
+    )
+    assert resp.status_code == 409, resp.text
+    assert "vigente" in resp.json()["detail"]
+
+
+def test_encerrar_ficha_duas_vezes_e_rejeitado(client, admin_token):
+    """0.6.35: encerrar de novo empurraria o fim da vigência para agora."""
+    servico = _produto(client, admin_token, tipo="servico", controla=False)
+    insumo = _produto(client, admin_token)
+    ficha = _ficha(client, admin_token, servico["id"], insumo["id"])
+    primeira = client.post(
+        f"/v1/producao/fichas/{ficha['id']}/encerrar",
+        headers=auth(client, admin_token),
+    )
+    assert primeira.status_code == 200, primeira.text
+    segunda = client.post(
+        f"/v1/producao/fichas/{ficha['id']}/encerrar",
+        headers=auth(client, admin_token),
+    )
+    assert segunda.status_code == 400, segunda.text
+    # Depois de encerrada, uma nova ficha do mesmo par é permitida.
+    _ficha(client, admin_token, servico["id"], insumo["id"])
+
+
 def test_ficha_rejeita_insumo_servico(client, admin_token):
     servico = _produto(client, admin_token, tipo="servico", controla=False)
     insumo_servico = _produto(client, admin_token, tipo="servico", controla=False)

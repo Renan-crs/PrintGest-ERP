@@ -127,6 +127,9 @@ class RepetirIn(BaseModel):
     """
 
     tipo: TipoOs | None = None
+    # Mesma confirmação da criação: cliente com política de sinal/adiantamento
+    # não repete sem o operador confirmar o recebimento (0.6.35).
+    pagamento_confirmado: bool = False
 
 
 class RefacaoIn(BaseModel):

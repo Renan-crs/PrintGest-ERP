@@ -16,7 +16,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.34"
+  #define VersaoApp "0.6.35"
 #endif
 
 #ifndef ModoInstalacao

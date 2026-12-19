@@ -593,6 +593,39 @@ def atualizar(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="A lista de itens não pode ser nula.",
             )
+        # 0.6.35: item com consumo baixado ou terceirizado não pode sumir do
+        # payload — o delete-orphan apagaria esse histórico em cascata, sem
+        # estorno de estoque.
+        from app.models.movimento import OsTerceirizado
+        from app.models.producao import OsItemConsumo
+
+        ids_atuais = {i.id for i in os_obj.itens if i.id is not None}
+        ids_enviados = {i.id for i in dados.itens if i.id is not None}
+        if ids_atuais:
+            executados = {
+                linha[0]
+                for linha in db.query(OsItemConsumo.ordem_servico_item_id)
+                .filter(
+                    OsItemConsumo.ordem_servico_item_id.in_(ids_atuais),
+                    OsItemConsumo.baixado_em.isnot(None),
+                )
+                .all()
+            } | {
+                linha[0]
+                for linha in db.query(OsTerceirizado.item_id)
+                .filter(OsTerceirizado.item_id.in_(ids_atuais))
+                .all()
+            }
+            removidos = executados - ids_enviados
+            if removidos:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "Itens com consumo baixado ou terceirização não podem ser "
+                        "removidos da O.S. (apagaria o histórico de produção): "
+                        + ", ".join(f"#{i}" for i in sorted(removidos))
+                    ),
+                )
         # Mescla por `id`: substituir a coleção apagaria cotações/snapshot.
         resolvidas = resolver_regras_dos_itens(
             db,
@@ -806,6 +839,9 @@ def converter_em_os(
                 executado=i.executado,
                 tipo=i.tipo,
                 snapshot_preco=i.snapshot_preco,
+                # Explicação da regra aplicada ao preço: sem ela a OS nova
+                # perdia a rastreabilidade do preço do orçamento (0.6.35).
+                preco_snapshot=i.preco_snapshot,
             )
             for i in orcamento.itens
         ],
@@ -1055,12 +1091,17 @@ def repetir_pedido(
         tipo=novo_tipo,
         status=StatusOs.ABERTO,
         cliente_id=origem.cliente_id,
+        # 0.6.35: avulso e sinal da origem também se repetem (antes a OS
+        # repetida nascia sem cliente e sem sinal).
+        cliente_nome_avulso=origem.cliente_nome_avulso,
         vendedor_id=origem.vendedor_id,
         atendente_id=origem.atendente_id,
         desconto=origem.desconto,
         valor_itens=valor_itens,
         valor_total=valor_total,
         forma_pagamento=origem.forma_pagamento,
+        valor_sinal=origem.valor_sinal,
+        forma_sinal=origem.forma_sinal,
         observacoes=observacoes,
         criado_por=usuario_id,
         itens=itens,
@@ -1070,7 +1111,7 @@ def repetir_pedido(
         db.flush()
         if novo_tipo == TipoOs.OS:
             cliente = db.get(Cliente, origem.cliente_id) if origem.cliente_id else None
-            adiantamento_service.exigir_e_registrar(
+            adiantamento = adiantamento_service.exigir_e_registrar(
                 db,
                 filial_id=filial_id,
                 usuario_id=usuario_id,
@@ -1080,6 +1121,18 @@ def repetir_pedido(
                 documento=f"O.S. #{novo.id}",
                 ordem_servico_id=novo.id,
             )
+            if adiantamento is not None:
+                # Mesmo tratamento da criação: o sinal registrado manda no
+                # `valor_sinal` e o restante vira saldo devedor (0.6.35).
+                novo.valor_sinal = adiantamento.valor
+                adiantamento_service.registrar_saldo_devedor(
+                    db,
+                    filial_id=filial_id,
+                    cliente_id=origem.cliente_id,
+                    valor=valor_total - adiantamento.valor,
+                    documento=f"O.S. #{novo.numero or novo.id}",
+                    ordem_servico_id=novo.id,
+                )
         replicou = _replicar_arte_aprovada(
             db, origem=origem, destino=novo, usuario_id=usuario_id
         )

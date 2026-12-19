@@ -406,6 +406,29 @@ def test_entregue_nao_cancela_mas_pode_excluir(client, admin_token):
     assert resp.status_code == 204
 
 
+def test_repetir_preserva_cliente_avulso(client, admin_token):
+    """0.6.35: repetir um pedido avulso não pode gerar OS sem cliente."""
+    criado = client.post(
+        "/v1/os",
+        headers=auth(client, admin_token),
+        json={
+            "tipo": "os",
+            "cliente_nome_avulso": "Cliente Balcão",
+            "itens": [
+                {"descricao_avulsa": "Corte", "quantidade": 1, "valor_unitario": 5}
+            ],
+        },
+    )
+    assert criado.status_code == 200, criado.text
+    resp = client.post(
+        f"/v1/os/{criado.json()['data']['id']}/repetir",
+        headers=auth(client, admin_token),
+        json={},
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["data"]["cliente_nome_avulso"] == "Cliente Balcão"
+
+
 def test_os_lista_filtro_status(client, admin_token):
     cliente = _criar_cliente(client, admin_token)
     a = client.post(
