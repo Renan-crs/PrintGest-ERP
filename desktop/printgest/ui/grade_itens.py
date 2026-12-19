@@ -397,6 +397,20 @@ class GradeItens(QWidget):
             novo["valor_unitario"] = str(_dec(self._unit.text()))
 
         if self._editando is not None and 0 <= self._editando < len(self._itens):
+            # O backend mescla itens por `id` (OsItemIn.id): sem ele o item
+            # antigo era apagado pelo delete-orphan e o novo criado do zero,
+            # perdendo cotações, snapshot de preço e rastreio terceirizado.
+            # Metadados que o editor não controla voltam do item anterior;
+            # sem VF informado não se zera o preço de um item já cotado.
+            anterior = dict(self._itens[self._editando])
+            if fornecedor and _dec(self._vf.text()) <= 0 and anterior.get(
+                "valor_unitario"
+            ):
+                novo["valor_unitario"] = anterior["valor_unitario"]
+                novo["vf"] = anterior.get("vf")
+                novo["estado_cotacao"] = anterior.get("estado_cotacao")
+            for chave, valor_anterior in anterior.items():
+                novo.setdefault(chave, valor_anterior)
             self._itens[self._editando] = novo
         else:
             self._itens.append(novo)

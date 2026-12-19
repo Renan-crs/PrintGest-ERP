@@ -14,7 +14,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.models.cadastros import Cliente, Produto
+from app.models.cadastros import Cliente, Funcionario, Produto
 from app.models.enums import (
     DecisaoArte,
     RefacaoErro,
@@ -78,7 +78,11 @@ def _erro_integridade() -> HTTPException:
 
 
 def _exigir_cliente_liberado(
-    db: Session, *, filial_id: int | None, cliente_id: int | None
+    db: Session,
+    *,
+    filial_id: int | None,
+    cliente_id: int | None,
+    exigir_existente: bool = False,
 ) -> None:
     """Gate operacional: cliente bloqueado não inicia novos pedidos.
 
@@ -87,6 +91,12 @@ def _exigir_cliente_liberado(
     matriz (`filial_id` nulo) consulta todas as filiais do SEU inquilino
     (`filial_id == None` em SQL nunca casaria e o bloqueio era ignorado).
     Venda de balcão NÃO passa por aqui — serviço rápido continua livre.
+
+    `exigir_existente=True` (entrada de OS, 0.6.33): o cliente informado
+    PRECISA existir no escopo do inquilino/filial e estar ativo — antes um id
+    de outro inquilino era gravado e o nome do cadastro alheio vazava na
+    resposta. Os demais chamadores (status/conversão de OS já gravada)
+    mantêm o comportamento tolerante.
     """
     if not cliente_id:
         return
@@ -98,11 +108,76 @@ def _exigir_cliente_liberado(
         )
         .first()
     )
-    if cliente is not None and cliente.bloqueio_pedidos:
+    if cliente is None:
+        if exigir_existente:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cliente não encontrado nesta empresa/filial.",
+            )
+        return
+    if not cliente.ativo and exigir_existente:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cliente excluído: recupere o cadastro ou escolha outro.",
+        )
+    if cliente.bloqueio_pedidos:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Consultar financeiro: cliente bloqueado para novos pedidos.",
         )
+
+
+def _exigir_referencia(
+    db: Session, model, valor: int | None, rotulo: str, *, filial_id: int | None
+) -> None:
+    """FK opcional da OS precisa existir no inquilino (e estar ativa).
+
+    0.6.33: vendedor/atendente/produto de outro inquilino (ou inativo) era
+    aceito sem checagem e os nomes relacionados vazavam na serialização.
+    """
+    if valor is None:
+        return
+    obj = (
+        db.query(model)
+        .filter(
+            model.id == valor,
+            tenants.criterio_filial(db, model.filial_id, filial_id),
+        )
+        .first()
+    )
+    if obj is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{rotulo} não encontrado nesta empresa/filial.",
+        )
+    if hasattr(obj, "ativo") and not obj.ativo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{rotulo} excluído/desativado: escolha outro ou recupere o cadastro.",
+        )
+
+
+def _validar_referencias_os(
+    db: Session,
+    *,
+    filial_id: int | None,
+    cliente_id: int | None,
+    vendedor_id: int | None,
+    atendente_id: int | None,
+    itens,
+) -> None:
+    """Valida cliente/vendedor/atendente/produtos de uma OS antes de gravar."""
+    _exigir_cliente_liberado(
+        db, filial_id=filial_id, cliente_id=cliente_id, exigir_existente=True
+    )
+    _exigir_referencia(db, Funcionario, vendedor_id, "Vendedor", filial_id=filial_id)
+    _exigir_referencia(db, Funcionario, atendente_id, "Atendente", filial_id=filial_id)
+    vistos: set[int] = set()
+    for item in itens:
+        produto_id = getattr(item, "produto_id", None)
+        if produto_id is not None and produto_id not in vistos:
+            vistos.add(produto_id)
+            _exigir_referencia(db, Produto, produto_id, "Produto", filial_id=filial_id)
 
 
 def _aplicar_dados_item(
@@ -386,7 +461,14 @@ def criar(db: Session, *, filial_id: int, usuario_id: int, dados: OsCreate) -> O
     itens = _montar_itens(dados.itens, resolvidas, db=db, filial_id=filial_id)
     _anexar_custo_ao_snapshot(db, filial_id, itens, resolvidas)
     valor_itens, valor_total = _totais(itens, dados.desconto)
-    _exigir_cliente_liberado(db, filial_id=filial_id, cliente_id=dados.cliente_id)
+    _validar_referencias_os(
+        db,
+        filial_id=filial_id,
+        cliente_id=dados.cliente_id,
+        vendedor_id=dados.vendedor_id,
+        atendente_id=dados.atendente_id,
+        itens=dados.itens,
+    )
     os_obj = OrdemServico(
         filial_id=tenants.filial_de_gravacao(db, filial_id),
         tipo=dados.tipo,
@@ -467,10 +549,26 @@ def atualizar(
         )
 
     campos = dados.model_dump(exclude_unset=True)
+    # Só valida o que está MUDANDO (0.6.33): uma OS legada com referência
+    # antiga continua editável; referência nova precisa existir no inquilino.
     if "cliente_id" in campos:
         _exigir_cliente_liberado(
-            db, filial_id=filial_id, cliente_id=campos["cliente_id"]
+            db,
+            filial_id=filial_id,
+            cliente_id=campos["cliente_id"],
+            exigir_existente=True,
         )
+    if "vendedor_id" in campos:
+        _exigir_referencia(
+            db, Funcionario, campos["vendedor_id"], "Vendedor", filial_id=filial_id
+        )
+    if "atendente_id" in campos:
+        _exigir_referencia(
+            db, Funcionario, campos["atendente_id"], "Atendente", filial_id=filial_id
+        )
+    if "cliente_id" in campos and "cliente_nome_avulso" not in campos:
+        # Cliente cadastrado e nome avulso não coexistem (0.6.33).
+        os_obj.cliente_nome_avulso = None
 
     for campo in (
         "cliente_id",
@@ -502,6 +600,11 @@ def atualizar(
             cliente_id=os_obj.cliente_id,
             itens=dados.itens,
         )
+        for item in dados.itens:
+            if item.produto_id is not None:
+                _exigir_referencia(
+                    db, Produto, item.produto_id, "Produto", filial_id=filial_id
+                )
         os_obj.itens = _mesclar_itens(
             list(os_obj.itens), dados.itens, resolvidas, db=db, filial_id=filial_id
         )
@@ -511,9 +614,20 @@ def atualizar(
     os_obj.valor_itens = valor_itens
     os_obj.valor_total = valor_total
 
-    _sincronizar_quadro(db, os_obj, os_obj.criado_por)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise _erro_integridade() from exc
     db.refresh(os_obj)
+    # RN2: quadro é espelho — best-effort após o commit, como no criar.
+    try:
+        _sincronizar_quadro(db, os_obj, os_obj.criado_por)
+        db.commit()
+        db.refresh(os_obj)
+    except Exception:
+        db.rollback()
+        logger.exception("Falha ao sincronizar OS %s no quadro", os_id)
     return _para_out(os_obj)
 
 

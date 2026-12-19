@@ -6,7 +6,15 @@ transições de status (fluxo PRD v2.0 §2.1) e conversão de orçamento em OS.
 Nível mínimo de acesso: OPERADOR ("cadastros e movimento" — RBAC §5).
 """
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
 from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -46,6 +54,28 @@ def _opções_carga():
         selectinload(OrdemServico.itens),
         selectinload(OrdemServico.itens).selectinload(OrdemServicoItem.cotacoes),
     )
+
+
+def _os_visivel(db, filial: int, os_id: int) -> OrdemServico:
+    """OS existente, ATIVA e no escopo do inquilino/filial (404 caso contrário).
+
+    As sub-rotas (arte, cotações, terceirizado) recebiam só ids e os serviços
+    filtravam apenas por filial: OS excluída continuava operável e um `os_id`
+    arbitrário alcançava item de OUTRA OS. Passam por aqui antes de agir
+    (0.6.33).
+    """
+    return os_service.buscar(db, os_id, filial_id=filial)
+
+
+def _exigir_item_da_os(db, filial: int, os_id: int, item_id: int) -> OrdemServico:
+    """Item precisa pertencer à OS informada (ativa) antes de qualquer ação."""
+    os_obj = _os_visivel(db, filial, os_id)
+    if not any(item.id == item_id for item in os_obj.itens):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item não pertence a esta ordem de serviço.",
+        )
+    return os_obj
 
 
 @router.get("")
@@ -197,6 +227,7 @@ def alterar_status(
 def listar_cotacoes(
     os_id: int, item_id: int, db: DbDep, filial: FilialDep, usuario: UsuarioDep
 ):
+    _exigir_item_da_os(db, filial, os_id, item_id)
     return cotacao_service.listar(
         db, item_id=item_id, filial_id=filial, usuario=usuario
     )
@@ -215,6 +246,7 @@ def lancar_cotacao(
     filial: FilialDep,
     usuario: UsuarioDep,
 ):
+    _exigir_item_da_os(db, filial, os_id, item_id)
     return ItemResponse(
         data=cotacao_service.lancar(
             db, item_id=item_id, filial_id=filial, usuario=usuario, dados=body
@@ -234,6 +266,7 @@ def selecionar_cotacao(
     filial: FilialDep,
     usuario: UsuarioDep,
 ):
+    _exigir_item_da_os(db, filial, os_id, item_id)
     return ItemResponse(
         data=cotacao_service.selecionar(
             db,
@@ -253,6 +286,7 @@ def ver_terceirizado(os_id: int, item_id: int, db: DbDep, filial: FilialDep):
     """Situação do envio ao fornecedor (envio, previsão, retorno, conferência)."""
     from app.services import terceirizado_service
 
+    _exigir_item_da_os(db, filial, os_id, item_id)
     envio = terceirizado_service._obter(db, item_id, filial_id=filial)
     item = db.get(OrdemServicoItem, item_id)
     return ItemResponse(data=terceirizado_service.para_out(envio, item=item))
@@ -269,6 +303,7 @@ def receber_terceirizado(
     """Marca o retorno do fornecedor (§3.6: "recebido (data)")."""
     from app.services import terceirizado_service
 
+    _exigir_item_da_os(db, filial, os_id, item_id)
     data_retorno = body.data_retorno if body else None
     envio = terceirizado_service.marcar_retorno(
         db, item_id=item_id, filial_id=filial, data_retorno=data_retorno
@@ -288,6 +323,7 @@ def conferir_terceirizado(
     """Conferência de qualidade: ok / refação (§3.6)."""
     from app.services import terceirizado_service
 
+    _exigir_item_da_os(db, filial, os_id, item_id)
     envio = terceirizado_service.marcar_conferencia(
         db,
         item_id=item_id,
@@ -313,6 +349,7 @@ async def enviar_arte(
     """Upload de nova versão da arte (v1, v2… — auto-incremento)."""
     from app.services import arte_service
 
+    _os_visivel(db, filial, os_id)
     versao = arte_service.enviar_versao(
         db,
         os_id=os_id,
@@ -328,6 +365,7 @@ def listar_arte(os_id: int, db: DbDep, filial: FilialDep):
     """Versões da arte + estado derivado (sem_arte / aguardando / aprovada / ajuste)."""
     from app.services import arte_service
 
+    _os_visivel(db, filial, os_id)
     versoes = arte_service.listar_versoes(db, os_id=os_id, filial_id=filial)
     return {
         "data": [arte_service.para_out_versao(v) for v in versoes],
@@ -349,6 +387,14 @@ def decidir_arte(
     from app.models.enums import DecisaoArte
     from app.services import arte_service
 
+    _os_visivel(db, filial, os_id)
+    if versao_id not in {
+        v.id for v in arte_service.listar_versoes(db, os_id=os_id, filial_id=filial)
+    }:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Versão de arte não pertence a esta ordem de serviço.",
+        )
     ip = request.client.host if request.client else None
     aprovacao = arte_service.registrar_decisao(
         db,
@@ -372,6 +418,7 @@ def gerar_link_prova(
     """Gera link público para envio da prova ao cliente (token, expiração)."""
     from app.services import arte_service
 
+    _os_visivel(db, filial, os_id)
     link = arte_service.gerar_link(db, os_id=os_id, filial_id=filial)
     return ItemResponse(
         data={"token": link.token, "tipo": link.tipo, "expira_em": link.expira_em}

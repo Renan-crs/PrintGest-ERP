@@ -1918,8 +1918,16 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
                 "O rastreio existe apenas para itens de fornecedor.",
             )
             return
+        item_id = item.get("id")
+        if item_id is None:
+            QMessageBox.information(
+                self,
+                "Terceirizado",
+                "Salve a O.S. antes de abrir o rastreio deste item.",
+            )
+            return
         dialogo = DialogoTerceirizado(
-            self._api, os_id, item["id"], modo_leitura=self._modo_leitura, parent=self
+            self._api, os_id, item_id, modo_leitura=self._modo_leitura, parent=self
         )
         dialogo.atualizado.connect(lambda: self.recarregar(self._busca.texto()))
         dialogo.exec()

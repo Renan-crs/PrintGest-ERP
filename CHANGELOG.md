@@ -9,6 +9,56 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.33] - 2026-12-19 — Revisão dos endpoints de OS e interligações
+
+### Corrigido
+
+- **Isolamento no caminho de item** (cotações, terceirizado, arte, consumo):
+  as sub-rotas de OS passam a exigir OS existente, **ativa** e do inquilino,
+  e item **pertencente àquela OS**. Antes o `os_id` da rota era ignorado (um
+  id arbitrário alcançava item de outra OS) e OS excluída continuava
+  operável por essas rotas.
+- **Referências da OS validadas** na criação/edição: cliente, vendedor,
+  atendente e produtos dos itens precisam existir no inquilino/filial e
+  estar ativos — id de outro inquilino era gravado e o nome alheio vazava
+  na resposta. Cliente excluído não inicia OS.
+- **PUT /v1/os**: cliente cadastrado e nome avulso não coexistem; erro de
+  integridade traduzido; sincronização do quadro best-effort após o commit
+  (falha do quadro não derruba mais a edição).
+- **Seleção de cotação** que deixaria o total negativo responde 400
+  explicativo (antes 500 do CheckConstraint).
+- **Dashboard**: link de prova de OS excluída não conta mais como arte
+  pendente.
+- **Notificação de atualização**: release latest notifica instalações
+  pré-release E latest; a promoção de `X.Y.Z-beta` para `X.Y.Z` final é
+  reconhecida como atualização. Só o manifesto de tipo pré-release
+  (beta/alpha) não notifica.
+
+### Corrigido no desktop
+
+- **Grade de itens preserva o item ao editar**: envia o `id` (o backend
+  mescla por ele) e mantém snapshot/estado da cotação; sem VF informado não
+  zera mais o preço de item já cotado (antes o item era apagado pelo
+  cascade e recriado, perdendo cotações e rastreio).
+- **Terceirizado** de item ainda não salvo avisa “salve antes” em vez de
+  estourar KeyError.
+- **“Excluídos (recuperar)”** só aparece para gerente/admin (o backend
+  exige GERENTE; operador recebia 403).
+
+### Conhecido (não corrigido nesta versão)
+
+- Conversão orçamento→OS não copia cotações/snapshot/terceirizado e o ciclo
+  do pedido de compra não fecha; `PATCH status` não estorna caixa/estoque e
+  a arte muda status por fora dele; repetir/refação perdem cliente
+  avulso/sinal; PUT permite editar OS em produção/pronta; link público de
+  arte sem consumo/revogação; fichas de consumo duplicadas.
+
+### Validação
+
+- Backend: ruff + mypy verdes nos arquivos alterados; suíte completa no CI
+  (PostgreSQL). Desktop: 130 testes verdes no conjunto afetado +
+  `test_atualizacao` (30, incluindo promoção pré-release → final).
+
 ## [0.6.32] - 2026-12-18 — Exclusão com apresentação de exclusão e recuperação pelo suporte
 
 ### Alterado

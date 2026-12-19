@@ -1,2 +1,2 @@
-__version__ = "0.6.32"
+__version__ = "0.6.33"
 APP_NAME = "PrintGest ERP"

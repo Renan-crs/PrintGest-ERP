@@ -89,8 +89,11 @@ def _artes_aguardando_cliente(db: Session, filial_id: int, agora: datetime) -> i
     """Links de prova enviados ao cliente, ainda válidos e não decididos."""
     return (
         db.query(func.count(LinkPublico.id))
+        .join(OrdemServico, LinkPublico.os_id == OrdemServico.id)
         .filter(
             tenants.criterio_filial(db, LinkPublico.filial_id, filial_id),
+            # OS excluída (exclusão lógica, 0.6.32) não conta como arte pendente.
+            OrdemServico.ativo.is_(True),
             LinkPublico.tipo == TipoLinkPublico.PROVA,
             LinkPublico.usado.is_(False),
             LinkPublico.expira_em > agora,

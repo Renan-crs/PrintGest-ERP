@@ -83,6 +83,17 @@ def versao_e_maior(atual: str, disponivel: str) -> bool:
     return _tupla_versao(disponivel) > _tupla_versao(atual)
 
 
+_SUFIXO_PRE = re.compile(
+    r"^v?\d+\.\d+\.\d+[-_.+]?(?P<sufixo>beta|alpha|rc|dev|pre|preview)",
+    re.IGNORECASE,
+)
+
+
+def e_pre_release(valor: str) -> bool:
+    """True quando a versão INSTALADA é um pré-lançamento (ex.: 0.6.33-beta)."""
+    return _SUFIXO_PRE.match(str(valor).strip()) is not None
+
+
 def _manifesto_valido(dados: Any, estacao: bool = False) -> bool:
     if not isinstance(dados, dict):
         return False
@@ -152,7 +163,15 @@ def verificar(
     manifesto = carregar_manifesto(cliente, estacao=estacao)
     if manifesto is None:
         return None
-    if not versao_e_maior(versao_atual, manifesto["versao"]):
+    # Release latest notifica instalações pré-release E latest; só o próprio
+    # pré-release não notifica (abaixo). A promoção de um pré-release de mesmo
+    # número (0.6.33-beta → 0.6.33 final) compara tuplas iguais, mas É update:
+    # sem isso a release final nunca avisaria quem instalou o beta.
+    promovido = (
+        e_pre_release(versao_atual)
+        and _tupla_versao(versao_atual) == _tupla_versao(manifesto["versao"])
+    )
+    if not versao_e_maior(versao_atual, manifesto["versao"]) and not promovido:
         return None
     
     # Não notifica sobre beta/alpha - apenas para testes controlados

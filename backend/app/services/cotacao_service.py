@@ -151,10 +151,23 @@ def _aplicar_selecao(
 
 
 def _recalcular_totais_os(db: Session, os_obj: OrdemServico) -> None:
-    """Totais da OS a partir dos itens (mantém a invariável itens − desconto)."""
+    """Totais da OS a partir dos itens (mantém a invariável itens − desconto).
+
+    Selecionar uma cotação mais barata pode deixar itens < desconto; sem a
+    guarda o CheckConstraint (valor_total >= 0) estourava como 500 sem
+    desfazer a seleção (0.6.33).
+    """
     valor_itens = sum((i.valor_total for i in os_obj.itens), Decimal(0)).quantize(
         _CENTAVOS, rounding=ROUND_HALF_UP
     )
+    if os_obj.desconto and os_obj.desconto > valor_itens:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "A cotação selecionada deixa o total dos itens menor que o "
+                "desconto da O.S. Ajuste o desconto antes de selecionar."
+            ),
+        )
     os_obj.valor_itens = valor_itens
     os_obj.valor_total = (valor_itens - os_obj.desconto).quantize(
         _CENTAVOS, rounding=ROUND_HALF_UP

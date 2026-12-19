@@ -102,6 +102,26 @@ def test_versao_igual_ou_mais_nova_nao_avisa():
             assert atualizacao.verificar(atual, cliente) is None
 
 
+def test_pre_release_instalado_e_notificado_da_release_final():
+    """Regra: release latest notifica pré-release E latest instalados.
+
+    Um 0.5.35-beta instalado tem a MESMA tupla numérica que a 0.5.35 final:
+    sem o caso de promoção a release final nunca avisaria quem testou o beta.
+    """
+    for atual in ("0.5.35-beta", "v0.5.35-rc1", "0.5.35.beta2"):
+        with _cliente() as cliente:
+            dados = atualizacao.verificar(atual, cliente)
+        assert dados is not None and dados["versao_nova"] == "0.5.35", atual
+    # Instalação final igual não avisa; beta publicado não notifica ninguém.
+    with _cliente() as cliente:
+        assert atualizacao.verificar("0.5.35", cliente) is None
+    beta = dict(MANIFESTO, tipo="beta")
+    with _cliente(beta) as cliente:
+        assert atualizacao.verificar("0.5.34", cliente) is None
+    with _cliente(beta) as cliente:
+        assert atualizacao.verificar("0.5.35-beta", cliente) is None
+
+
 @pytest.mark.parametrize("status", [404, 500])
 def test_erro_http_nao_levanta_e_nao_avisa(status):
     with _cliente(status=status) as cliente:

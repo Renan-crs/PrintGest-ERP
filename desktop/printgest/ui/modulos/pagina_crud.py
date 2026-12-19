@@ -167,7 +167,13 @@ class PaginaCrud(QWidget):
         self._btn_excluidos = QPushButton("Excluídos (recuperar)")
         self._btn_excluidos.setObjectName("btnExcluidos")
         self._btn_excluidos.setCheckable(True)
-        self._btn_excluidos.setVisible(self.SUPORTA_EXCLUIDOS)
+        # A recuperação é GERENTE+ no backend: não oferece a visão a quem
+        # levaria 403 (o botão some para operador/caixa).
+        usuario = getattr(self._api, "usuario", None) or {}
+        nivel = str(usuario.get("nivel_acesso") or "").lower() if isinstance(usuario, dict) else ""
+        self._btn_excluidos.setVisible(
+            self.SUPORTA_EXCLUIDOS and nivel in ("admin", "gerente")
+        )
         self._btn_excluidos.setToolTip(
             "Lista dos registros excluídos — suporte pode recuperá-los"
         )

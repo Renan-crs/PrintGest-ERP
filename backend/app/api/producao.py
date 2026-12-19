@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.deps import DbDep, FilialDep, UsuarioDep, require_nivel
 from app.models.cadastros import Produto
 from app.models.enums import NivelAcesso
+from app.models.movimento import OrdemServico, OrdemServicoItem
 from app.models.producao import FichaConsumo, OsItemConsumo
 from app.schemas import ItemResponse, ListaResponse
 from app.schemas.common import MetaPaginacao
@@ -30,6 +31,38 @@ from app.schemas.producao import (
 from app.services import custo_service, producao_service, tenants
 
 router = APIRouter(prefix="/producao", tags=["produção"])
+
+
+def _exigir_item_da_os(
+    db: Session, filial_id: int | None, os_id: int, item_id: int
+) -> None:
+    """OS ATIVA do escopo e item pertencente a ela (0.6.33).
+
+    Antes o `os_id` da rota era ignorado: consumo lia/baixava item de OUTRA
+    OS da mesma filial, inclusive de OS excluída ou cancelada.
+    """
+    os_obj = (
+        db.query(OrdemServico)
+        .filter(
+            OrdemServico.id == os_id,
+            OrdemServico.ativo.is_(True),
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+        )
+        .first()
+    )
+    item = (
+        db.query(OrdemServicoItem)
+        .filter(
+            OrdemServicoItem.id == item_id,
+            OrdemServicoItem.ordem_servico_id == os_id,
+        )
+        .first()
+    )
+    if os_obj is None or item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item não encontrado nesta ordem de serviço.",
+        )
 
 
 def _produto_no_escopo(db: Session, produto_id: int, filial_id: int | None) -> Produto:
@@ -163,6 +196,7 @@ def custo_do_produto(
 def consumo_do_item(
     os_id: int, item_id: int, db: DbDep, filial: FilialDep
 ) -> ListaResponse[ConsumoOut]:
+    _exigir_item_da_os(db, filial, os_id, item_id)
     itens = (
         db.query(OsItemConsumo)
         .filter(
@@ -186,6 +220,7 @@ def baixar_consumo(
     filial: FilialDep,
     usuario: UsuarioDep,
 ) -> ListaResponse[ConsumoOut]:
+    _exigir_item_da_os(db, filial, os_id, item_id)
     consumos = producao_service.baixar_consumo(
         db,
         filial_id=filial,
