@@ -78,20 +78,39 @@ def _tupla_versao(valor: str) -> tuple[int, int, int]:
     return tuple(int(parte) for parte in match.groups())
 
 
+def _sem_prefixo(valor: str) -> str:
+    """Remove o `v` da tag (`v0.6.33-beta.1` -> `0.6.33-beta.1`).
+
+    O `shared.versao` trabalha com a versão pura; o prefixo pertence à tag.
+    """
+    texto = str(valor).strip()
+    if len(texto) > 1 and texto[0] in "vV" and texto[1].isdigit():
+        return texto[1:]
+    return texto
+
+
 def versao_e_maior(atual: str, disponivel: str) -> bool:
-    """True quando `disponivel` é uma versão mais nova que `atual`."""
-    return _tupla_versao(disponivel) > _tupla_versao(atual)
+    """True quando `disponivel` é mais nova que `atual` (precedência SemVer).
 
+    Usa `shared.versao.comparar` — a implementação ÚNICA da regra no produto
+    (mesma do desktop, backend e validar_versao). Assim
+    `0.6.33 > 0.6.33-beta.1 > 0.6.33-beta` sem casos especiais.
+    """
+    from shared.versao import comparar
 
-_SUFIXO_PRE = re.compile(
-    r"^v?\d+\.\d+\.\d+[-_.+]?(?P<sufixo>beta|alpha|rc|dev|pre|preview)",
-    re.IGNORECASE,
-)
+    try:
+        return comparar(_sem_prefixo(disponivel), _sem_prefixo(atual)) > 0
+    except ValueError:
+        # Versão legada fora do SemVer: decide só pelo núcleo numérico.
+        return _tupla_versao(disponivel) > _tupla_versao(atual)
 
 
 def e_pre_release(valor: str) -> bool:
-    """True quando a versão INSTALADA é um pré-lançamento (ex.: 0.6.33-beta)."""
-    return _SUFIXO_PRE.match(str(valor).strip()) is not None
+    """True quando a versão é um pré-lançamento SemVer (ex.: 0.6.33-beta.1)."""
+    from shared.versao import valida
+
+    versao = valida(_sem_prefixo(valor))
+    return versao is not None and versao.pre is not None
 
 
 def _manifesto_valido(dados: Any, estacao: bool = False) -> bool:
@@ -109,9 +128,9 @@ def _manifesto_valido(dados: Any, estacao: bool = False) -> bool:
     if estacao:
         if "estacao" not in nome or "servidor" in nome:
             return False
-    elif "estacao" in nome:
-        return False
-    elif "servidor" not in nome and not nome.startswith("printgest-setup-"):
+    elif "estacao" in nome or (
+        "servidor" not in nome and not nome.startswith("printgest-setup-")
+    ):
         return False
     if not _SHA256.match(str(dados.get("sha256", ""))):
         return False
@@ -164,14 +183,9 @@ def verificar(
     if manifesto is None:
         return None
     # Release latest notifica instalações pré-release E latest; só o próprio
-    # pré-release não notifica (abaixo). A promoção de um pré-release de mesmo
-    # número (0.6.33-beta → 0.6.33 final) compara tuplas iguais, mas É update:
-    # sem isso a release final nunca avisaria quem instalou o beta.
-    promovido = (
-        e_pre_release(versao_atual)
-        and _tupla_versao(versao_atual) == _tupla_versao(manifesto["versao"])
-    )
-    if not versao_e_maior(versao_atual, manifesto["versao"]) and not promovido:
+    # pré-release não notifica (abaixo). Pela precedência SemVer a versão final
+    # já vence o beta de mesmo número (0.6.33 > 0.6.33-beta.1).
+    if not versao_e_maior(versao_atual, manifesto["versao"]):
         return None
     
     # Não notifica sobre beta/alpha - apenas para testes controlados

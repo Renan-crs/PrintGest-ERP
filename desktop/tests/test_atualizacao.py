@@ -61,6 +61,27 @@ def test_manifesto_valido_gera_dados_do_banner():
     assert dados["revisoes"] == ["Aviso de nova versão"]
 
 
+def test_precedencia_semver_da_especificacao():
+    """Cadeia do exemplo oficial (semver.org §11): pré-release < final."""
+    cadeia = [
+        "1.0.0-alpha",
+        "1.0.0-alpha.1",
+        "1.0.0-alpha.beta",
+        "1.0.0-beta",
+        "1.0.0-beta.2",
+        "1.0.0-beta.11",
+        "1.0.0-rc.1",
+        "1.0.0",
+    ]
+    for menor, maior in zip(cadeia, cadeia[1:], strict=False):
+        assert atualizacao.versao_e_maior(menor, maior) is True, (menor, maior)
+        assert atualizacao.versao_e_maior(maior, menor) is False, (maior, menor)
+        assert atualizacao.versao_e_maior(menor, menor) is False, menor
+    # Build metadata é ignorado na precedência (§10).
+    assert atualizacao.versao_e_maior("1.0.0+001", "1.0.0+002") is False
+    assert atualizacao.versao_e_maior("1.0.0-rc.1", "1.0.0+build.7") is True
+
+
 def test_manifesto_por_papel_usa_url_e_instalador_do_papel():
     caminhos: list[str] = []
 
@@ -108,7 +129,8 @@ def test_pre_release_instalado_e_notificado_da_release_final():
     Um 0.5.35-beta instalado tem a MESMA tupla numérica que a 0.5.35 final:
     sem o caso de promoção a release final nunca avisaria quem testou o beta.
     """
-    for atual in ("0.5.35-beta", "v0.5.35-rc1", "0.5.35.beta2"):
+    # Só formas SemVer válidas (§9): o núcleo é comparado com a release final.
+    for atual in ("0.5.35-beta", "v0.5.35-rc.1", "0.5.35-beta.2"):
         with _cliente() as cliente:
             dados = atualizacao.verificar(atual, cliente)
         assert dados is not None and dados["versao_nova"] == "0.5.35", atual

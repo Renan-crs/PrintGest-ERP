@@ -9,6 +9,44 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.34] - 2026-12-19 — Versionamento SemVer 2.0.0 completo (pré-release no pipeline)
+
+### Alterado
+
+- **Comparação de atualização na precedência oficial do SemVer**:
+  `desktop/printgest/core/atualizacao.py` passa a usar
+  `shared.versao.comparar` (implementação única do produto) em vez de
+  descartar o sufixo. `1.0.0-alpha < 1.0.0-alpha.1 < 1.0.0-alpha.beta <
+  1.0.0-beta < 1.0.0-beta.2 < 1.0.0-beta.11 < 1.0.0-rc.1 < 1.0.0`
+  (cadeia de exemplo da própria especificação), build metadata ignorado
+  (§10) e o caso especial de "promoção" removido — `0.6.34 > 0.6.34-beta.1`
+  é consequência natural da regra.
+- **Pré-release no pipeline de build**: `scripts/empacotar.ps1` ganhou
+  `-PreRelease <sufixo>` (ex.: `-PreRelease beta.1`). Com ele a versão
+  embutida no executável, o nome do Setup e o manifesto saem como
+  `X.Y.Z-beta.1` (SemVer §9), enquanto os arquivos-fonte mantêm o núcleo
+  `X.Y.Z` validado pelo `validar_versao.py`. O sufixo é lido por
+  `printgest/__init__.py` de um módulo gerado (`_versao_build.py`,
+  ignorado no Git) criado e apagado pelo próprio empacotar. `-PreRelease`
+  com `-Tipo release` é recusado (release é a versão final).
+- **`scripts/validar_versao.py`** aceita a tag do release como
+  `vX.Y.Z` **ou** pré-release `vX.Y.Z-<pre>` do mesmo núcleo (antes exigia
+  a tag exata e uma beta teria tag divergente).
+
+### CHANGELOG revisado
+
+- Estrutura conferida por script: 98 seções, sem versão duplicada, ordem
+  estritamente decrescente e todas as tags `v0.6.x` com seção
+  correspondente (a seção `[Não publicado]` é histórica e já está anotada
+  como incorporada à 0.6.0).
+
+### Validação
+
+- Desktop: `test_atualizacao` verde (31 testes, incluindo a cadeia oficial
+  do SemVer, promoção pré-release → final e build metadata). `validar_versao`
+  confere tag pré-release (`--tag v0.6.33-beta.1` OK) e recusa tag de outro
+  núcleo (`v0.7.0` FALHA, como esperado).
+
 ## [0.6.33] - 2026-12-19 — Revisão dos endpoints de OS e interligações
 
 ### Corrigido

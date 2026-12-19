@@ -68,3 +68,6 @@ Thumbs.db
 # Neon env files (never commit)
 backend/.env.neon
 installer/env.instalacao.neon
+
+# Sufixo de pre-release gerado pelo empacotar (nunca versionar)
+desktop/printgest/_versao_build.py

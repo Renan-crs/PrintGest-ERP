@@ -249,13 +249,22 @@ def checar_tags(
         ]
 
     esperada = tag_de(canonica)
+
+    def _mesma_versao(tag: str) -> bool:
+        """`vX.Y.Z` ou pré-release `vX.Y.Z-<pre>` do mesmo núcleo (SemVer §9)."""
+        versao_tag = versao_da_tag(tag)
+        return versao_tag is not None and (
+            versao_tag == canonica or versao_tag.startswith(f"{canonica}-")
+        )
+
     if tag_esperada:
-        if tag_esperada != esperada:
+        if not _mesma_versao(tag_esperada):
             resultados.append(
                 Resultado(
                     f"tag informada ({tag_esperada})",
                     False,
-                    f"a tag da versão {canonica} deve ser '{esperada}'",
+                    f"a tag da versão {canonica} deve ser '{esperada}' "
+                    f"ou um pré-release '{esperada}-<pre>'",
                 )
             )
         else:
@@ -263,8 +272,12 @@ def checar_tags(
                 Resultado(f"tag informada ({tag_esperada})", True, "confere")
             )
 
-    existe = esperada in tags
-    if not existe:
+    # A tag do release pode ser a final ou o pré-release dela (ex.:
+    # v0.6.35-beta.1) — a versão embutida mantém o núcleo numérico.
+    encontrada = esperada if esperada in tags else next(
+        (t for t in tags if _mesma_versao(t)), None
+    )
+    if encontrada is None:
         resultados.append(
             Resultado(
                 f"tag '{esperada}' existe",
@@ -274,9 +287,9 @@ def checar_tags(
         )
         return resultados
 
-    resultados.append(Resultado(f"tag '{esperada}' existe", True, esperada))
+    resultados.append(Resultado(f"tag '{esperada}' existe", True, encontrada))
 
-    commit_tag = commit_da_tag(esperada, raiz)
+    commit_tag = commit_da_tag(encontrada, raiz)
     commit_head = commit_atual(raiz)
     if commit_tag and commit_head:
         if commit_tag == commit_head:

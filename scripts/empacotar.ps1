@@ -31,7 +31,12 @@ param(
     # Tipo do manifesto `latest.json`: beta/alpha NAO notificam o desktop
     # (desktop/printgest/core/atualizacao.py). Use -Tipo beta em piloto.
     [ValidateSet("release", "beta", "alpha")]
-    [string]$Tipo = "release"
+    [string]$Tipo = "release",
+    # Sufixo SemVer de pré-release do build (ex.: "beta.1" -> 0.6.35-beta.1),
+    # https://semver.org §9. Entra na versão embutida no exe, no nome do Setup e
+    # no manifesto; os arquivos-fonte mantêm o núcleo numérico (validado pelo
+    # validar_versao). A tag do release deve ser v<núcleo>-<sufixo>.
+    [string]$PreRelease = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,9 +57,14 @@ foreach ($ferramenta in @($pyDesktop, $pyApi, $iscc)) { if (-not (Test-Path $fer
 # Versao do pacote sai do proprio desktop (fonte unica da verdade).
 $versao = (Select-String -Path (Join-Path $raiz "desktop\printgest\__init__.py") `
     -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
-if ($Tag -eq "") { $Tag = "v$versao" }
+if ($PreRelease -ne "" -and $Tipo -eq "release") {
+    throw "-PreRelease '$PreRelease' exige -Tipo beta/alpha: release e a versao final (SemVer)."
+}
+# SemVer: X.Y.Z-<pre> no artefato; o núcleo numérico fica nos fontes.
+$versaoComSufixo = if ($PreRelease -ne "") { "$versao-$PreRelease" } else { $versao }
+if ($Tag -eq "") { $Tag = "v$versaoComSufixo" }
 $modosEfetivos = if ($Modo -eq "ambos") { @("servidor", "estacao") } elseif ($Modo -eq "unico") { @("") } else { @($Modo) }
-Write-Host "== PrintGest ERP $versao (instaladores: $($modosEfetivos -join ', ')) =="
+Write-Host "== PrintGest ERP $versaoComSufixo (instaladores: $($modosEfetivos -join ', ')) =="
 
 # ------------------------------------------- 0) .env da instalacao (validado
 # ANTES de qualquer build: um contrato c sem api_key nao pode gastar 4 min de
@@ -156,17 +166,29 @@ if ($modosEfetivos -contains "estacao") {
 if ($modosEfetivos -contains "") {
     $buildsDesktop += @{ Modo = ""; Icone = "printgest.ico"; Destino = $dist }
 }
-foreach ($bd in $buildsDesktop) {
-    $rotuloBuild = if ($bd.Modo -eq "") { "unico" } else { $bd.Modo }
-    Write-Host "[1/4] PyInstaller: PrintGest.exe (desktop $rotuloBuild, icone $($bd.Icone))..."
-    $env:PRINTGEST_ICONE_DESKTOP = Join-Path $raiz "desktop\printgest\ui\assets\$($bd.Icone)"
-    Push-Location $installer
-    try {
-        & $pyDesktop "printgest.spec" --clean --noconfirm --distpath (Join-Path $bd.Destino "") --workpath (Join-Path $build "work_desktop")
-        if ($LASTEXITCODE -ne 0) { throw "PyInstaller falhou no desktop ($rotuloBuild)." }
-    } finally { Pop-Location }
+# Sufixo SemVer do build (gera e apaga o módulo lido por printgest/__init__.py).
+$arquivoVersaoBuild = Join-Path $raiz "desktop\printgest\_versao_build.py"
+$sufixoEmbutido = if ($PreRelease -ne "") { "-$PreRelease" } else { "" }
+[System.IO.File]::WriteAllText(
+    $arquivoVersaoBuild,
+    "# GERADO por scripts\empacotar.ps1 - nao versionar (ver .gitignore).`r`nSUFIXO = `"$sufixoEmbutido`"`r`n",
+    (New-Object System.Text.UTF8Encoding($false))
+)
+try {
+    foreach ($bd in $buildsDesktop) {
+        $rotuloBuild = if ($bd.Modo -eq "") { "unico" } else { $bd.Modo }
+        Write-Host "[1/4] PyInstaller: PrintGest.exe (desktop $rotuloBuild, icone $($bd.Icone), versao $versaoComSufixo)..."
+        $env:PRINTGEST_ICONE_DESKTOP = Join-Path $raiz "desktop\printgest\ui\assets\$($bd.Icone)"
+        Push-Location $installer
+        try {
+            & $pyDesktop "printgest.spec" --clean --noconfirm --distpath (Join-Path $bd.Destino "") --workpath (Join-Path $build "work_desktop")
+            if ($LASTEXITCODE -ne 0) { throw "PyInstaller falhou no desktop ($rotuloBuild)." }
+        } finally { Pop-Location }
+    }
+} finally {
+    Remove-Item Env:PRINTGEST_ICONE_DESKTOP -ErrorAction SilentlyContinue
+    Remove-Item $arquivoVersaoBuild -ErrorAction SilentlyContinue
 }
-Remove-Item Env:PRINTGEST_ICONE_DESKTOP -ErrorAction SilentlyContinue
 
 # ------------------------------------- 3) backend (presente no instalador unico)
 Write-Host "[2/4] PyInstaller: PrintGestAPI.exe (backend)..."
@@ -319,7 +341,7 @@ $saidaAbs = Join-Path $raiz $Saida
 if (-not (Test-Path $saidaAbs)) { New-Item -ItemType Directory -Force -Path $saidaAbs | Out-Null }
 foreach ($modoItem in $modosEfetivos) {
     $rotuloModo = if ($modoItem -eq "") { "" } else { $modoItem.Substring(0,1).ToUpper() + $modoItem.Substring(1) }
-    $defines = @("/O$saidaAbs", "/DVersaoApp=$versao")
+    $defines = @("/O$saidaAbs", "/DVersaoApp=$versaoComSufixo")
     if ($modoItem -ne "") { $defines += "/DModoInstalacao=$modoItem" }
     # Desktop do papel (icone embutido proprio, 0.6.28): staging do build.
     if ($modoItem -eq "servidor") { $defines += "/DDistPrintGest=..\build\dist-servidor\PrintGest" }
@@ -327,9 +349,9 @@ foreach ($modoItem in $modosEfetivos) {
     & $iscc $defines (Join-Path $installer "PrintGest.iss")
     if ($LASTEXITCODE -ne 0) { throw "ISCC falhou (modo '$modoItem')." }
 
-    $setupUnico = Join-Path $saidaAbs "PrintGest-Setup-$versao$sufixo.exe"
+    $setupUnico = Join-Path $saidaAbs "PrintGest-Setup-$versaoComSufixo$sufixo.exe"
     if (-not (Test-Path $setupUnico)) { throw "Setup nao encontrado em $setupUnico (verifique OutputBaseFilename do .iss)." }
-    $nomeSetup = if ($modoItem -eq "") { "PrintGest-Setup-$versao$sufixo.exe" } else { "PrintGest-$rotuloModo-Setup-$versao$sufixo.exe" }
+    $nomeSetup = if ($modoItem -eq "") { "PrintGest-Setup-$versaoComSufixo$sufixo.exe" } else { "PrintGest-$rotuloModo-Setup-$versaoComSufixo$sufixo.exe" }
     $setup = Join-Path $saidaAbs $nomeSetup
     if ($setup -ne $setupUnico) { Move-Item -Force $setupUnico $setup }
 
@@ -347,7 +369,7 @@ foreach ($modoItem in $modosEfetivos) {
         default { "Instalador unico (Servidor ou Estacao escolhidos no wizard) - dados do cliente preservados." }
     }
     $manifesto = [ordered]@{
-        versao = $versao
+        versao = $versaoComSufixo
         # "release" = notifica o desktop; "beta"/"alpha" NAO notificam (ambiente
         # controlado). O desktop so avisa quando o manifesto e mais novo.
         tipo = $Tipo
