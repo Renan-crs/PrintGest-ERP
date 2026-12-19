@@ -1220,6 +1220,10 @@ class Api:
             f"/v1/os/{os_id}/arte/{versao_id}/decisao", corpo, self._token
         )
 
+    def revogar_link_arte(self, os_id: int) -> dict:
+        """Revoga os links públicos vivos da OS (0.6.36)."""
+        return self._delete_data(f"/v1/os/{os_id}/arte/link", self._token)
+
     def link_arte(self, os_id: int) -> dict:
         """`POST /v1/os/{os_id}/arte/link` — token público da prova (uso único).
 

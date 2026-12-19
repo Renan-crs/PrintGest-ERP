@@ -234,7 +234,23 @@ def _aplicar_dados_item(
             resolvida.regra if resolvida is not None else payload.regra_preco
         )
         usa_motor = regra_efetiva is not None and payload.tipo != TipoItemOs.FORNECEDOR
-        if usa_motor:
+        if payload.tipo == TipoItemOs.FORNECEDOR and item.snapshot_preco is not None:
+            # 0.6.36: preço de fornecedor é soberania da cotação selecionada.
+            # A grade pode mudar quantidade/desconto, nunca o VO calculado
+            # (antes o valor do cliente sobrescrevia a cotação aprovada).
+            unitario = item.valor_unitario
+            if str(item.snapshot_preco.get("vf_tipo") or "unitario") == "total":
+                base_total = Decimal(
+                    item.snapshot_preco.get("vo_total")
+                    or unitario * payload.quantidade
+                )
+            else:
+                base_total = unitario * payload.quantidade
+            total = _q(base_total - payload.desconto)
+            if total < 0:
+                total = Decimal("0.00")
+            explicacao = []
+        elif usa_motor:
             unitario, total, explicacao = resolver_preco_linha(
                 valor_unitario=payload.valor_unitario,
                 quantidade=payload.quantidade,
@@ -549,6 +565,19 @@ def atualizar(
         )
 
     campos = dados.model_dump(exclude_unset=True)
+    if os_obj.status in (StatusOs.PRODUCAO, StatusOs.PRONTA):
+        # 0.6.36: em produção/pronta só o cabeçalho informativo muda — itens,
+        # valores e sinal já foram executados.
+        permitidos = {"observacoes", "data_previsao_entrega"}
+        bloqueados = sorted(set(campos) - permitidos)
+        if bloqueados:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Ordem de serviço {os_obj.status.value} só permite alterar "
+                    "observações e prazo: " + ", ".join(bloqueados)
+                ),
+            )
     # Só valida o que está MUDANDO (0.6.33): uma OS legada com referência
     # antiga continua editável; referência nova precisa existir no inquilino.
     if "cliente_id" in campos:
@@ -753,6 +782,17 @@ def mudar_status(
         for item in os_obj.itens:
             producao_service.prever_consumo(db, filial_id=os_obj.filial_id, item=item)
 
+    if novo == StatusOs.CANCELADO:
+        # 0.6.36: cancelar estorna o financeiro do sinal/saldo e cancela o
+        # pedido de compra ainda aberto (estoque não volta: material já
+        # consumido na produção).
+        adiantamento_service.estornar_da_os(db, os_obj)
+        db.query(PedidoCompra).filter(
+            PedidoCompra.os_origem_id == os_obj.id,
+            PedidoCompra.status == StatusPedido.ABERTO,
+        ).update(
+            {PedidoCompra.status: StatusPedido.CANCELADO}, synchronize_session=False
+        )
     os_obj.status = novo
     hoje = date.today()
     if novo == StatusOs.PRONTA and not os_obj.data_conclusao:
@@ -779,6 +819,12 @@ def converter_em_os(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Somente orçamentos podem ser convertidos em ordem de serviço.",
         )
+    # 0.6.36: serializa conversões concorrentes do MESMO orçamento (antes a
+    # checagem de status era read-then-write e duas OS podiam nascer dele).
+    db.query(OrdemServico).filter(
+        OrdemServico.id == orcamento_id
+    ).with_for_update().first()
+    db.refresh(orcamento)
     if orcamento.status != StatusOs.ABERTO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -1236,6 +1282,13 @@ def excluir(db: Session, *, filial_id: int, os_id: int) -> None:
     """
     os_obj = buscar(db, os_id, filial_id=filial_id)  # excluída → 404
     os_obj.ativo = False
+    # 0.6.36: link público da prova morre junto com a OS (antes continuava
+    # válido até expirar, mesmo com a OS fora do sistema).
+    from app.models.movimento import LinkPublico
+
+    db.query(LinkPublico).filter(
+        LinkPublico.os_id == os_obj.id, LinkPublico.usado.is_(False)
+    ).update({LinkPublico.usado: True}, synchronize_session=False)
     _sincronizar_quadro(db, os_obj, os_obj.criado_por, arquivar=True)
     db.commit()
 

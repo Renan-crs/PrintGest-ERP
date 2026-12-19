@@ -12,6 +12,7 @@ extensões executáveis bloqueadas).
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,8 @@ from app.models.movimento import (
     OrdemServico,
 )
 from app.services import tenants
+
+logger = logging.getLogger(__name__)
 
 # Extensões permitidas (§3.5: "extensões executáveis bloqueadas")
 _EXTENSOES_BLOQUEADAS = {
@@ -85,6 +88,7 @@ def enviar_versao(
         db.query(OrdemServico)
         .filter(
             OrdemServico.id == os_id,
+            OrdemServico.ativo.is_(True),
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
         )
         .first()
@@ -92,7 +96,17 @@ def enviar_versao(
     if not os_obj:
         raise HTTPException(status_code=404, detail="Ordem de serviço não encontrada.")
 
-    conteudo = arquivo.file.read()
+    # 0.6.36: lê no máximo limite+1 bytes: deteta excesso sem carregar um
+    # upload gigante inteiro na memória antes de validar.
+    pedacos: list[bytes] = []
+    lido = 0
+    while lido <= _MAX_TAMANHO:
+        pedaco = arquivo.file.read(min(1024 * 1024, _MAX_TAMANHO + 1 - lido))
+        if not pedaco:
+            break
+        pedacos.append(pedaco)
+        lido += len(pedaco)
+    conteudo = b"".join(pedacos)
     _validar_arquivo(arquivo.filename or "sem-nome", len(conteudo))
     hash_sha256 = hashlib.sha256(conteudo).hexdigest()
 
@@ -151,6 +165,7 @@ def _avancar_status_por_arte(db: Session, os_obj: OrdemServico) -> None:
     ):
         return
     estado = estado_arte(db, os_id=os_obj.id)
+    anterior = os_obj.status
     if estado == "aprovada":
         os_obj.status = StatusOs.APROVADO
     elif estado == "aguardando_aprovacao":
@@ -158,6 +173,15 @@ def _avancar_status_por_arte(db: Session, os_obj: OrdemServico) -> None:
     elif estado == "ajuste_solicitado":
         os_obj.status = StatusOs.AGUARDANDO_ARTE
     # "sem_arte" não muda status: nada foi enviado ainda.
+    # 0.6.36: o status derivado da arte também reflete no quadro de Projetos
+    # (antes o cartão ficava na lista antiga até outra ação sincronizar).
+    if os_obj.status != anterior:
+        from app.services import os_service
+
+        try:
+            os_service._sincronizar_quadro(db, os_obj, None)
+        except Exception:  # espelho nunca derruba o upload/decisão
+            logger.exception("Falha ao sincronizar OS %s no quadro", os_obj.id)
 
 
 def listar_versoes(db: Session, *, os_id: int, filial_id: int) -> list[ArteVersao]:
@@ -255,7 +279,7 @@ def gerar_link(
     filial_id: int,
     tipo: TipoLinkPublico = TipoLinkPublico.PROVA,
     expira_horas: int = 72,
-) -> LinkPublico:
+) -> dict:
     """Gera um link público com token aleatório e expiração (§3.5).
 
     O relay hospedado (D-03) resolve o token; aqui ficam o token e a
@@ -270,6 +294,7 @@ def gerar_link(
         db.query(OrdemServico)
         .filter(
             OrdemServico.id == os_id,
+            OrdemServico.ativo.is_(True),
             tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
         )
         .first()
@@ -279,6 +304,9 @@ def gerar_link(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Ordem de serviço não encontrada.",
         )
+    # 0.6.36: um link vivo por OS — gerar outro revoga os anteriores (o
+    # cliente nunca fica com duas provas válidas da mesma OS).
+    _revogar_abertos(db, os_id=os_id)
     token_claro = secrets.token_urlsafe(32)
     link = LinkPublico(
         filial_id=os_obj.filial_id,
@@ -291,11 +319,43 @@ def gerar_link(
     )
     db.add(link)
     db.commit()
-    db.refresh(link)
-    # Transitório pós-commit: o chamador lê o token claro uma vez para
-    # montar a resposta; o banco/session nunca o regravam (sem novo commit).
-    link.token = token_claro
-    return link
+    # 0.6.36: o token claro NÃO é atribuído ao objeto ORM (um flush posterior
+    # na mesma sessão persistiria o valor em claro); volta só no dicionário.
+    return {"token": token_claro, "tipo": link.tipo, "expira_em": link.expira_em}
+
+
+def _revogar_abertos(db: Session, *, os_id: int) -> int:
+    """Marca como usados os links ainda válidos da OS (revogação)."""
+    return (
+        db.query(LinkPublico)
+        .filter(LinkPublico.os_id == os_id, LinkPublico.usado.is_(False))
+        .update({LinkPublico.usado: True}, synchronize_session=False)
+    )
+
+
+def revogar_links(db: Session, *, os_id: int, filial_id: int) -> int:
+    """Revoga os links públicos vivos da OS (0.6.36).
+
+    A OS precisa existir no escopo (excluída → 404, pela busca do router);
+    revogar é idempotente e devolve quantos links foram invalidados.
+    """
+    os_obj = (
+        db.query(OrdemServico)
+        .filter(
+            OrdemServico.id == os_id,
+            OrdemServico.ativo.is_(True),
+            tenants.criterio_filial(db, OrdemServico.filial_id, filial_id),
+        )
+        .first()
+    )
+    if os_obj is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ordem de serviço não encontrada.",
+        )
+    total = _revogar_abertos(db, os_id=os_id)
+    db.commit()
+    return total
 
 
 def para_out_versao(versao: ArteVersao) -> dict:

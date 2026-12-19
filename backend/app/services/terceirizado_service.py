@@ -40,6 +40,17 @@ def registrar_envio(
         db.query(OsTerceirizado).filter(OsTerceirizado.item_id == item_id).first()
     )
     if existente is not None:
+        # 0.6.36: trocar a cotação selecionada acompanha o rastreio (antes a
+        # etapa ficava presa na cotação antiga). Retorno/conferência já
+        # registrados nunca são apagados; pedido de compra só é preenchido
+        # quando ainda está vazio.
+        if cotacao_id is not None and existente.cotacao_id != cotacao_id:
+            existente.cotacao_id = cotacao_id
+            if existente.data_retorno is None and prazo_dias is not None:
+                existente.previsao_retorno = date.today() + timedelta(days=prazo_dias)
+        if pedido_compra_id is not None and existente.pedido_compra_id is None:
+            existente.pedido_compra_id = pedido_compra_id
+        db.flush()
         return existente
 
     # A etapa fica na filial da PRÓPRIA O.S. (é a dona do item) — e a O.S.

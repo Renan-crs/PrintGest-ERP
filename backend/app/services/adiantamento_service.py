@@ -163,6 +163,50 @@ def exigir_e_registrar(
     return conta
 
 
+def estornar_da_os(db: Session, os_obj: OrdemServico) -> None:
+    """Estorna o recebimento antecipado da O.S. cancelada (padrão da venda).
+
+    - títulos em ABERTO (saldo devedor) deixam de existir → CANCELADA;
+    - a entrada do sinal no caixa é estornada com uma SAÍDA quando o caixa
+      ainda está ABERTO (caixa fechado fica para a conferência, como no
+      cancelamento de venda); o título PAGO permanece como histórico;
+    - o material já baixado da produção NÃO volta ao estoque (o consumo
+      físico ocorreu); o pedido de compra em aberto é cancelado pelo chamador.
+    """
+    contas = (
+        db.query(ContaReceber).filter(ContaReceber.ordem_servico_id == os_obj.id).all()
+    )
+    for conta in contas:
+        if conta.status == StatusConta.ABERTA:
+            conta.status = StatusConta.CANCELADA
+            continue
+        if conta.status != StatusConta.PAGA:
+            continue
+        entradas = (
+            db.query(MovimentoCaixa)
+            .filter(
+                MovimentoCaixa.conta_receber_id == conta.id,
+                MovimentoCaixa.tipo == TipoMovCaixa.ENTRADA,
+            )
+            .all()
+        )
+        for entrada in entradas:
+            caixa = db.get(Caixa, entrada.caixa_id)
+            if caixa is None or caixa.status != StatusCaixa.ABERTO:
+                continue
+            db.add(
+                MovimentoCaixa(
+                    caixa_id=caixa.id,
+                    tipo=TipoMovCaixa.SAIDA,
+                    descricao=(
+                        f"Estorno — O.S. Nº {os_obj.numero} cancelada"
+                    ),
+                    valor=entrada.valor,
+                    usuario_id=None,
+                )
+            )
+
+
 def registrar_saldo_devedor(
     db: Session,
     *,

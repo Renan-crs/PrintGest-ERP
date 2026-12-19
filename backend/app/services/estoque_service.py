@@ -29,7 +29,12 @@ from app.models.cadastros import (
 )
 from app.models.core import Filial, Usuario
 from app.models.enums import OrigemMov, StatusPedido, TipoMovEstoque, TipoProduto
-from app.models.movimento import PedidoCompra, PedidoCompraItem
+from app.models.movimento import (
+    OrdemServicoItemCotacao,
+    OsTerceirizado,
+    PedidoCompra,
+    PedidoCompraItem,
+)
 from app.schemas.estoque import (
     CompletudeOut,
     EstoqueLinhaOut,
@@ -764,6 +769,28 @@ def receber_pedido(
     if not pendente:
         pedido.status = StatusPedido.RECEBIDO
         pedido.data_recebimento = date.today()
+        # 0.6.36: mercadoria do fornecedor recebida = retorno da terceirização
+        # que originou o pedido (o ciclo cotação → pedido → retorno fecha).
+        ids_cotacoes = [
+            linha[0]
+            for linha in db.query(OrdemServicoItemCotacao.id)
+            .filter(
+                OrdemServicoItemCotacao.pedido_item_id.in_(
+                    [i.id for i in itens_pedido.values()]
+                )
+            )
+            .all()
+        ]
+        if ids_cotacoes:
+            for rastreio in (
+                db.query(OsTerceirizado)
+                .filter(
+                    OsTerceirizado.cotacao_id.in_(ids_cotacoes),
+                    OsTerceirizado.data_retorno.is_(None),
+                )
+                .all()
+            ):
+                rastreio.data_retorno = date.today()
     db.commit()
     db.refresh(pedido)
     return PedidoRecebimentoOut(

@@ -15,7 +15,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from sqlalchemy import String, cast, or_
+from sqlalchemy import String, and_, cast, or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.deps import DbDep, FilialDep, UsuarioDep, require_nivel
@@ -106,16 +106,35 @@ def listar(
         base = base.filter(OrdemServico.status == status)
     if tipo:
         base = base.filter(OrdemServico.tipo == tipo)
-    if atrasada:
-        base = base.filter(
+    # `atrasada`/`entrega_hoje` aceitam false explícito (0.6.36): antes só o
+    # filtro positivo existia e "não atrasadas" não era pedível.
+    if atrasada is not None:
+        condicao = and_(
             OrdemServico.data_previsao_entrega.isnot(None),
             OrdemServico.data_previsao_entrega < hoje,
             ~OrdemServico.status.in_(
                 [StatusOs.ENTREGUE, StatusOs.CANCELADO, StatusOs.CONVERTIDO]
             ),
         )
-    if entrega_hoje:
-        base = base.filter(OrdemServico.data_previsao_entrega == hoje)
+        if not atrasada:
+            condicao = or_(
+                OrdemServico.data_previsao_entrega.is_(None),
+                OrdemServico.data_previsao_entrega >= hoje,
+                OrdemServico.status.in_(
+                    [StatusOs.ENTREGUE, StatusOs.CANCELADO, StatusOs.CONVERTIDO]
+                ),
+            )
+        base = base.filter(condicao)
+    if entrega_hoje is not None:
+        if entrega_hoje:
+            base = base.filter(OrdemServico.data_previsao_entrega == hoje)
+        else:
+            base = base.filter(
+                or_(
+                    OrdemServico.data_previsao_entrega.is_(None),
+                    OrdemServico.data_previsao_entrega != hoje,
+                )
+            )
     termo = (q or "").strip()
     if termo:
         base = base.outerjoin(Cliente, OrdemServico.cliente_id == Cliente.id).filter(
@@ -419,10 +438,18 @@ def gerar_link_prova(
     from app.services import arte_service
 
     _os_visivel(db, filial, os_id)
-    link = arte_service.gerar_link(db, os_id=os_id, filial_id=filial)
-    return ItemResponse(
-        data={"token": link.token, "tipo": link.tipo, "expira_em": link.expira_em}
-    )
+    # dict: o token claro nunca volta a ser atribuído ao ORM (0.6.36).
+    return ItemResponse(data=arte_service.gerar_link(db, os_id=os_id, filial_id=filial))
+
+
+@router.delete("/{os_id}/arte/link")
+def revogar_link_prova(os_id: int, db: DbDep, filial: FilialDep) -> dict:
+    """Revoga os links públicos vivos da OS (o cliente perde acesso)."""
+    from app.services import arte_service
+
+    _os_visivel(db, filial, os_id)
+    revogados = arte_service.revogar_links(db, os_id=os_id, filial_id=filial)
+    return {"data": {"revogados": revogados}}
 
 
 # --------------------------- repetir pedido e refação (M3, §3.10)

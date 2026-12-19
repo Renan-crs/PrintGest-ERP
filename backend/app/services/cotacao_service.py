@@ -20,13 +20,14 @@ Operador não contém `vf` em lugar nenhum — teste de aceite do PRD.
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.cadastros import Fornecedor
-from app.models.enums import NivelAcesso, TipoItemOs
+from app.models.enums import NivelAcesso, StatusOs, TipoItemOs
 from app.models.movimento import OrdemServico, OrdemServicoItem, OrdemServicoItemCotacao
 from app.services import precificacao, tenants
 
@@ -103,6 +104,20 @@ def _aplicar_selecao(
     o snapshot (VF, percentuais, CP, VO) fica gravado no item (§3.2.1) — mudar
     os parâmetros globais depois não altera este item.
     """
+    # 0.6.36: OS finalizada não é mais reprecificada por cotação.
+    if item.os.status in (StatusOs.ENTREGUE, StatusOs.CANCELADO, StatusOs.CONVERTIDO):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Ordem de serviço {item.os.status.value} não aceita nova "
+                "seleção de cotação."
+            ),
+        )
+    if cotacao.validade is not None and cotacao.validade < date.today():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cotação vencida em {cotacao.validade:%d/%m/%Y}: lance outra.",
+        )
     for outra in item.cotacoes:
         outra.selecionada = outra.id == cotacao.id
     cotacao.selecionada = True
@@ -139,12 +154,23 @@ def _aplicar_selecao(
     # data_envio = hoje, previsão de retorno = prazo da cotação.
     from app.services import terceirizado_service
 
+    # 0.6.36: amarra o rastreio ao pedido de compra gerado na conversão
+    # (antes `pedido_compra_id` nunca era preenchido e o ciclo não fechava).
+    pedido_compra_id = None
+    if cotacao.pedido_item_id is not None:
+        from app.models.movimento import PedidoCompraItem
+
+        pedido_item = db.get(PedidoCompraItem, cotacao.pedido_item_id)
+        if pedido_item is not None:
+            pedido_compra_id = pedido_item.pedido_compra_id
+
     terceirizado_service.registrar_envio(
         db,
         os_id=item.os.id,
         filial_id=item.os.filial_id,
         item_id=item.id,
         cotacao_id=cotacao.id,
+        pedido_compra_id=pedido_compra_id,
         prazo_dias=cotacao.prazo_dias,
         usuario_id=getattr(cotacao, "criado_por", None),
     )
@@ -185,9 +211,22 @@ def lancar(
     item = _obter_item(db, item_id, filial_id=filial_id)
     _exigir_item_fornecedor(item)
 
-    fornecedor = db.get(Fornecedor, dados.fornecedor_id)
+    # 0.6.36: fornecedor precisa ser do inquilino/filial e estar ativo.
+    fornecedor = (
+        db.query(Fornecedor)
+        .filter(
+            Fornecedor.id == dados.fornecedor_id,
+            tenants.criterio_filial(db, Fornecedor.filial_id, filial_id),
+        )
+        .first()
+    )
     if fornecedor is None:
         raise HTTPException(status_code=404, detail="Fornecedor não encontrado.")
+    if not fornecedor.ativo:
+        raise HTTPException(
+            status_code=400,
+            detail="Fornecedor excluído/desativado: escolha outro ou recupere o cadastro.",
+        )
 
     cotacao = OrdemServicoItemCotacao(
         item_id=item.id,

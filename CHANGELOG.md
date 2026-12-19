@@ -9,6 +9,57 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.36] - 2026-12-19 — Pendências restantes aplicadas (cotações, arte/link, cancelamento)
+
+### Corrigido
+
+- **Cotação em OS finalizada**: selecionar/lançar cotação em OS ENTREGUE,
+  CANCELADA ou CONVERTIDA é recusado (400); cotação com `validade` vencida
+  não é mais selecionável; o fornecedor precisa ser do inquilino/filial e
+  estar ativo.
+- **Rastreio terceirizado acompanha a cotação**: trocar a cotação selecionada
+  atualiza `cotacao_id`/previsão do rastreio (sem apagar retorno ou
+  conferência já registrados) e preenche o `pedido_compra_id` do pedido
+  gerado na conversão.
+- **Ciclo do pedido de compra fecha**: ao receber o pedido por completo, o
+  rastreio terceirizado ligado às cotações do pedido recebe `data_retorno`.
+- **Link público de prova**: apenas um link vivo por OS (gerar outro revoga o
+  anterior), botão **Revogar link** no diálogo de Arte +
+  `DELETE /v1/os/{id}/arte/link`, e a exclusão da OS invalida os links. O
+  token em claro não é mais atribuído ao objeto ORM após o commit (um flush
+  posterior o persistiria).
+- **Upload de arte**: lê no máximo o limite + 1 byte antes de recusar por
+  tamanho (antes carregava o arquivo inteiro na memória).
+- **PUT da OS em produção/pronta**: só observações e prazo de entrega são
+  alteráveis (itens, valores e sinal já foram executados).
+- **Cancelamento da OS estorna o financeiro**: títulos em aberto
+  (saldo devedor) são cancelados; a entrada do sinal no caixa recebe uma
+  SAÍDA de estorno quando o caixa ainda está aberto (caixa fechado fica para
+  a conferência, mesmo padrão do cancelamento de venda); pedidos de compra
+  em aberto da OS são cancelados. O material já baixado da produção **não**
+  volta ao estoque (consumo físico ocorreu). Os saltos de etapa do `PATCH
+  status` seguem permitidos por design (há testes que os fixam).
+- **Conversão orçamento→OS serializa** o orçamento com `FOR UPDATE` no
+  banco (duas conversões concorrentes não geram duas OS do mesmo orçamento).
+- **Preço de item terceirizado não é sobrescrito pelo cliente**: com
+  snapshot da cotação gravado, o PUT ignora `valor_unitario` do payload e
+  mantém o VO do servidor (quantidade/desconto continuam editáveis).
+- **Filtros** `atrasada`/`entrega_hoje` aceitam `false` explícito.
+- **Desktop**: F7 (avançar), F8 (cancelar) e F11 (arte) agora são atalhos
+  reais na OS (o rótulo era só dica visual); o status derivado da arte
+  sincroniza o cartão do quadro de Projetos.
+
+### Ainda futuro (decisão de produto)
+
+- Consumo do link público pelo relay (D-03) e devolução de estoque em
+  cancelamento de OS (não aplicável ao consumo de produção).
+
+### Validação
+
+- Backend: ruff + mypy verdes nos arquivos alterados; import smoke OK.
+  Desktop: 138 testes verdes (cotações/clientes/produtos/agendamento/
+  atualização/rede/conexão). Suíte de banco completa no CI com PostgreSQL.
+
 ## [0.6.35] - 2026-12-19 — Pendências do CHANGELOG revisadas (OS, fichas, repetição)
 
 ### Corrigido

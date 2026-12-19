@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QPoint, Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -573,6 +574,11 @@ class DialogoArte(QDialog):
         self._btn_link.clicked.connect(self._link)
         botoes.addWidget(self._btn_link)
 
+        self._btn_revogar = QPushButton("Revogar link")
+        self._btn_revogar.setToolTip("Invalida os links de prova vivos desta O.S.")
+        self._btn_revogar.clicked.connect(self._revogar)
+        botoes.addWidget(self._btn_revogar)
+
         fechar = QPushButton("Fechar")
         fechar.clicked.connect(self.accept)
         botoes.addStretch(1)
@@ -761,6 +767,37 @@ class DialogoArte(QDialog):
             on_erro=erro,
         )
 
+    def _revogar(self) -> None:
+        os_id = self._os_id
+        if (
+            QMessageBox.question(
+                self,
+                "Revogar link de prova",
+                "Revogar todos os links de prova vivos desta O.S.? O cliente "
+                "perde o acesso imediatamente.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
+        self._btn_revogar.setEnabled(False)
+
+        def ok(saida: dict) -> None:
+            self._btn_revogar.setEnabled(True)
+            revogados = (saida or {}).get("revogados", 0)
+            QMessageBox.information(
+                self, "Revogar link de prova", f"{revogados} link(s) revogado(s)."
+            )
+
+        def erro(msg: str) -> None:
+            self._btn_revogar.setEnabled(True)
+            QMessageBox.critical(self, "Arte", msg)
+
+        tarefas.rodar(
+            lambda: self._api.revogar_link_arte(os_id), on_ok=ok, on_erro=erro
+        )
+
 
 class DialogoTerceirizado(QDialog):
     """Rastreio de item terceirizado (M4): envio, retorno e conferência.
@@ -899,6 +936,19 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         self._carregar_clientes_flags()
         self._carregar_funcionarios()
         self._atualizar_contadores_os()
+        # Atalhos REAIS das ações em "Mais ações" (0.6.36): o rótulo do botão
+        # anunciava F7/F8/F11 mas nenhuma tecla estava ligada.
+        for tecla, atributo in (
+            ("F7", "_btn_avancar"),
+            ("F8", "_btn_cancelar_os"),
+            ("F11", "_btn_arte"),
+        ):
+            botao = getattr(self, atributo, None)
+            if botao is None:
+                continue
+            atalho = QShortcut(QKeySequence(tecla), self)
+            atalho.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            atalho.activated.connect(botao.click)
         # Consistência de ação principal no fluxo de OS
         if hasattr(self, "_btn_salvar"):
             acao = "orçamento" if self.TIPO == "orcamento" else "ordem de serviço"
