@@ -12,6 +12,7 @@ foram mantidas; a emissão antes indisponível agora usa o gateway.
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import UTC, date, datetime
 from datetime import time as dt_time
@@ -31,6 +32,8 @@ from app.models.fiscal import DocumentoFiscal, FiscalEvento
 from app.models.movimento import OrdemServico, VendaBalcao
 from app.services import config_service, tenants
 from app.services.fiscal_gateway import FiscalGateway, GatewayNaoConfigurado
+
+logger = logging.getLogger(__name__)
 
 _STATUS_PENDENTES = (
     StatusFiscal.RASCUNHO,
@@ -203,7 +206,9 @@ def _gateway(db, filial_id: int) -> FiscalGateway:
                 )
                 .first()
             )
-        except Exception:  # noqa: BLE001 - fallback sem gateway configurado
+        except Exception:  # fallback sem gateway configurado
+            # Erro de banco não é "sem gateway": registra a causa e segue.
+            logger.exception("Falha ao resolver a integração fiscal; seguindo sem gateway")
             integracao = None
     return FiscalGateway(integracao=integracao, db=db, filial_id=filial_id)
 
@@ -222,6 +227,9 @@ def _filial_do_gateway(db, filial_id: int | None) -> int:
     try:
         return tenants.filial_de_gravacao(db, None) or 0
     except HTTPException:
+        logger.warning(
+            "Filial do gateway fiscal não resolvida; usando 0", exc_info=True
+        )
         return 0
 
 

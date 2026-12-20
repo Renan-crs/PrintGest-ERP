@@ -117,7 +117,6 @@ _controle: _Controle | None = None
 
 
 def _encerrar() -> None:
-    global _controle
     if _controle is not None:
         _controle.finalizar()
 

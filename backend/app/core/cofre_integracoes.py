@@ -11,6 +11,7 @@ NUNCA devolva o valor em claro em resposta de API, log ou auditoria: use
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 
@@ -40,6 +41,11 @@ def ler() -> dict:
         texto = cofre.revelar(arquivo.read_text(encoding="utf-8"))
         dados = json.loads(texto or "{}")
     except (OSError, ValueError, TypeError):
+        # Cofre ilegível/corrompido não pode virar "nenhuma integração" em
+        # silêncio (o suporte precisa saber que o arquivo existe e falhou).
+        logging.getLogger(__name__).warning(
+            "Cofre de integrações ilegível em %s; ignorado", arquivo, exc_info=True
+        )
         return {}
     return dados if isinstance(dados, dict) else {}
 

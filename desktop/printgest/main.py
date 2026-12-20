@@ -117,7 +117,13 @@ def _erro_inesperado(tipo: type, valor: BaseException, tb) -> None:
         mascarar(str(valor)),
         exc_info=(tipo, valor, tb),
     )
-    traceback.print_exception(tipo, valor, tb)
+    # Em build console=False (PyInstaller) sys.stdout/stderr são None:
+    # print_exception pode levantar e matar o handler antes do diálogo.
+    if sys.stderr is not None:
+        try:
+            traceback.print_exception(tipo, valor, tb)
+        except Exception:  # noqa: BLE001 - o log acima já tem o traceback
+            pass
     try:
         QMessageBox.critical(
             None,
@@ -351,7 +357,7 @@ class _Roteador:
             on_erro=self._sem_daemon,
         )
 
-    def _sem_daemon(self, msg: str) -> None:
+    def _sem_daemon(self, msg: str, status: int | None = None) -> None:
         caixa = QMessageBox(self._janela)
         caixa.setIcon(QMessageBox.Icon.Critical)
         caixa.setWindowTitle("Local API Service indisponível")
@@ -368,11 +374,20 @@ class _Roteador:
             )
         else:
             detalhe = mensagem_segura(msg)
-        caixa.setInformativeText(
-            f"{detalhe}\n\nVerifique se o daemon "
-            f"({self._api.base_url_display}) "
-            "está em execução e tente novamente."
-        )
+        # Com status HTTP o daemon RESPONDEU: o problema é do servidor (banco,
+        # migração...), não do serviço local parado — sugerir "verifique se o
+        # daemon está em execução" mandava o operador para o lado errado.
+        if status is not None:
+            dica = (
+                f"O servidor respondeu HTTP {status}. O sistema se reconecta "
+                "sozinho; tente novamente quando o serviço se restabelecer."
+            )
+        else:
+            dica = (
+                f"Verifique se o daemon ({self._api.base_url_display}) "
+                "está em execução e tente novamente."
+            )
+        caixa.setInformativeText(f"{detalhe}\n\n{dica}")
         caixa.addButton("Tentar Novamente", QMessageBox.ButtonRole.AcceptRole)
         caixa.addButton("Sair", QMessageBox.ButtonRole.RejectRole)
         if caixa.exec() == 0:

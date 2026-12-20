@@ -9,6 +9,49 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.37] - 2026-12-20 — Diagnóstico de banco honesto + quick wins da auditoria
+
+### Corrigido (evidência: logs da homologação de 20/12)
+
+- **503 distingue banco inacessível de banco de outra versão**: quando o
+  banco responde mas as migrações não são reconhecidas
+  (`Can't locate revision identified by '...'`), a mensagem agora diz que o
+  banco está em versão mais nova que o aplicativo e pede para **atualizar o
+  PrintGest deste computador** — antes dizia "sem acesso ao banco, verifique
+  a internet" com o banco respondendo. O motivo (`conexao`/`migracao`) é
+  classificado no startup e no loop de reconexão.
+- **Falha de migração logada com causa**: o aviso a cada 60 s agora usa
+  `logger.exception` (antes só "migrations/bootstrap falharam", sem stack).
+- **Modal do desktop não culpa o daemon quando ele respondeu**: com status
+  HTTP no erro (o daemon respondeu 503), a dica passa a ser "o servidor
+  respondeu HTTP 503, tente novamente quando restabelecer" em vez de
+  "verifique se o daemon (127.0.0.1:8765) está em execução".
+
+### Corrigido pela auditoria por protocolos (quick wins)
+
+- **PDF de Relatórios**: `QApplication` importado no módulo (era `NameError`
+  ao clicar em exportar PDF).
+- **`sys.excepthook` protegido**: `traceback.print_exception` só roda com
+  `stderr` disponível (em build `console=False` era `None` e o diálogo de
+  erro podia se perder).
+- **Removidos**: módulo sombreado `desktop/printgest/core/dominio.py`,
+  imports mortos de `QColor` (ativação, relatórios, PDV) e `global`
+  desnecessário em `tarefas.py`.
+- **Exceções silenciosas agora logadas**: integração fiscal, envio de sync,
+  cofres de integrações/sync ilegíveis e cálculo de saldo/contadores na tela
+  de OS; parse de data da OS restrito a `ValueError`.
+
+### Observação operacional
+
+O servidor de homologação estava com a 0.6.30 instalada contra um banco já
+migrado por versão mais nova; a correção da instalação é executar o instalador
+atualizado (os arquivos do banco são preservados).
+
+### Validação
+
+- Backend: ruff + mypy verdes; import smoke OK. Desktop: 90 testes verdes
+  (relatórios/OS/cotações/atualização/clientes/produtos).
+
 ## [0.6.36] - 2026-12-19 — Pendências restantes aplicadas (cotações, arte/link, cancelamento)
 
 ### Corrigido

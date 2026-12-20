@@ -186,9 +186,11 @@ def enviar_lote(
                     )
                 aceitos.append(ev.uuid)
         conn.commit()
-    except Exception as exc:  # noqa: BLE001 - psycopg/rede, não expor senha
+    except Exception as exc:  # psycopg/rede, não expor senha
         if dono:
             conn.rollback()
+        # Causa raiz (rede/psycopg) com stack no log; a UI recebe só o tipo.
+        logger.exception("Falha no envio de eventos ao banco de consolidação")
         erro = f"Falha no envio: {type(exc).__name__}."
         aceitos = []
     finally:

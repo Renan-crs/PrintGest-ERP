@@ -150,7 +150,27 @@ def _caminho_permitido(path: str) -> bool:
 # Banco (Neon) indisponível no startup — ex.: máquina sem internet. O daemon
 # NÃO morre: sobe degradado, `/health` responde 503 e as rotas `/v1/*` são
 # barradas com 503 até o retry em background reconectar (ver `_loop_banco`).
-_BANCO_DISPONIVEL = {"ok": True}
+# motivo: None | "conexao" | "migracao" (schema do banco de outra versão).
+_BANCO_DISPONIVEL: dict[str, bool | str | None] = {"ok": True, "motivo": None}
+
+
+def _classificar_falha_banco(exc: BaseException) -> str:
+    """'migracao' quando o banco respondeu mas o schema é de outra versão.
+
+    O caso real (homologação 2026-12-20): banco migrado por um PrintGest
+    mais novo e servidor rodando versão antiga → `Can't locate revision
+    identified by '<rev>'`. Dizer "sem acesso ao banco / verifique a
+    internet" nesse cenário manda o operador para o lado errado.
+    """
+    texto = str(exc).lower()
+    if (
+        "can't locate revision" in texto
+        or "no such revision" in texto
+        or "resolutionerror" in type(exc).__name__.lower()
+        or "commanderror" in type(exc).__name__.lower()
+    ):
+        return "migracao"
+    return "conexao"
 
 
 def _msg_banco_indisponivel() -> str:
@@ -161,12 +181,20 @@ def _msg_banco_indisponivel() -> str:
     """
     from urllib.parse import urlsplit
 
+    host = (urlsplit(settings.database_url or "").hostname or "").lower()
+    if _BANCO_DISPONIVEL.get("motivo") == "migracao":
+        destino = f" ({host})" if host else ""
+        return (
+            "O banco de dados desta instalação está em uma versão mais nova "
+            f"que a do servidor PrintGest{destino}: as migrações não são "
+            "reconhecidas. Atualize o PrintGest deste computador para a "
+            "versão mais recente e tente novamente."
+        )
     if settings.pg_embarcado:
         return (
             "Servidor sem acesso ao banco de dados local (PostgreSQL "
             "embarcado). O sistema se reconecta sozinho quando ele voltar."
         )
-    host = (urlsplit(settings.database_url or "").hostname or "").lower()
     if host in {"127.0.0.1", "localhost", "::1"}:
         return (
             "Servidor sem acesso ao banco de dados local. "
@@ -313,16 +341,24 @@ async def _loop_banco() -> None:
                 continue
             try:
                 await asyncio.to_thread(_reconectar_banco)
-            except Exception:  # noqa: BLE001 - segue tentando a cada minuto
-                logger.warning("Banco respondeu, mas migrations/bootstrap falharam")
+            except Exception as exc:  # segue tentando a cada minuto
+                _BANCO_DISPONIVEL["motivo"] = _classificar_falha_banco(exc)
+                logger.exception(
+                    "Banco respondeu, mas migrations/bootstrap falharam "
+                    "(motivo=%s) — atualize o PrintGest se o banco for de "
+                    "uma versão mais nova",
+                    _BANCO_DISPONIVEL["motivo"],
+                )
                 continue
             _BANCO_DISPONIVEL["ok"] = True
+            _BANCO_DISPONIVEL["motivo"] = None
             from app.db import iniciar_keepalive
 
             iniciar_keepalive()
             logger.info("Banco reconectado — daemon operacional novamente.")
         elif _BANCO_DISPONIVEL["ok"]:
             _BANCO_DISPONIVEL["ok"] = False
+            _BANCO_DISPONIVEL["motivo"] = "conexao"
             logger.warning("Banco indisponível (sem internet?) — modo degradado ativo.")
 
 
@@ -341,10 +377,12 @@ async def lifespan(_: FastAPI):
         aplicar_migrations()
         # Fase 1: garantia de empresa/filial/admin de fábrica no primeiro start.
         rodar_bootstrap()
-    except Exception:  # offline não pode derrubar o daemon
+    except Exception as exc:  # offline não pode derrubar o daemon
+        _BANCO_DISPONIVEL["motivo"] = _classificar_falha_banco(exc)
         logger.exception(
-            "Banco indisponível no startup (sem internet?) — subindo em modo "
-            "degradado; reconexão automática em background."
+            "Banco indisponível no startup (motivo=%s) — subindo em modo "
+            "degradado; reconexão automática em background.",
+            _BANCO_DISPONIVEL["motivo"],
         )
         _BANCO_DISPONIVEL["ok"] = False
     # Mantém o banco (Neon) acordado: sem o ping, o scale-to-zero do compute

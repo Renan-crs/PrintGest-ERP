@@ -10,6 +10,7 @@ Chave: `sync:<filial_id>`.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from app.core import cofre
@@ -39,6 +40,9 @@ def ler() -> dict:
         texto = cofre.revelar(arquivo.read_text(encoding="utf-8"))
         dados = json.loads(texto or "{}")
     except (OSError, ValueError, TypeError):
+        logging.getLogger(__name__).warning(
+            "Cofre de sincronização ilegível em %s; ignorado", arquivo, exc_info=True
+        )
         return {}
     return dados if isinstance(dados, dict) else {}
 

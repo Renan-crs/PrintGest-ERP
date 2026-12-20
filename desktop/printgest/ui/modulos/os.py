@@ -8,6 +8,7 @@ O avanço de status usa `PATCH /{id}/status` e o cancelamento `DELETE /{id}`.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QPoint, Qt, Signal
@@ -35,6 +36,8 @@ from PySide6.QtWidgets import (
 )
 
 from printgest.core import catalogos, tarefas
+
+logger = logging.getLogger("printgest.desktop")
 from printgest.core.dominio import FORMAS_PAGAMENTO
 from printgest.core.dominio.ordem_servico import (
     _PROXIMO_STATUS,
@@ -1337,6 +1340,8 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
                     elif adiantado:
                         saldo_txt = f" · Saldo {formatar_moeda('0')}"
         except Exception:
+            # Exibição não derruba a tela, mas a causa fica no log.
+            logger.warning("Falha ao calcular o saldo da O.S.", exc_info=True)
             saldo_txt = ""
         self._lbl_totais_os.setText(
             f"Itens ({len(itens)}): {formatar_moeda(str(subtotal))} &nbsp;·&nbsp; "
@@ -1436,6 +1441,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
                     params["entrega_hoje"] = True
                 return self._api.listar_com_filtros("os", **params)
             except Exception:
+                logger.warning("Contadores da O.S. indisponíveis", exc_info=True)
                 return {"total": None}
 
         def _aplicar(atrasada, entrega_hoje):
@@ -1513,7 +1519,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
                 return ""
             try:
                 dt = date.fromisoformat(str(valor)[:10])
-            except Exception:
+            except ValueError:
                 return texto
             status = str(dado.get("status") or "")
             if status not in {"entregue", "cancelado", "convertido"}:
