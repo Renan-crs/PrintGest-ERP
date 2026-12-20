@@ -9,6 +9,19 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.40] - 2026-12-20 — Tamanho do instalador e notificação em modal
+
+### Alterado
+
+- **Limite de download do instalador elevado de 200 MB → 400 MB**: o Setup do
+  SERVIDOR carrega o PostgreSQL embarcado (~266 MB) e era recusado com
+  "Instalador excede o tamanho permitido"; a estação (~39 MB) segue tranquila.
+- **Notificação de atualização em modal** (0.6.40): o banner da central de alertas
+  continua disponível, mas ao abrir o aviso um `DialogoAtualizacao` modal é
+  exibido com título, melhorias e botões *Depois / Ver release / Instalar*. O
+  modal é aberto **uma vez por versão na sessão** e mantém a entrada na central
+  (fechar o modal não perde o aviso).
+
 ## [0.6.39] - 2026-12-20 — Correções da auditoria por protocolos (caixa, posse, TLS, corridas) e bootstrap no Windows
 
 ### Corrigido (prioridades da auditoria)
