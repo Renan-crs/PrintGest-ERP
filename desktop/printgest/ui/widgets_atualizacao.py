@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QDialog,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -137,3 +138,75 @@ class NotificacaoAtualizacao(QWidget):
 
 def criar_banner_atualizacao(informacoes: dict) -> NotificacaoAtualizacao:
     return NotificacaoAtualizacao(informacoes)
+
+
+class DialogoAtualizacao(QDialog):
+    """Modal de "atualização disponível" (0.6.40).
+
+    Aberto de forma não bloqueante (`open()`): a central de alertas continua
+    com a mesma entrada, então fechar o modal não perde o aviso.
+    """
+
+    instalacao_solicitada = Signal(dict)
+    atualizar_solicitado = Signal(str)
+
+    def __init__(self, informacoes: dict, pai=None) -> None:
+        super().__init__(pai)
+        self._inf = informacoes
+        self.setWindowTitle("Atualização disponível")
+        self.setModal(True)
+        self.setMinimumWidth(480)
+
+        coluna = QVBoxLayout(self)
+        coluna.setContentsMargins(20, 16, 20, 16)
+        coluna.setSpacing(10)
+
+        titulo = QLabel(
+            f"PrintGest {self._inf.get('versao_nova', '')} está disponível"
+        )
+        titulo.setObjectName("titulo")
+        titulo.setWordWrap(True)
+        coluna.addWidget(titulo)
+
+        revisoes = list(self._inf.get("revisoes") or [])[:3]
+        if revisoes:
+            rotulo = QLabel("Principais melhorias:")
+            rotulo.setStyleSheet("font-weight: 500;")
+            coluna.addWidget(rotulo)
+            texto = QLabel("\n".join(f"• {r}" for r in revisoes))
+            texto.setWordWrap(True)
+            texto.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            texto.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            coluna.addWidget(texto)
+
+        data = _data_legivel(self._inf.get("data"))
+        if data:
+            data_label = QLabel(f"Publicada em {data}")
+            estado_muted(data_label)
+            coluna.addWidget(data_label)
+
+        linha = QHBoxLayout()
+        linha.addStretch(1)
+        depois = QPushButton("Depois")
+        depois.clicked.connect(self.reject)
+        ver = QPushButton("Ver release")
+        ver.clicked.connect(self._ao_atualizar)
+        instalar = QPushButton("Instalar atualização")
+        instalar.setDefault(True)
+        instalar.clicked.connect(self._ao_instalar)
+        linha.addWidget(depois)
+        linha.addWidget(ver)
+        linha.addWidget(instalar)
+        coluna.addLayout(linha)
+
+    def _ao_instalar(self) -> None:
+        self.instalacao_solicitada.emit(dict(self._inf))
+        self.accept()
+
+    def _ao_atualizar(self) -> None:
+        url = str(self._inf.get("release_url") or self._inf.get("download_url") or "")
+        if url:
+            self.atualizar_solicitado.emit(url)
+        self.accept()

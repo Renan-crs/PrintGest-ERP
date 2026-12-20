@@ -25,7 +25,10 @@ from printgest.core.atualizacao import novo_cliente
 
 _HOST_GITHUB = "github.com"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_TAMANHO_MAX = 200 * 1024 * 1024
+# O setup do SERVIDOR carrega PostgreSQL embarcado (~266 MB) e era recusado
+# pelo limite antigo de 200 MB ("Instalador excede o tamanho permitido").
+# 400 MB cobre o servidor com folga; a estação fica em ~39 MB.
+_TAMANHO_MAX = 400 * 1024 * 1024
 
 logger = logging.getLogger("printgest.desktop")
 

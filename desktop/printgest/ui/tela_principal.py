@@ -1195,10 +1195,11 @@ class TelaPrincipal(QMainWindow):
         chave = "atualizacao"
         anterior = self._central_notificacoes.obter(chave)
         if anterior is not None:
-            # O usuário pode ter fechado o banner; uma checagem manual deve
+            # O usuário pode ter fechado o aviso; uma checagem manual deve
             # trazê-lo de volta em vez de ser silenciosamente ignorada.
             anterior.mostrar()
             self._banner_atualizacao = anterior
+            self._abrir_modal_atualizacao(informacoes)
             return
 
         revisoes = list(informacoes.get("revisoes") or [])[:3]
@@ -1231,14 +1232,29 @@ class TelaPrincipal(QMainWindow):
                     lambda: self._abrir_release(url),
                     dica="Abrir a página da release",
                 ),
-                AcaoNotificacao(
-                    "Mais informações",
-                    lambda: self._abrir_release(url),
-                    dica="Abrir os detalhes da versão",
-                ),
             ),
         )
         self._banner_atualizacao = self._central_notificacoes.publicar(notificacao)
+        self._abrir_modal_atualizacao(informacoes)
+
+    def _abrir_modal_atualizacao(self, informacoes: dict) -> None:
+        """Modal do aviso de atualização (0.6.40), uma vez por versão.
+
+        A entrada na central de alertas é mantida: fechar o modal não perde
+        o aviso nem as ações. `open()` em vez de `exec()`: modal sem travar a
+        thread nem os testes.
+        """
+        versao = str(informacoes.get("versao_nova") or "")
+        if getattr(self, "_modal_atualizacao_visto", None) == versao:
+            return
+        self._modal_atualizacao_visto = versao
+        from printgest.ui.widgets_atualizacao import DialogoAtualizacao
+
+        dialogo = DialogoAtualizacao(informacoes, self)
+        dialogo.instalacao_solicitada.connect(self._instalar_atualizacao)
+        dialogo.atualizar_solicitado.connect(self._abrir_release)
+        self._dialogo_atualizacao = dialogo
+        dialogo.open()
 
     @staticmethod
     def _abrir_release(url: str) -> None:

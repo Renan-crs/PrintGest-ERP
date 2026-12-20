@@ -295,7 +295,8 @@ def test_atualizacao_tem_acoes_de_instalar_e_ver(app, monkeypatch):
     )
     banner = tela._central_notificacoes.obter("atualizacao")
     acoes = [a.rotulo for a in banner.notificacao.acoes]
-    assert acoes == ["Instalar atualização", "Ver atualização", "Mais informações"]
+    # "Mais informações" saiu: tinha a mesma ação de "Ver atualização" (0.6.40).
+    assert acoes == ["Instalar atualização", "Ver atualização"]
     # "Ver atualização" abre a PÁGINA da release, nunca o .exe direto.
     abrir = next(a for a in banner.notificacao.acoes if a.rotulo == "Ver atualização")
     vistos: list[str] = []
