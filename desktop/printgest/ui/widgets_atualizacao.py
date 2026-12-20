@@ -12,12 +12,19 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
 from printgest.ui.widgets import estado_muted
+
+
+def _data_legivel(valor: object) -> str:
+    """`2026-12-20` (ISO do manifesto) → `20/12/2026`; outro formato fica igual."""
+    texto = str(valor or "").strip()
+    if len(texto) == 10 and texto[4] == "-" and texto[7] == "-":
+        return f"{texto[8:10]}/{texto[5:7]}/{texto[0:4]}"
+    return texto
 
 
 class NotificacaoAtualizacao(QWidget):
@@ -46,7 +53,7 @@ class NotificacaoAtualizacao(QWidget):
             f"Atualização disponível: PrintGest {self._inf.get('versao_nova', '')}"
         )
         titulo.setStyleSheet("font-weight: 600; font-size: 14px;")
-        data_label = QLabel(f"• {self._inf.get('data', '')}")
+        data_label = QLabel(f"• {_data_legivel(self._inf.get('data'))}")
         estado_muted(data_label)
         linha1.addWidget(titulo)
         linha1.addWidget(data_label)
@@ -66,12 +73,18 @@ class NotificacaoAtualizacao(QWidget):
             rotulo = QLabel("Principais melhorias:")
             rotulo.setStyleSheet("font-weight: 500; font-size: 13px;")
             layout.addWidget(rotulo)
-            texto = QTextEdit()
-            texto.setReadOnly(True)
-            texto.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # não entra na ordem de Tab
+            # QLabel (não QTextEdit): texto de aviso não deve parecer um campo
+            # editável, e a altura fixa de 60px inflava o banner com 1 linha
+            # (0.6.39). Selecionável para o suporte poder copiar.
+            texto = QLabel("\n".join(f"• {r}" for r in revisoes))
+            texto.setWordWrap(True)
+            # Selecionável com o mouse, mas SEM foco (ordem: o flag de
+            # interação redefine o focusPolicy, então NoFocus vem por último).
+            texto.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            texto.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             texto.setAccessibleName("Principais melhorias")
-            texto.setFixedHeight(60)
-            texto.setPlainText("\n".join(f"• {r}" for r in revisoes))
             layout.addWidget(texto)
 
         linha_acao = QHBoxLayout()
@@ -88,13 +101,10 @@ class NotificacaoAtualizacao(QWidget):
         self._btn_atualizar.setToolTip("Abrir a página da release (Alt+V)")
         self._btn_atualizar.setAccessibleName("Ver atualização")
         self._btn_atualizar.clicked.connect(self._ao_atualizar)
+        # Sem "Mais informações": tinha a MESMA ação de "Ver atualização"
+        # (abrir a release) — dois botões para o mesmo destino confundiam
+        # a escolha (0.6.39).
         linha_acao.addWidget(self._btn_atualizar)
-        btn_mais_info = QPushButton("Mais i&nformações")
-        btn_mais_info.setObjectName("btnMaisInfo")
-        btn_mais_info.setToolTip("Abrir os detalhes da versão (Alt+N)")
-        btn_mais_info.setAccessibleName("Mais informações")
-        btn_mais_info.clicked.connect(self._ao_atualizar)
-        linha_acao.addWidget(btn_mais_info)
         linha_acao.addStretch(1)
         layout.addLayout(linha_acao)
 

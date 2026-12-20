@@ -541,6 +541,11 @@ def main() -> None:
     )
     sys.excepthook = _erro_inesperado
     _carregar_env_do_executavel()  # estação: endereço do servidor (antes de tudo)
+    # Inicialização com o Windows: padrão ligado; a preferência local
+    # (Personalização) manda e nunca é religada sozinha (0.6.39).
+    from printgest.core import inicializacao
+
+    inicializacao.aplicar_padrao()
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)

@@ -20,6 +20,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QGridLayout,
     QHBoxLayout,
     QInputDialog,
@@ -366,38 +367,65 @@ class PaginaPersonalizacao(PaginaFicha):
 
     def __init__(self, api: Api, modo_leitura: bool = False) -> None:
         super().__init__(api, modo_leitura)
-        self._inserir_secao_aparencia()
+        self._inserir_secoes_locais()
 
-    def _inserir_secao_aparencia(self) -> None:
-        """Tema Claro/Escuro/Automático (U1): preferência LOCAL desta estação
-        (QSettings por usuário do Windows), aplicada na hora pelo manager —
-        não passa pela ficha/salvar do servidor. Sem manager vivo (testes,
-        uso fora do main), a seção simplesmente não aparece."""
+    def _inserir_secoes_locais(self) -> None:
+        """Seções de preferência LOCAL (QSettings por usuário do Windows).
+
+        Tema Claro/Escuro/Automático (U1) e inicialização com o Windows
+        (0.6.39) não passam pela ficha/salvar do servidor. Sem manager de
+        tema vivo (testes, uso fora do main) a seção de aparência não
+        aparece, mas a de inicialização sempre.
+        """
+        from printgest.core import inicializacao
+
+        conteudo = self._painel_form.widget()
+        if conteudo is None or conteudo.layout() is None:
+            return
+        posicao = 0
         instancia = QApplication.instance()
         gerenciador = (
             instancia.property("themeManager") if instancia is not None else None
         )
-        if gerenciador is None:
-            return
-        caixa = QWidget()
-        coluna = QVBoxLayout(caixa)
-        coluna.setContentsMargins(0, 0, 0, 0)
-        coluna.setSpacing(6)
-        coluna.addWidget(rotulo_secao("Aparência"))
-        linha = QHBoxLayout()
-        linha.addWidget(QLabel("Tema"))
-        self._seletor_tema = ThemeSelector(gerenciador)
-        linha.addWidget(self._seletor_tema, 1)
-        coluna.addLayout(linha)
-        dica = QLabel(
-            "Automático segue o tema do Windows, inclusive com o app aberto. "
-            "A escolha vale nesta estação para este usuário do Windows."
+        if gerenciador is not None:
+            caixa = QWidget()
+            coluna = QVBoxLayout(caixa)
+            coluna.setContentsMargins(0, 0, 0, 0)
+            coluna.setSpacing(6)
+            coluna.addWidget(rotulo_secao("Aparência"))
+            linha = QHBoxLayout()
+            linha.addWidget(QLabel("Tema"))
+            self._seletor_tema = ThemeSelector(gerenciador)
+            linha.addWidget(self._seletor_tema, 1)
+            coluna.addLayout(linha)
+            dica = QLabel(
+                "Automático segue o tema do Windows, inclusive com o app aberto. "
+                "A escolha vale nesta estação para este usuário do Windows."
+            )
+            dica.setWordWrap(True)
+            coluna.addWidget(dica)
+            conteudo.layout().insertWidget(posicao, caixa)
+            posicao += 1
+
+        caixa_init = QWidget()
+        coluna_init = QVBoxLayout(caixa_init)
+        coluna_init.setContentsMargins(0, 0, 0, 0)
+        coluna_init.setSpacing(6)
+        coluna_init.addWidget(rotulo_secao("Inicialização"))
+        self._inicio_windows = QCheckBox(
+            "Iniciar o PrintGest junto com o Windows"
         )
-        dica.setWordWrap(True)
-        coluna.addWidget(dica)
-        conteudo = self._painel_form.widget()
-        if conteudo is not None and conteudo.layout() is not None:
-            conteudo.layout().insertWidget(0, caixa)
+        # Padrão LIGADO (instalador cria a entrada); a escolha aqui manda.
+        self._inicio_windows.setChecked(inicializacao.esta_habilitada())
+        self._inicio_windows.toggled.connect(inicializacao.definir)
+        coluna_init.addWidget(self._inicio_windows)
+        dica_init = QLabel(
+            "Ligado por padrão. Desmarcado, o PrintGest não abre sozinho no "
+            "próximo boot do Windows (vale para este usuário do Windows)."
+        )
+        dica_init.setWordWrap(True)
+        coluna_init.addWidget(dica_init)
+        conteudo.layout().insertWidget(posicao, caixa_init)
 
     def _secoes(self):
         self._logotipo = CampoArquivo("Logotipo")
@@ -863,9 +891,13 @@ class PaginaUsuarios(PaginaCrud):
                 not self._modo_leitura and self._bloqueado_ate(dado.get("bloqueado_em")) is not None
             )
         if hasattr(self, "_btn_gerar_codigo"):
+            # Cobre também o código EXPIRADO: a API rotaciona sempre que a
+            # conta está em primeiro acesso (antes só o "sem código", legado).
+            em_primeiro_acesso = bool(
+                dado.get("primeiro_acesso")
+            ) or bool(dado.get("sem_codigo_primeiro_acesso"))
             self._btn_gerar_codigo.setEnabled(
-                not self._modo_leitura
-                and bool(dado.get("sem_codigo_primeiro_acesso"))
+                not self._modo_leitura and em_primeiro_acesso
             )
 
     def _padroes_do_form(self) -> None:
@@ -931,8 +963,8 @@ class PaginaUsuarios(PaginaCrud):
         botao_codigo.setMinimumHeight(40)
         botao_codigo.setAccessibleName("Gerar código de primeiro acesso")
         botao_codigo.setToolTip(
-            "Emite o código de posse (7 dias) para conta legada sem código "
-            "e exibe uma única vez para entregar ao usuário"
+            "Emite (ou renova) o código de posse de 7 dias para conta em "
+            "primeiro acesso e exibe uma única vez para entregar ao usuário"
         )
         botao_codigo.clicked.connect(self._gerar_codigo)
         self._btn_gerar_codigo = botao_codigo

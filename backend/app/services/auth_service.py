@@ -144,6 +144,15 @@ def primeiro_acesso(
             )
         )
         if not codigo_ok:
+            if expirou:
+                # Expirado não conta falha: a gerência só precisa reemitir.
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=(
+                        "Código de primeiro acesso expirado. Peça à gerência "
+                        "para gerar um novo código."
+                    ),
+                )
             # Tentativa de posse conta como falha de login (bloqueia em 5).
             usuario.falhas_login += 1
             if usuario.falhas_login >= settings.login_max_falhas:
@@ -157,10 +166,19 @@ def primeiro_acesso(
                 detail="Login não encontrado ou já possui senha definida.",
             )
     else:
+        # 0.6.39: conta legada sem código NÃO define mais senha por aqui
+        # (saber o login bastava para assumir a conta). A gerência emite o
+        # código em Usuários → "Gerar código 1º acesso".
         logger.warning(
-            "Primeiro acesso SEM código (conta legada) concluído para o "
-            "login %s — aceito por compatibilidade; revise a conta.",
+            "Primeiro acesso RECUSADO: conta %s sem código de posse (legado).",
             login,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=(
+                "Esta conta ainda não tem código de posse. Solicite à "
+                "gerência a geração do código (Usuários → Gerar código 1º acesso)."
+            ),
         )
     usuario.senha_hash = hash_password(nova_senha)
     usuario.primeiro_acesso = False

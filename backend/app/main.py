@@ -224,9 +224,31 @@ async def _loop_fechamento_automatico_caixa() -> None:
 
                 db = SessionLocal()
                 try:
-                    fechados = financeiro_service.fechar_caixas_abertos_automaticamente(
-                        db
+                    # 0.6.39: sem request não há filial de contexto — itera as
+                    # filiais DESTE inquilino (o serviço aplica criterio_filial;
+                    # banco compartilhado não fecha caixa de outra empresa).
+                    # Modo legado (sem inquilino): filiais vazio → [None], que
+                    # mantém o escopo aberto de antes.
+                    from app.services import tenants
+
+                    fechados = 0
+                    filiais: list[int | None] = (
+                        list(tenants.filiais_do_tenant(db)) or [None]
                     )
+                    for filial_id in filiais:
+                        try:
+                            fechados += (
+                                financeiro_service.fechar_caixas_abertos_automaticamente(
+                                    db, filial_id=filial_id
+                                )
+                            )
+                        except Exception:
+                            db.rollback()
+                            logger.exception(
+                                "Falha no fechamento automático de caixa "
+                                "(filial=%s)",
+                                filial_id,
+                            )
                     ultimo_dia = agora.date()
                     if fechados:
                         logger.info(

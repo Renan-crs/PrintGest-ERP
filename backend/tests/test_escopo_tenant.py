@@ -993,3 +993,52 @@ def test_gestor_legado_gera_variacao_sem_404(client, cenario, monkeypatch):
             db.commit()
         finally:
             db.close()
+
+
+def test_fechamento_automatico_de_caixa_nao_vaza_entre_inquilinos(
+    cenario, monkeypatch
+):
+    """0.6.39: o fechamento automático fecha só os caixas do inquilino da instalação.
+
+    Antes a consulta era global e fechava o caixa aberto de TODAS as empresas
+    do banco compartilhado (e zerava a diferença de conferência).
+    """
+    from app.core.config import settings
+    from app.db import SessionLocal
+    from app.models.financeiro import Caixa
+    from app.services import financeiro_service
+
+    monkeypatch.setattr(settings, "empresa_cnpj", cenario["cnpj_a"])
+    db = SessionLocal()
+    try:
+        db.add(
+            Caixa(
+                filial_id=cenario["a_filial"],
+                usuario_id=cenario["user_a_filial"],
+                status="aberto",
+                valor_abertura=10,
+            )
+        )
+        db.add(
+            Caixa(
+                filial_id=cenario["b_matriz"],
+                usuario_id=cenario["gestor_b"],
+                status="aberto",
+                valor_abertura=99,
+            )
+        )
+        db.commit()
+
+        fechados = financeiro_service.fechar_caixas_abertos_automaticamente(db)
+        assert fechados == 1
+        do_b = (
+            db.query(Caixa).filter(Caixa.filial_id == cenario["b_matriz"]).first()
+        )
+        assert do_b.status.value == "aberto"  # outro inquilino intocado
+    finally:
+        db.rollback()
+        db.query(Caixa).filter(
+            Caixa.filial_id.in_([cenario["a_filial"], cenario["b_matriz"]])
+        ).delete(synchronize_session=False)
+        db.commit()
+        db.close()

@@ -9,6 +9,49 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.39] - 2026-12-20 — Correções da auditoria por protocolos (caixa, posse, TLS, corridas) e bootstrap no Windows
+
+### Corrigido (prioridades da auditoria)
+
+- **Fechamento automático de caixa com escopo de inquilino**: o serviço
+  agora filtra por `criterio_filial` e trava as linhas (`FOR UPDATE`); o
+  loop das 23:00 itera as filiais do inquilino (antes fechava o caixa aberto
+  de TODAS as empresas do banco compartilhado).
+- **Primeiro acesso legado sem código de posse**: conta sem código recebe
+  401 acionável (“solicite à gerência a geração do código”) em vez de
+  definir senha; código expirado tem mensagem própria (não conta falha); o
+  bootstrap emite código para admin pré-código pelo log do servidor.
+- **API exposta na LAN sem TLS**: o servidor recusa subir com bind
+  não-loopback e `PRINTGEST_TLS` desligado.
+- **Corridas**: `FOR UPDATE` no cancelamento de venda (estorno duplo de
+  estoque/caixa) e na baixa de consumo; lock da OS + `IntegrityError`→409 na
+  numeração de versões da arte.
+- **Credenciais versionadas**: `neon.ts` removido do repositório
+  (as chaves devem ser rotacionadas no provedor).
+
+### Alterado
+
+- **Inicialização com o Windows por padrão** (`HKCU\...\Run` criada pelo
+  instalador), desligável em Personalização → “Iniciar o PrintGest junto
+  com o Windows”; a escolha é respeitada a cada boot (nunca religa sozinha)
+  e nada é gravado no registro em desenvolvimento.
+- **Diálogo de primeiro acesso**: código da gerência apresentado como
+  obrigatório; erro de código foca o campo certo.
+- **“Gerar código 1º acesso”**: habilitado sempre que a conta está em
+  primeiro acesso (cobre código expirado, que a API rotaciona).
+- **Banner de atualização**: data no formato brasileiro (`dd/mm/aaaa`),
+  notas vindas da seção do CHANGELOG da versão (fallback: nota do papel),
+  um único botão de release (removido “Mais informações”, que repetia a
+  ação) e notas em `QLabel` selecionável sem foco (banner mais compacto).
+
+### Validação
+
+- Backend: ruff + mypy verdes nos arquivos alterados; testes novos/atualizados
+  em `test_auth` (primeiro acesso legado) e `test_escopo_tenant`
+  (fechamento de caixa sem vazar inquilino) rodam no CI com PostgreSQL.
+- Desktop: `test_atualizacao` (31), `test_inicializacao` (4), `test_login` e
+  `test_financeiro` (22) verdes.
+
 ## [0.6.38] - 2026-12-20 — Velocidade das telas e movimentação de cards (Projetos)
 
 ### Corrigido

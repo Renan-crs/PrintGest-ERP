@@ -389,13 +389,30 @@ def baixar_conta_pagar(
     return item
 
 
-def fechar_caixas_abertos_automaticamente(db: Session) -> int:
-    """Fecha todos os caixas abertos (fechamento automático programado).
+def fechar_caixas_abertos_automaticamente(
+    db: Session, *, filial_id: int | None = None
+) -> int:
+    """Fecha os caixas abertos DO ESCOPO da filial (fechamento programado).
 
     Usa `valor_informado = valor_esperado` (diferença zero) quando não houve
     conferência manual. Retorna a quantidade de caixas fechados.
+
+    0.6.39: antes a consulta era global e fechava os caixas de TODAS as
+    empresas do banco compartilhado (e sem lock, podendo competir com o
+    fechamento manual). Agora usa o mesmo escopo (`criterio_filial`) e
+    `FOR UPDATE` dos demais pontos de caixa. O chamador sem request itera
+    as filiais do inquilino.
     """
-    abertos = db.query(Caixa).filter(Caixa.status == StatusCaixa.ABERTO).all()
+    abertos = (
+        db.query(Caixa)
+        .filter(
+            Caixa.status == StatusCaixa.ABERTO,
+            tenants.criterio_filial(db, Caixa.filial_id, filial_id),
+        )
+        .order_by(Caixa.id)
+        .with_for_update()
+        .all()
+    )
     fechados = 0
     agora = datetime.now(UTC)
     for caixa in abertos:

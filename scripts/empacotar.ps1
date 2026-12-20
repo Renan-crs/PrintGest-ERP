@@ -368,6 +368,25 @@ foreach ($modoItem in $modosEfetivos) {
         "estacao" { "Instalador da ESTACAO (so o desktop; sem daemon local) - dados da instalacao preservados." }
         default { "Instalador unico (Servidor ou Estacao escolhidos no wizard) - dados do cliente preservados." }
     }
+    # O banner "Principais melhorias" mostra estas notas: prefira as da secao do
+    # CHANGELOG da versao (o que realmente mudou) em vez da nota generica do papel.
+    $notasChangelog = @()
+    $arquivoChangelog = Join-Path $raiz "CHANGELOG.md"
+    if (Test-Path $arquivoChangelog) {
+        $dentro = $false
+        foreach ($linhaCh in Get-Content $arquivoChangelog -Encoding UTF8) {
+            if ($linhaCh -match '^##\s+\[') {
+                if ($dentro) { break }
+                $dentro = $linhaCh -match ('^##\s+\[' + [regex]::Escape($versao) + '\]')
+                continue
+            }
+            if ($dentro -and $linhaCh -match '^\s*-\s+(.*\S)') {
+                $notasChangelog += ($Matches[1] -replace '\*\*', '')
+                if ($notasChangelog.Count -ge 3) { break }
+            }
+        }
+    }
+    $notasManifesto = if ($notasChangelog.Count -gt 0) { $notasChangelog } else { @($notaModo) }
     $manifesto = [ordered]@{
         versao = $versaoComSufixo
         # "release" = notifica o desktop; "beta"/"alpha" NAO notificam (ambiente
@@ -380,7 +399,7 @@ foreach ($modoItem in $modosEfetivos) {
         url = "https://github.com/Renan-crs/PrintGest-ERP/releases/download/$Tag/$nomeSetup"
         # release_url abre no navegador ("Ver atualizacao"); url baixa o .exe.
         release_url = "https://github.com/Renan-crs/PrintGest-ERP/releases/tag/$Tag"
-        notas = @($notaModo)
+        notas = @($notasManifesto)
     }
     $jsonManifesto = $manifesto | ConvertTo-Json -Depth 4
     $nomeManifesto = if ($modoItem -eq "") { "latest.json" } else { "latest-$modoItem.json" }

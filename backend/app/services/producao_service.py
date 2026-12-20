@@ -111,10 +111,14 @@ def baixar_consumo(
         )
     item, filial_efetiva = linha
 
+    # 0.6.39: FOR UPDATE nas linhas do item (e ordem por insumo, evitando
+    # deadlock entre itens que consomem os mesmos insumos em ordem trocada):
+    # duas baixas concorrentes debitavam o estoque duas vezes.
     consumos = (
         db.query(OsItemConsumo)
         .filter(OsItemConsumo.ordem_servico_item_id == item_id)
-        .order_by(OsItemConsumo.id)
+        .order_by(OsItemConsumo.insumo_id, OsItemConsumo.id)
+        .with_for_update()
         .all()
     )
     if not consumos:

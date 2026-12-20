@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_token
@@ -113,6 +114,13 @@ def enviar_versao(
     # M3: sanitize filename to prevent path traversal
     nome_arquivo = Path(arquivo.filename or f"versao_{os_id}").name
 
+    # 0.6.39: serializa a numeração de versões da MESMA OS (uq os_id+versao).
+    # Dois uploads simultâneos calculavam a mesma "próxima" e o perdedor
+    # estourava 500 no commit, deixando arquivo órfão no disco.
+    db.query(OrdemServico).filter(
+        OrdemServico.id == os_id
+    ).with_for_update().first()
+    db.refresh(os_obj)
     ultima = (
         db.query(ArteVersao)
         .filter(ArteVersao.os_id == os_id)
@@ -141,9 +149,18 @@ def enviar_versao(
         criado_por=usuario_id,
     )
     db.add(versao)
-    db.flush()  # estado_arte precisa ver a versão nova na mesma transação
-    _avancar_status_por_arte(db, os_obj)
-    db.commit()
+    try:
+        db.flush()  # estado_arte precisa ver a versão nova na mesma transação
+        _avancar_status_por_arte(db, os_obj)
+        db.commit()
+    except IntegrityError as exc:
+        # Defesa em profundidade do lock: nunca 500 nem arquivo órfão.
+        db.rollback()
+        destino.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Outra versão da arte foi enviada ao mesmo tempo; tente novamente.",
+        ) from exc
     db.refresh(versao)
     return versao
 

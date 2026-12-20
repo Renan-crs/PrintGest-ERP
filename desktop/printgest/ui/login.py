@@ -55,8 +55,10 @@ class PrimeiroAcessoDialog(QDialog):
 
         ajuda = QLabel(
             "Use o login informado pela gerência (na primeira instalação, o "
-            "login é admin). Defina a senha agora; ela precisa ter ao menos "
-            "8 caracteres."
+            "login é admin). O código da gerência é obrigatório: ele confirma "
+            "que a conta é sua (na instalação nova, o código do admin aparece "
+            "no log do servidor). Defina a senha agora; ela precisa ter ao "
+            "menos 8 caracteres."
         )
         ajuda.setWordWrap(True)
         estado_muted(ajuda)
@@ -70,7 +72,7 @@ class PrimeiroAcessoDialog(QDialog):
         self._campo_login = self._linha(layout, "Login", "seu.usuario", False)
         self._campo_login.setText(login)
         self._campo_codigo = self._linha(
-            layout, "Código da gerência (se você recebeu um)", "XXXXXXXX", False
+            layout, "Código da gerência (obrigatório)", "XXXX-XXXX", False
         )
         self._campo_nova = self._linha(layout, "Nova senha", "", True)
         self._campo_confirmar = self._linha(layout, "Confirmar nova senha", "", True)
@@ -137,8 +139,14 @@ class PrimeiroAcessoDialog(QDialog):
         def erro(msg: str) -> None:
             self._bloquear(False)
             self._erro.setText(msg)
-            self._campo_login.setFocus()
-            self._campo_login.selectAll()
+            # Erro de posse leva o foco ao código, não ao login (0.6.39).
+            alvo = (
+                self._campo_codigo
+                if "código" in msg.lower()
+                else self._campo_login
+            )
+            alvo.setFocus()
+            alvo.selectAll()
 
         codigo = self._campo_codigo.text().strip() or None
         rodar(

@@ -10,7 +10,7 @@ from printgest.core import atualizacao
 from printgest.ui.tela_principal import TelaPrincipal
 from printgest.ui.widgets_atualizacao import NotificacaoAtualizacao
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QTextEdit
+from PySide6.QtWidgets import QApplication, QLabel
 
 SHA = "a" * 64
 MANIFESTO = {
@@ -209,10 +209,16 @@ def test_banner_tem_nomes_acessiveis_e_tooltips(app):
     ):
         assert botao.accessibleName() == nome
         assert botao.toolTip()
-    notas = banner.findChild(QTextEdit)
-    assert notas is not None
+    notas = next(
+        lab
+        for lab in banner.findChildren(QLabel)
+        if lab.accessibleName() == "Principais melhorias"
+    )
     assert notas.focusPolicy() == Qt.FocusPolicy.NoFocus
-    assert notas.accessibleName() == "Principais melhorias"
+    # Data ISO do manifesto exibida no formato brasileiro (0.6.39).
+    assert any(
+        "25/11/2026" in lab.text() for lab in banner.findChildren(QLabel)
+    )
 
 
 def test_tema_tem_foco_visivel_para_botoes(app):

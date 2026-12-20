@@ -257,6 +257,17 @@ def main() -> None:
         logger.info("Servidor ouvindo em %s:%s", host, settings.api_port)
     # D-LAN-02: em produção o transporte é HTTPS/TLS também na LAN. O default
     # é desligado para desenvolvimento/CI; o instalador do servidor liga.
+    # 0.6.39: expor a API na rede SEM TLS é recusado (senha/Bearer em claro na
+    # LAN). Loopback continua permitido sem TLS para desenvolvimento/CI.
+    _loopback = host in {"127.0.0.1", "localhost", "::1"}
+    if not _loopback and not settings.tls_habilitado:
+        logger.critical(
+            "RECUSADO: API exposta em %s:%s sem TLS (PRINTGEST_TLS desligado). "
+            "Ligue o TLS ou use host loopback.",
+            host,
+            settings.api_port,
+        )
+        raise SystemExit(2)
     tls_kwargs: dict[str, str] = {}
     if settings.tls_habilitado:
         from app.core.tls_local import garantir_certificado

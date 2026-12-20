@@ -699,6 +699,13 @@ def cancelar(
 ) -> None:
     from datetime import datetime
 
+    # 0.6.39: serializa cancelamentos concorrentes da MESMA venda. Sem o
+    # lock, dois DELETEs simultâneos estornavam estoque e caixa em dobro
+    # (o buscar() tem joinedload e não aceita FOR UPDATE no outer join).
+    db.query(VendaBalcao).filter(
+        VendaBalcao.id == venda_id,
+        tenants.criterio_filial(db, VendaBalcao.filial_id, filial_id),
+    ).with_for_update().first()
     venda = buscar(db, venda_id, filial_id=filial_id)
     if venda.status == StatusVenda.CANCELADO:
         raise HTTPException(
@@ -794,7 +801,11 @@ def _estornar_caixa(db: Session, *, venda: VendaBalcao, filial_id: int) -> None:
     """
     if venda.caixa_id is None or venda.valor_total <= 0:
         return
-    caixa = db.get(Caixa, venda.caixa_id)
+    # 0.6.39: mesmo lock do fechamento manual (_obter_caixa) — o estorno não
+    # pode entrar depois de o caixa ser fechado na conferência.
+    caixa = (
+        db.query(Caixa).filter(Caixa.id == venda.caixa_id).with_for_update().first()
+    )
     if caixa is None or caixa.status != StatusCaixa.ABERTO:
         return
     if venda.forma_pagamento == FormaPagamento.FIADO:

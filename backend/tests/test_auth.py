@@ -110,6 +110,49 @@ def test_primeiro_acesso_funcionario(client, admin_token):
     assert resp.status_code == 200, resp.text
 
 
+def test_primeiro_acesso_conta_legada_sem_codigo_recusa(client, admin_token):
+    """0.6.39: conta sem código de posse não define senha; a gerência emite."""
+    from app.db import SessionLocal
+    from app.models.core import Usuario
+
+    login = _login_unico("legado")
+    criado = client.post(
+        "/v1/funcionarios",
+        headers=auth(client, admin_token),
+        json={"nome": "Conta Legada", "login": login},
+    )
+    assert criado.status_code == 200, criado.text
+    db = SessionLocal()
+    try:
+        usuario = db.query(Usuario).filter(Usuario.login == login).first()
+        # Simula conta pré-P1: primeiro acesso sem código de posse.
+        usuario.codigo_primeiro_acesso_hash = None
+        usuario.codigo_primeiro_acesso_expira_em = None
+        usuario_id = usuario.id
+        db.commit()
+    finally:
+        db.close()
+
+    resp = client.post(
+        "/v1/auth/primeiro-acesso",
+        json={"login": login, "nova_senha": "senha12345"},
+    )
+    assert resp.status_code == 401
+    assert "código" in resp.json()["detail"].lower()
+
+    gerado = client.post(
+        f"/v1/usuarios/{usuario_id}/gerar-codigo-primeiro-acesso",
+        headers=auth(client, admin_token),
+    )
+    assert gerado.status_code == 200, gerado.text
+    codigo = gerado.json()["data"]["codigo"]
+    resp = client.post(
+        "/v1/auth/primeiro-acesso",
+        json={"login": login, "nova_senha": "senha12345", "codigo": codigo},
+    )
+    assert resp.status_code == 201, resp.text
+
+
 def test_primeiro_acesso_conta_inativa_recusa(client, admin_token):
     """P1: funcionário desativado não recebe sessão pelo primeiro acesso."""
     login = _login_unico("inativo")

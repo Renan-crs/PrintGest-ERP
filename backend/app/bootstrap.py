@@ -131,6 +131,23 @@ def _empresa() -> Empresa:
                     settings.admin_inicial_login,
                     codigo,
                 )
+        elif admin.primeiro_acesso and not admin.codigo_primeiro_acesso_hash:
+            # 0.6.39: conta pré-código de posse. Sem código o primeiro acesso
+            # passou a ser recusado; emite um agora pelo mesmo canal (log do
+            # servidor) para não trancar a instalação.
+            codigo = gerar_codigo_primeiro_acesso()
+            admin.codigo_primeiro_acesso_hash = hash_password(
+                normalizar_codigo_primeiro_acesso(codigo)
+            )
+            admin.codigo_primeiro_acesso_expira_em = datetime.now(UTC) + timedelta(
+                days=7
+            )
+            logger.info(
+                "Código de primeiro acesso do administrador (%s): %s "
+                "(válido por 7 dias; informe-o na tela Primeiro acesso).",
+                admin.login,
+                codigo,
+            )
         db.commit()
         return empresa
     finally:

@@ -16,7 +16,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.38"
+  #define VersaoApp "0.6.39"
 #endif
 
 #ifndef ModoInstalacao
@@ -121,6 +121,13 @@ Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\Licencas"; Flags: ignorever
 Name: "{group}\{#NomeExibicao}"; Filename: "{app}\PrintGest\PrintGest.exe"; WorkingDir: "{app}\PrintGest"
 Name: "{group}\Desinstalar {#NomeExibicao}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#NomeExibicao}"; Filename: "{app}\PrintGest\PrintGest.exe"; WorkingDir: "{app}\PrintGest"; Tasks: icone_area_trabalho
+
+[Registry]
+; Inicializacao com o Windows no padrao LIGADO (0.6.39) - desligavel em
+; Personalizacao (o app respeita a escolha a cada boot). HKA = usuario que
+; executou o instalador mesmo sob UAC (HKCU do admin elevado seria outra
+; conta). uninsdeletevalue remove junto na desinstalacao.
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PrintGest"; ValueData: """{app}\PrintGest\PrintGest.exe"""; Flags: uninsdeletevalue
 
 [Run]
 ; Sem `skipifsilent`: na atualizacao silenciosa (Fase 2) o app e reaberto.

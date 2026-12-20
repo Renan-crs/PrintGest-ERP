@@ -1,4 +1,4 @@
-__version__ = "0.6.38"
+__version__ = "0.6.39"
 # Pré-release SemVer (https://semver.org §9): o empacotar gera este módulo
 # com o sufixo do build (ex.: "-beta.1") antes do PyInstaller e o apaga
 # depois. Ausente em dev/release → versão final.
