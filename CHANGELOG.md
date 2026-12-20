@@ -9,6 +9,41 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.38] - 2026-12-20 — Velocidade das telas e movimentação de cards (Projetos)
+
+### Corrigido
+
+- **N+1 na listagem de cartões**: a serialização disparava ~6 SELECTs por
+  cartão (responsável, membros, etiquetas, 2 COUNTs de checklist e
+  comentários) e a tela pede até 1000 de uma vez. Agora membros, etiquetas,
+  progresso de checklist (1 COUNT com FILTER) e comentários vêm em consultas
+  em bloco por `cartao_id IN (...)` — de milhares de queries para ~5 por
+  carga do quadro.
+- **Fila de rede do desktop virou pool de 3 workers**: com um único
+  `QThread`, cada requisição esperava todas as anteriores (abrir Projetos =
+  2 RTTs em série + tudo à frente na fila; uma requisição travada segurava as
+  demais por até ~25 s com o timeout). A entrega continua na thread
+  principal; a fila por pedido é em rodízio.
+- **Movimentação de card sem recarga total**: o PATCH de mover devolve o
+  cartão atualizado e ele é aplicado no estado local, redesenha só o quadro
+  (antes o arrasto descartava a resposta e refazia GET quadro + GET cartões
+  inteiros, com o N+1 acima, e o card “voltava” à origem até a resposta).
+- **`DialogoListas` não bloqueia mais a UI**: o GET do quadro era executado
+  sincronamente na thread da interface ao abrir/alterar listas; agora passa
+  pela fila. E a página recarrega uma única vez ao fechar o diálogo (antes
+  cada alteração interna disparava um GET duplicado).
+- **Mover card concorrente**: a lista de destino é travada
+  (`SELECT ... FOR UPDATE`) até o commit — dois arrastos simultâneos não
+  calculam mais a mesma posição fracionária.
+- **`obter_quadro` não comita mais a transação do chamador**: a semeadura do
+  quadro pode só `flush` (`semear_persistindo=False`), respeitando o contrato
+  de `sincronizar_cartao_da_os` (“não comita”).
+
+### Validação
+
+- Backend: ruff + mypy verdes (`projetos_service`); desktop: 37 testes verdes
+  (tarefas/projetos/logging). Suíte completa no CI com PostgreSQL.
+
 ## [0.6.37] - 2026-12-20 — Diagnóstico de banco honesto + quick wins da auditoria
 
 ### Corrigido (evidência: logs da homologação de 20/12)

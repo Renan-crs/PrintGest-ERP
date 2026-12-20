@@ -130,12 +130,18 @@ def _e_gestor(usuario: Usuario) -> bool:
 # --------------------------------------------------------------------- quadro
 
 
-def obter_quadro(db: Session, filial_id: int | None) -> Quadro:
+def obter_quadro(
+    db: Session, filial_id: int | None, *, semear_persistindo: bool = True
+) -> Quadro:
     """Quadro da filial, criando-o com as listas-seed na primeira consulta.
 
     A semente é idempotente e necessária para o quadro renderizar; como a
     migração do módulo é aditiva, ela roda sob um GET (o modo de leitura da
     licença só bloqueia escritas de negócio, não a estrutura do quadro).
+
+    `semear_persistindo=False` (0.6.38): só `flush`, sem `commit` — para
+    chamadores que prometem não comitar (ex.: `sincronizar_cartao_da_os`);
+    a semente é persistida pelo commit de quem chamou.
 
     Gestor/matriz (`filial_id` NULO): o quadro é o da **matriz do próprio
     inquilino** — nunca um quadro sorteado entre as filiais (sem ordem, o
@@ -196,8 +202,11 @@ def obter_quadro(db: Session, filial_id: int | None) -> Quadro:
                     posicao=PASSO_FRACIONARIO * indice,
                 )
             )
-        db.commit()
-        db.refresh(quadro)
+        if semear_persistindo:
+            db.commit()
+            db.refresh(quadro)
+        else:
+            db.flush()
     return quadro
 
 
@@ -399,20 +408,82 @@ def _membros_out(db: Session, cartao_id: int) -> list[dict]:
     ]
 
 
-def _para_cartao(db: Session, cartao: Cartao) -> dict:
-    dados = {c.name: getattr(cartao, c.name) for c in Cartao.__table__.columns}
-    donos = _nomes_usuarios(db, [cartao.ultimo_responsavel_id])
-    dados["ultimo_responsavel_nome"] = donos.get(cartao.ultimo_responsavel_id)
-    dados["membros"] = _membros_out(db, cartao.id)
-    # Fase 2 (RF4): etiquetas aplicadas e selos de progresso do cartão. Como o
-    # `_membros_out` já faz isso, são consultas por cartão — a Fase 1 otimizou
-    # a leitura em bloco só para listas/contagens; o resto é previsível no MVP.
-    dados["etiquetas"] = _etiquetas_do_cartao(db, cartao.id)
-    dados["checklist_total"], dados["checklist_concluidos"] = _progresso_checklists(
-        db, cartao.id
+def _para_cartoes(db: Session, cartoes: list[Cartao]) -> list[dict]:
+    """Serializa N cartões com consultas em BLOCO (sem N+1 por cartão).
+
+    Antes cada cartão disparava ~6 SELECTs (responsável, membros, etiquetas,
+    2 COUNTs de checklist e comentários) e o desktop pede até 1000 cartões de
+    uma vez → milhares de queries por carga do quadro (0.6.38).
+    """
+    if not cartoes:
+        return []
+    ids = [c.id for c in cartoes]
+    nomes = _nomes_usuarios(db, [c.ultimo_responsavel_id for c in cartoes])
+
+    membros: dict[int, list[dict]] = {i: [] for i in ids}
+    for vinculo, nome in (
+        db.query(CartaoMembro, Usuario.nome)
+        .join(Usuario, CartaoMembro.usuario_id == Usuario.id)
+        .filter(CartaoMembro.cartao_id.in_(ids))
+        .order_by(CartaoMembro.adicionado_em.asc())
+        .all()
+    ):
+        membros[vinculo.cartao_id].append(
+            {"usuario_id": vinculo.usuario_id, "nome": nome, "origem": vinculo.origem}
+        )
+
+    etiquetas: dict[int, list[dict]] = {i: [] for i in ids}
+    for cartao_id, etiqueta in (
+        db.query(CartaoEtiqueta.cartao_id, Etiqueta)
+        .join(Etiqueta, CartaoEtiqueta.etiqueta_id == Etiqueta.id)
+        .filter(CartaoEtiqueta.cartao_id.in_(ids))
+        .order_by(Etiqueta.id.asc())
+        .all()
+    ):
+        etiquetas[cartao_id].append(_etiqueta_dict(etiqueta))
+
+    progresso: dict[int, tuple[int, int]] = {}
+    for cartao_id, total, concluidos in (
+        db.query(
+            CartaoChecklist.cartao_id,
+            func.count(CartaoChecklistItem.id),
+            func.count(CartaoChecklistItem.id).filter(
+                CartaoChecklistItem.concluido.is_(True)
+            ),
+        )
+        .join(CartaoChecklist, CartaoChecklistItem.checklist_id == CartaoChecklist.id)
+        .filter(CartaoChecklist.cartao_id.in_(ids))
+        .group_by(CartaoChecklist.cartao_id)
+        .all()
+    ):
+        progresso[cartao_id] = (total, concluidos)
+
+    comentarios = dict(
+        db.query(CartaoComentario.cartao_id, func.count(CartaoComentario.id))
+        .filter(
+            CartaoComentario.cartao_id.in_(ids),
+            CartaoComentario.excluido.is_(False),
+        )
+        .group_by(CartaoComentario.cartao_id)
+        .all()
     )
-    dados["comentarios_total"] = _comentarios_contados(db, cartao.id)
-    return dados
+
+    saida: list[dict] = []
+    for cartao in cartoes:
+        dados = {c.name: getattr(cartao, c.name) for c in Cartao.__table__.columns}
+        dados["ultimo_responsavel_nome"] = nomes.get(cartao.ultimo_responsavel_id)
+        dados["membros"] = membros[cartao.id]
+        dados["etiquetas"] = etiquetas[cartao.id]
+        dados["checklist_total"], dados["checklist_concluidos"] = progresso.get(
+            cartao.id, (0, 0)
+        )
+        dados["comentarios_total"] = comentarios.get(cartao.id, 0)
+        saida.append(dados)
+    return saida
+
+
+def _para_cartao(db: Session, cartao: Cartao) -> dict:
+    return _para_cartoes(db, [cartao])[0]
 
 
 # ------------------------------------------------------------------- verções
@@ -533,7 +604,7 @@ def listar_cartoes(
         .offset(offset)
         .all()
     )
-    return [_para_cartao(db, c) for c in linhas], total
+    return _para_cartoes(db, linhas), total
 
 
 def obter_cartao(
@@ -627,6 +698,9 @@ def mover_cartao(
             detail="Não é possível mover cartão para lista arquivada.",
         )
 
+    # 0.6.38: trava a LISTA de destino até o commit. Sem isso, dois arrastos
+    # simultâneos calculavam a MESMA fração e empatavam na ordenação.
+    db.query(QuadroLista).filter(QuadroLista.id == destino.id).with_for_update().first()
     posicoes = _posicoes_cartao(db, destino.id, exceto_id=cartao.id)
     try:
         nova_posicao = _posicao_para_indice(posicoes, indice)
@@ -734,7 +808,8 @@ def sincronizar_cartao_da_os(
         status_os = StatusOs(status_txt)
     except ValueError:
         return cartao
-    quadro = obter_quadro(db, os_obj.filial_id)
+    # Sem commit aqui: esta função promete não comitar (transação do chamador).
+    quadro = obter_quadro(db, os_obj.filial_id, semear_persistindo=False)
     lista = (
         db.query(QuadroLista)
         .filter(

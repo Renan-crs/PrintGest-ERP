@@ -904,10 +904,14 @@ class DialogoListas(QDialog):
         QMessageBox.warning(self, "Não foi possível alterar", msg)
 
     def _recarregar(self) -> None:
-        dado = self._api.obter_quadro()
-        if isinstance(dado, dict):
-            self._listas = dado.get("listas") or []
-        self._preencher()
+        # Pela fila de trabalho: antes esta chamada rodava a rede na THREAD DA
+        # UI e congelava a janela inteira até o daemon responder (0.6.38).
+        def ok(dado) -> None:
+            if isinstance(dado, dict):
+                self._listas = dado.get("listas") or []
+            self._preencher()
+
+        tarefas.rodar(self._api.obter_quadro, ok, self._falha)
 
 
 class PaginaProjetos(QWidget):
@@ -1064,6 +1068,13 @@ class PaginaProjetos(QWidget):
             self._quadro.permitir_movimento(not self._modo_leitura)
 
         self._cartoes = {c["id"]: c for c in estado.get("cartoes", [])}
+        self._redesenhar()
+
+        self._vazio.setVisible(not self._listas)
+        self._quadro.setVisible(bool(self._listas))
+
+    def _redesenhar(self) -> None:
+        """Repinta o quadro a partir do estado local (sem novas requisições)."""
         por_coluna: dict[str, list[dict]] = {str(l["id"]): [] for l in self._listas}
         for cartao in self._cartoes.values():
             chave = str(cartao.get("lista_id"))
@@ -1072,9 +1083,6 @@ class PaginaProjetos(QWidget):
         for itens in por_coluna.values():
             itens.sort(key=lambda c: float(c.get("posicao") or 0))
         self._quadro.preencher(por_coluna)
-
-        self._vazio.setVisible(not self._listas)
-        self._quadro.setVisible(bool(self._listas))
 
     # ---------------------------------------------------------------- cartão
 
@@ -1150,9 +1158,17 @@ class PaginaProjetos(QWidget):
             "lista_id": int(chave_destino),
             "posicao": indice,
         }
+        def movido(atualizado) -> None:
+            # Usa a resposta do PATCH (cartão já com lista/posição/versão
+            # novas) em vez de recarregar quadro + cartões inteiros: antes
+            # cada arrasto custava 1 PATCH + 2 GETs pesados.
+            if isinstance(atualizado, dict) and atualizado.get("id") is not None:
+                self._cartoes[atualizado["id"]] = atualizado
+            self._redesenhar()
+
         tarefas.rodar(
             lambda: self._api.mover_cartao(item_id, payload),
-            on_ok=lambda _d: self.recarregar(self._busca.texto()),
+            on_ok=movido,
             on_erro=self._erro_mover,
         )
 
@@ -1229,9 +1245,11 @@ class PaginaProjetos(QWidget):
             modo_leitura=self._modo_leitura,
             parent=self,
         )
-        dialogo.alterado.connect(lambda: self.recarregar(self._busca.texto()))
         self._dialogo_listas = dialogo
         dialogo.exec()
+        # Uma recarga só, ao fechar: antes cada alteração dentro do diálogo
+        # (que já se atualiza sozinho) disparava um GET /quadro da página.
+        self.recarregar(self._busca.texto())
 
     # ---------------------------------------------------------------- erros
 

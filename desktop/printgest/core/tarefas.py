@@ -46,21 +46,43 @@ class _Worker(QObject):
             self._resultado.emit(pedido_id, (False, str(exc), status))
 
 
-class _Controle(QObject):
-    """Despacha `chamada` para o worker e entrega o resultado no main thread."""
+# Um worker segurava a fila inteira: com latência de banco (Neon/WAN) a tela
+# seguinte esperava a anterior, mesmo sem relação. 3 é o suficiente para as
+# telas abertas concorrentes e fica bem abaixo do pool do backend (5+10).
+_WORKERS = 3
 
-    _pedido = Signal(int, object)
+
+class _Fila(QObject):
+    """Um worker em QThread própria, com o sinal de despacho deste par."""
+
+    pedido = Signal(int, object)
+
+    def __init__(self, entregar) -> None:
+        super().__init__()
+        self.thread = QThread()
+        self.worker = _Worker()
+        self.worker.moveToThread(self.thread)
+        self.worker._resultado.connect(entregar)
+        self.pedido.connect(self.worker._executar)
+        self.thread.start()
+
+    def encerrar(self) -> None:
+        if self.thread.isRunning():
+            self.thread.quit()
+            self.thread.wait(3000)
+
+
+class _Controle(QObject):
+    """Despacha `chamada` para o pool de workers e entrega no main thread."""
 
     def __init__(self) -> None:
         super().__init__()
         self._cotas: dict[int, tuple] = {}
         self._proximo_id = 0
-        self._thread = QThread()
-        self._thread.start()
-        self._worker = _Worker()
-        self._worker.moveToThread(self._thread)
-        self._worker._resultado.connect(self._entregar)
-        self._pedido.connect(self._worker._executar)
+        self._filas = [_Fila(self._entregar) for _ in range(_WORKERS)]
+        # Compat: testes/consumidores antigos liavam `_thread` (agora é pool).
+        self._thread = self._filas[0].thread
+        self._worker = self._filas[0].worker
 
     def rodar(
         self,
@@ -74,7 +96,8 @@ class _Controle(QObject):
         # `dono` permite descartar callbacks de uma página que foi fechada
         # (deleteLater) antes da resposta chegar.
         self._cotas[pedido_id] = (on_ok, on_erro, dono)
-        self._pedido.emit(pedido_id, chamada)
+        # Rodízio: pedidos independentes não esperam uns aos outros.
+        self._filas[pedido_id % len(self._filas)].pedido.emit(pedido_id, chamada)
         return pedido_id
 
     def cancelar(self, dono: object) -> None:
@@ -108,9 +131,8 @@ class _Controle(QObject):
             )
 
     def finalizar(self) -> None:
-        if self._thread.isRunning():
-            self._thread.quit()
-            self._thread.wait(3000)
+        for fila in self._filas:
+            fila.encerrar()
 
 
 _controle: _Controle | None = None
