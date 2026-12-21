@@ -521,10 +521,14 @@ QFrame#cartaoKanban {
     background-color: $surface;
     border: 1px solid $borda;
     border-radius: 10px;
+    /* Box-shadow sutil para separar do fundo do canvas (semelhante a elevação) */
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 QFrame#cartaoKanban:hover { border-color: $borda_forte; }
 QFrame#cartaoKanban:focus { border: 2px solid $primary; }
-QLabel#tituloCartao { font-weight: 600; }
+QLabel#tituloCartao { font-weight: 600; color: $texto; }
+QLabel#subtituloCartao { color: $texto_muted; }
+QLabel#rodapeCartao { color: $texto_muted; }
 
 /* Calendário mensal (Agendamento) — grade de 6 semanas, sem rolagem lateral. */
 QWidget[role="painelDia"] {
@@ -695,6 +699,18 @@ QTabBar::tab:focus { background: $surface_muted; border: 2px solid $focus; }
 QLabel[status="danger"]  { background: $erro_container;  color: $erro;  border-radius: 4px; padding: 3px 8px; }
 QLabel[status="warning"] { background: $atencao_container; color: $atencao; border-radius: 4px; padding: 3px 8px; }
 QLabel[status="success"] { background: $sucesso_container; color: $sucesso; border-radius: 4px; padding: 3px 8px; }
+
+/* Mensagem de estado vazio (ex.: quadro sem listas) */
+QLabel#mensagemVazio {
+    font-size: 14px;
+    font-weight: 500;
+    padding: 24px 16px;
+}
+
+/* Barra de busca na tela de projetos */
+QWidget#barraBusca {
+    background: transparent;
+}
 QCalendarWidget { background: $surface; color: $texto; }
 QCalendarWidget QAbstractItemView:enabled { background: $surface; color: $texto; selection-background-color: $primary; selection-color: $on_primary; }
 QCalendarWidget QWidget#qt_calendar_navigationbar { background: $surface_muted; }

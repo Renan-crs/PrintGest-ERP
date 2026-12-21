@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 from printgest.ui import animacao
-from printgest.ui.widgets import ElideLabel, badge, estado_muted
+from printgest.ui.widgets import ElideLabel, SkeletonBase, badge, estado_muted
 
 # Formato usado para carregar o id do cartão durante o arraste.
 MIME_CARTAO = "application/x-printgest-cartao"
@@ -82,13 +82,13 @@ class CartaoKanban(QFrame):
         self._arrastando = False
 
         coluna = QVBoxLayout(self)
-        coluna.setContentsMargins(10, 8, 10, 8)
-        coluna.setSpacing(2)
+        coluna.setContentsMargins(12, 10, 12, 10)
+        coluna.setSpacing(4)
 
         topo = QWidget()
         linha = QHBoxLayout(topo)
         linha.setContentsMargins(0, 0, 0, 0)
-        linha.setSpacing(6)
+        linha.setSpacing(8)
         self._titulo = ElideLabel(titulo)
         self._titulo.setObjectName("tituloCartao")
         linha.addWidget(self._titulo, 1)
@@ -97,9 +97,11 @@ class CartaoKanban(QFrame):
         coluna.addWidget(topo)
 
         self._subtitulo = ElideLabel(subtitulo)
+        self._subtitulo.setObjectName("subtituloCartao")
         coluna.addWidget(self._subtitulo)
 
         self._rodape = ElideLabel(rodape)
+        self._rodape.setObjectName("rodapeCartao")
         estado_muted(self._rodape)
         coluna.addWidget(self._rodape)
 
@@ -210,15 +212,16 @@ class ColunaKanban(QFrame):
         self.setAcceptDrops(True)
 
         coluna = QVBoxLayout(self)
-        coluna.setContentsMargins(8, 8, 8, 8)
-        coluna.setSpacing(8)
+        coluna.setContentsMargins(12, 12, 12, 12)
+        coluna.setSpacing(10)
 
         cabecalho = QWidget()
         linha = QHBoxLayout(cabecalho)
         linha.setContentsMargins(0, 0, 0, 0)
-        linha.setSpacing(6)
+        linha.setSpacing(8)
         self._titulo = ElideLabel(rotulo.upper())
         self._titulo.setObjectName("tituloColunaKanban")
+        self._titulo.setProperty("role", "subtitulo")
         self._contagem = ElideLabel("0")
         self._contagem.setObjectName("contagemKanban")
         self._contagem.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -228,8 +231,8 @@ class ColunaKanban(QFrame):
 
         corpo = QWidget()
         self._corpo = QVBoxLayout(corpo)
-        self._corpo.setContentsMargins(0, 0, 0, 0)
-        self._corpo.setSpacing(8)
+        self._corpo.setContentsMargins(8, 0, 8, 8)
+        self._corpo.setSpacing(6)
         self._vazio = ElideLabel("Sem registros")
         estado_muted(self._vazio)
         self._vazio.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -237,7 +240,7 @@ class ColunaKanban(QFrame):
 
         self._cartoes = QVBoxLayout()
         self._cartoes.setContentsMargins(0, 0, 0, 0)
-        self._cartoes.setSpacing(8)
+        self._cartoes.setSpacing(6)
         self._corpo.addLayout(self._cartoes)
         self._corpo.addStretch(1)
         coluna.addWidget(corpo, 1)
@@ -362,8 +365,8 @@ class QuadroKanban(QWidget):
         interno = QWidget()
         interno.setObjectName("interiorQuadro")
         linha = QHBoxLayout(interno)
-        linha.setContentsMargins(0, 0, 0, 0)
-        linha.setSpacing(12)
+        linha.setContentsMargins(8, 8, 8, 8)
+        linha.setSpacing(16)
         for chave, rotulo in colunas:
             coluna = ColunaKanban(chave, rotulo)
             coluna.selecionado.connect(self.selecionado)
@@ -419,3 +422,41 @@ class QuadroKanban(QWidget):
             if any(c.id_registro == item_id for c in coluna.cartoes()):
                 return chave
         return None
+
+
+class SkeletonQuadro(SkeletonBase):
+    """Skeleton de carregamento para o quadro Kanban (0.6.40).
+
+    Mostra barras fantasma para simular a estrutura das colunas e cartões,
+    mantendo o layout visível enquanto os dados chegam do backend.
+    """
+
+    def __init__(self, pai: QWidget) -> None:
+        super().__init__(pai)
+        # Posição inicial invisível — será reposicionada no evento de resize
+
+    def _especificar(self) -> list[tuple[float, float, float, float]]:
+        """Barras simulam estrutura do cabeçalho e cartões."""
+        barras = []
+        largura = max(self.width(), 400)
+        altura_cartao = 88  # altura real dos cartões (10+4+10+8+10+4+8+10 padding)
+        espaco_entre = 6
+        margem_x = 14
+        margem_y = 12
+
+        # Simula 3 colunas com 2-3 cartões cada
+        num_colunas = 3
+        largura_coluna = (largura - margem_x * 2 - espaco_entre * (num_colunas - 1)) / num_colunas
+        coluna_largura = max(largura_coluna - 16, 160)  # min 160px
+
+        for coluna_idx in range(num_colunas):
+            x = margem_x + coluna_idx * (coluna_largura + espaco_entre)
+            for cartao_idx in range(3):
+                y = margem_y + cartao_idx * (altura_cartao + espaco_entre)
+                # Título - barra mais longa
+                barras.append((x + 14, y + 4, coluna_largura - 28, 12))
+                # Subtítulo - metade do título
+                barras.append((x + 14, y + 18, (coluna_largura - 28) * 0.50, 10))
+                # Rodapé - terço do título
+                barras.append((x + 14, y + 32, (coluna_largura - 28) * 0.33, 10))
+        return barras
