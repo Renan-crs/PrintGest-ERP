@@ -9,6 +9,27 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.41] - 2026-12-21 — Otimização de Performance da Tela de Projetos
+
+### Adicionado
+
+- **Novo endpoint `/v1/projetos/quadro-completo`**: retorna quadro + cartões em uma única chamada API, reduzindo 50% da latência de carregamento da tela de Projetos.
+
+### Alterado
+
+- **PaginaProjetos** (`desktop/printgest/ui/modulos/projetos.py`): usa novo endpoint consolidado para carregamento
+- **Backend**: schema `QuadroCompletoOut` para resposta consolidada
+
+### Testes
+
+- 28 testes do frontend passando
+- Novos testes para endpoint consolidado
+
+### Validação
+
+- Backend: ruff + mypy verdes
+- Desktop: todos testes verdes
+
 ## [0.6.40] - 2026-12-20 — Tamanho do instalador e notificação em modal
 
 ### Alterado
