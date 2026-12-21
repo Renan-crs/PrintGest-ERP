@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Inno Setup</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noarchive" />
+<link rel="stylesheet" type="text/css" href="/brand.css" />
+<link rel="stylesheet" type="text/css" href="/styles.css" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+<link rel="icon" href="/favicon.ico" sizes="32x32" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+</head>
+<body>
+
+<header>
+<div class="banner"><span>jrsoftware<span class="dot">.</span>org</span><span class="banner-line"></span></div>
+<div class="masthead">
+<a href="/inno-setup"><picture><source srcset="/images/brand/lockup-dark.svg" media="(prefers-color-scheme: dark)" /><img src="/images/brand/lockup-light.svg" width="185" height="40" alt="Inno Setup" /></picture></a>
+<nav>
+<ul>
+<li><a href="/inno-setup" aria-current="page">About</a></li>
+<li><a href="/inno-setup/downloads">Downloads</a></li>
+<li><a href="/inno-setup/documentation/">Documentation</a></li>
+<li><a href="/inno-setup/faq">FAQ</a></li>
+<li><a href="/inno-setup/forums">Forum</a></li>
+<li><a href="/inno-setup/purchase">Purchase</a></li>
+<li><a href="/inno-setup/donate">Donate</a></li>
+<li><a href="/contact">Contact</a></li>
+</ul>
+<details>
+<summary><span>More</span></summary>
+<ul>
+<li><a href="/inno-setup" aria-current="page">About</a></li>
+<li><a href="/inno-setup/downloads">Downloads</a></li>
+<li><a href="/inno-setup/documentation/">Documentation</a></li>
+<li><a href="/inno-setup/faq">FAQ</a></li>
+<li><a href="/inno-setup/forums">Forum</a></li>
+<li><a href="/inno-setup/purchase">Purchase</a></li>
+<li><a href="/inno-setup/donate">Donate</a></li>
+<li><a href="/contact">Contact</a></li>
+</ul>
+</details>
+</nav>
+</div>
+<script>
+(() => {
+  const menu = document.querySelector('.masthead details');
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target) || event.target.closest('a'))
+      menu.open = false;
+  });
+  menu.addEventListener('focusout', event => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget))
+      menu.open = false;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+  });
+})();
+</script>
+</header>
+
+<main>
+
+<style>
+body > main {
+  /* For the width of the cascade and the size of the tagline */
+  container-type: inline-size;
+}
+/* As specific as the rule of the hero in styles.css */
+main > .hero {
+  --cascade-width: min(1040px, 100cqw);
+  padding-bottom: 0;
+  /* The grid ends 300 px above the bottom of the cascade, at its full width. It
+     fades out over the 64 px above that, as on the other pages. */
+  background-image: linear-gradient(to bottom, transparent calc(100% - var(--cascade-width) * 300 / 1040 - 64px), var(--is-paper) calc(100% - var(--cascade-width) * 300 / 1040)), var(--grid-texture);
+
+  /* The tagline gets smaller with the window, so that it stays on one line down
+     to the size of the headings of the sections. In Archivo, with its letter
+     spacing, it's 10.31 em wide. As specific as the rule of the heading of the
+     hero in styles.css. */
+  & h1 {
+    font-size: clamp(var(--is-size-4), 100cqw / 10.5, var(--is-size-7));
+  }
+}
+/* "Ship it." of the tagline */
+.hero h1 span {
+  color: var(--is-sphere);
+}
+
+/* Three Setups, at the end of the hero. At its full width, the cascade is
+   1040 by 548 px: two Setups of 520 px at the back, and one of 640 px in
+   front, 56 px lower. */
+.cascade {
+  position: relative;
+  width: var(--cascade-width);
+  aspect-ratio: 1040 / 548;
+  margin: 48px auto 0;
+
+  & picture {
+    position: absolute;
+  }
+  & picture:nth-child(1) {
+    top: 0;
+    left: 0;
+    width: 50%;
+  }
+  & picture:nth-child(2) {
+    top: 0;
+    right: 0;
+    width: 50%;
+  }
+  & picture:nth-child(3) {
+    top: calc(56 / 548 * 100%);
+    left: calc(200 / 1040 * 100%);
+    width: calc(640 / 1040 * 100%);
+  }
+}
+/* The screenshots, in the cascade and below the key features. Each has a
+   tight shadow for its edge, and a wide shadow for depth, which is faint
+   because it can reach the text below. */
+.cascade img, .feature-screenshots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.2), 0 12px 32px rgb(0 0 0 / 0.06);
+}
+.cascade picture:nth-child(3) img {
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.24), 0 20px 48px rgb(0 0 0 / 0.09);
+}
+.cascade-caption {
+  margin: 16px auto 4px;
+  color: var(--is-shade);
+  text-align: center;
+}
+.cascade-feature {
+  margin: 0 auto;
+  text-align: center;
+}
+
+.link-list {
+  margin-block: 48px 0;
+
+  & .big {
+    display: block;
+    margin-bottom: 4px;
+  }
+}
+.forum, .license-note {
+  margin: 32px auto 0;
+  text-align: center;
+}
+
+.key-features {
+  margin-block: 0;
+
+  & li {
+    margin: 0 0 10px;
+  }
+}
+
+/* Screenshots in a row, each with the key feature that it shows below it. The
+   screenshots are centered on one line, and the key features start on one line. */
+.feature-screenshots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 24px;
+  max-width: 1040px;
+  margin: 40px auto 0;
+
+  & figure {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    align-items: center;
+    margin: 0;
+  }
+  & figcaption {
+    align-self: start;
+    margin-top: 14px;
+    text-align: center;
+  }
+  /* Three screenshots side by side are too small in a narrow window, so there
+     two are in a row, and the third is centered below them. Each spans two of
+     four columns, so the third can start in the middle of the first. */
+  @media (max-width: 48rem) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+
+    & figure {
+      grid-column: span 2;
+    }
+    & figure:last-child {
+      grid-column: 2 / span 2;
+    }
+  }
+}
+
+@media not (prefers-color-scheme: dark) {
+  .for-dark {
+    display: none;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .for-light {
+    display: none;
+  }
+}
+</style>
+
+<section class="hero">
+<h1>Write&nbsp;it. Build&nbsp;it. <span>Ship&nbsp;it.</span></h1>
+
+<p class="introduction"><span>Inno Setup is an open-source installation builder for Windows applications by Jordan Russell and Martijn Laan. Since its introduction in 1997, Inno Setup has been trusted by developers and organizations of all sizes to reliably deploy software to millions of PCs worldwide.</span></p>
+
+<p class="buttons"><a class="button primary" href="/inno-setup/downloads">Download Inno Setup</a> <a class="button" href="/inno-setup/purchase">Purchase</a></p>
+<ul class="newest-versions">
+  <li><span><a href="/inno-setup/downloads">Inno Setup 7.1.1</a> &middot; October 28, 2026</span></li>
+  <li><span><a href="/inno-setup/downloads#v6">Inno Setup 6.7.4</a> &middot; October 28, 2026</span></li>
+</ul>
+
+<div class="cascade">
+  <picture><source srcset="/images/is-welcome-dark-org-150.png" media="(prefers-color-scheme: dark)" /><img src="/images/is-welcome-org-150.png" alt="The Select Destination Location wizard page" width="997" height="766" /></picture>
+  <picture><source srcset="/images/is-welcome-polardark-org-150.png" media="(prefers-color-scheme: dark)" /><img src="/images/is-welcome-polarlight-org-150.png" alt="The Select Destination Location wizard page, with the polar style" width="997" height="766" /></picture>
+  <picture><source srcset="/images/is-welcome-dark-backimage-org-150.png" media="(prefers-color-scheme: dark)" /><img src="/images/is-welcome-backimage-org-150.png" alt="The Select Destination Location wizard page, with a background image" width="997" height="766" /></picture>
+</div>
+</section>
+
+<p class="small cascade-caption"><span class="for-light">Setup Wizard</span><span class="for-dark">Setup Wizard (Dark)</span></p>
+<p class="cascade-feature">Resizable standard Windows wizard interface, with support for <b>dark mode</b> and <b>custom styles</b>.</p>
+
+<p class="used-by">Used by <a href="https://code.visualstudio.com">Microsoft Visual Studio Code</a>, <a href="https://gitforwindows.org">Git for Windows</a>, and <a href="https://www.embarcadero.com/products/delphi">Embarcadero Delphi</a>.</p>
+
+<ul class="cards link-list">
+  <li><span class="big"><a href="#features">Features</a></span> Learn about the key features of Inno Setup and the installers it builds.</li>
+  <li><span class="big"><a href="/inno-setup/downloads">Downloads</a></span> Get the latest version of Inno Setup and its source code here.</li>
+  <li><span class="big"><a href="/inno-setup/documentation/">Documentation</a></span> Learn how to write scripts and use all features of Inno Setup.</li>
+  <li><span class="big"><a href="/inno-setup/faq">FAQ</a></span> Get answers to common questions and problems.</li>
+  <li><span class="big"><a href="/inno-setup/purchase">Purchase</a></span> Using Inno Setup commercially? Please <a href="/inno-setup/purchase">purchase a license</a>. Thank you!</li>
+  <li><span class="big"><a href="/inno-setup/donate">Donate</a></span> Support the Inno Setup project by donating. Thank you!</li>
+  <li><span class="big"><a href="/inno-setup/links">Links</a></span> Find more resources for Inno Setup, such as a free book about Pascal.</li>
+  <li><span class="big"><a href="/inno-setup/third-party">Third-Party Files</a></span> Find various useful tools for Inno Setup, made by other authors.</li>
+  <li><span class="big"><a href="/inno-setup/translations">Translations</a></span> Get translations of the Setup text in many languages, or submit your own.</li>
+</ul>
+
+<p class="forum">Don't forget to check out the Inno Setup <a href="/inno-setup/forums">forum</a>, the primary source for Inno Setup support. Additionally, a large number of questions and answers can be found on <a href="https://stackoverflow.com/questions/tagged/inno-setup/">Stack Overflow</a>.</p>
+
+<h2 id="features">Key features</h2>
+
+<ul class="key-features block-bullets">
+  <li>Support for every Windows release since 2009, including: Windows 11, Windows 10, Windows 11 on Arm, Windows 10 on Arm, Windows Server 2019, Windows Server 2016, Windows 8.1, Windows 8, Windows Server 2012, Windows 7, and Windows Server 2008 R2. (No service packs are required.)</li>
+  <li>Extensive support for installation of <b>64-bit applications</b> on the 64-bit editions of Windows. The x64 and Arm64 architectures are both supported.</li>
+  <li>Extensive support for both administrative and non administrative installations.</li>
+  <li>Supports creation of a <b>single EXE</b> to install your program for easy online distribution. Disk spanning is also supported.</li>
+  <li>Resizable standard Windows wizard interface, with support for <b>dark mode</b> and <b>custom styles</b>.</li>
+  <li><b>Customizable setup types</b>, e.g. Full, Minimal, Custom.</li>
+  <li>Complete <b>uninstall</b> capabilities.</li>
+  <li>Installation of files:<br />
+The installer has the ability to compare file version info, replace in-use files, use shared file counting, register DLL/OCX's and type libraries, install fonts, download and verify files, and extract archives.<br />
+Includes integrated support for zlib (zip), bzip2, and <b>7-Zip LZMA/LZMA2 file compression</b>. Also includes support for extended-length paths.</li>
+  <li>Creation of shortcuts anywhere, including in the Start menu and on the desktop.</li>
+  <li>Creation of registry and .ini file entries.</li>
+  <li>Running other programs before, during, or after install.</li>
+  <li>Support for <b>multilingual</b> installs, including right-to-left language support.</li>
+  <li>Support for password-protected and encrypted installs.</li>
+  <li>Support for <b>digitally signed</b> installs and uninstalls.</li>
+  <li>Silent install and silent uninstall.</li>
+  <li><b>Unicode</b> installs.</li>
+  <li>The <b>Compiler IDE</b>, a modern editor with optional Visual Studio Code-style shortcuts and integrated debugging.</li>
+  <li>Integrated preprocessor option for advanced compile-time customization.</li>
+  <li>Integrated Pascal scripting engine option for advanced run-time install and uninstall customization.</li>
+  <li>Full <b>source code</b> is available from <a href="https://github.com/jrsoftware/issrc">GitHub</a>.</li>
+  <li>Tiny footprint: only 2 MB overhead with all features included.</li>
+  <li>All features are fully <a href="/inno-setup/documentation/">documented</a>.</li>
+</ul>
+
+<div class="feature-screenshots">
+  <figure>
+    <picture><source srcset="/images/is-taskdialog-dark-org-150.png" media="(prefers-color-scheme: dark)" /><img src="/images/is-taskdialog-zircon-org-150.png" alt="The Select Setup Install Mode dialog" width="550" height="418" /></picture>
+    <figcaption>Extensive support for both administrative and non administrative installations.</figcaption>
+  </figure>
+  <figure>
+    <picture><source srcset="/images/is-taskdialog-dark-org-150-rtl.png" media="(prefers-color-scheme: dark)" /><img src="/images/is-taskdialog-zircon-org-150-rtl.png" alt="The Select Setup Install Mode dialog, in Arabic" width="550" height="418" /></picture>
+    <figcaption>Support for <b>multilingual</b> installs, including right-to-left language support.</figcaption>
+  </figure>
+  <figure>
+    <picture><source srcset="/images/is-ide-dark-org.png" media="(prefers-color-scheme: dark)" /><img src="/images/is-ide-org.png" alt="The Compiler IDE" width="550" height="420" /></picture>
+    <figcaption>The <b>Compiler IDE</b>, a modern editor with optional Visual Studio Code-style shortcuts and integrated debugging.</figcaption>
+  </figure>
+</div>
+
+<p class="license-note">Inno Setup is copyrighted software. There are some restrictions on distribution and use; see the <a href="/files/is/license.txt">LICENSE.TXT</a> file for details.</p>
+
+<div class="purchase-call">
+  <div>
+    <p>All commercial users of Inno Setup are requested to <a href="/inno-setup/purchase">purchase a commercial license</a>.</p>
+  </div>
+  <a class="button compact" href="/inno-setup/purchase">Purchase</a>
+</div>
+
+
+
+
+</main>
+
+<footer>
+<div class="sitemap">
+<div>
+<p class="sitemap-heading">Inno Setup</p>
+<div class="sitemap-columns">
+<ul>
+<li><a href="/inno-setup" aria-current="page">About</a></li>
+<li><a href="/inno-setup/downloads">Downloads</a></li>
+<li><a href="/inno-setup/mailing-list">Mailing List</a></li>
+</ul>
+<ul>
+<li><a href="/inno-setup/purchase">Purchase</a></li>
+<li><a href="/inno-setup/donate">Donate</a></li>
+<li><a href="/inno-setup/links">Links</a></li>
+</ul>
+<ul>
+<li><a href="/inno-setup/third-party">Third-Party Files</a></li>
+<li><a href="/inno-setup/translations">Translations</a></li>
+<li><a href="/inno-setup/logo">Logo</a></li>
+</ul>
+</div>
+</div>
+<div>
+<p class="sitemap-heading">Support</p>
+<div class="sitemap-columns">
+<ul>
+<li><a href="/inno-setup/documentation/">Documentation</a></li>
+<li><a href="/inno-setup/faq">FAQ</a></li>
+<li><a href="/inno-setup/forums">Forum</a></li>
+</ul>
+<ul>
+<li><a href="/contact">Contact</a></li>
+</ul>
+</div>
+</div>
+</div>
+<p>Copyright &copy; 1997-2026 Jordan Russell. All rights reserved.<br />
+Portions Copyright &copy; 2000-2026 Martijn Laan. All rights reserved.<br />
+Other products: <a href="/toolbar2000">Toolbar2000</a> &middot; <a href="/toolbar97">Toolbar97</a></p>
+</footer>
+
+</body>
+</html>
