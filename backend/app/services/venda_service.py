@@ -803,9 +803,7 @@ def _estornar_caixa(db: Session, *, venda: VendaBalcao, filial_id: int) -> None:
         return
     # 0.6.39: mesmo lock do fechamento manual (_obter_caixa) — o estorno não
     # pode entrar depois de o caixa ser fechado na conferência.
-    caixa = (
-        db.query(Caixa).filter(Caixa.id == venda.caixa_id).with_for_update().first()
-    )
+    caixa = db.query(Caixa).filter(Caixa.id == venda.caixa_id).with_for_update().first()
     if caixa is None or caixa.status != StatusCaixa.ABERTO:
         return
     if venda.forma_pagamento == FormaPagamento.FIADO:

@@ -118,9 +118,9 @@ def diagnosticar(db: Session) -> dict:
             # Certificado PÚBLICO (PEM) para o operador exportar na tela de
             # Diagnóstico e entregar à estação: sem ele + PIN, a estação não
             # instala com TLS (fail-closed) — era o gargalo da homologação.
-            tls_certificado = Path(cert.certfile).read_text(
-                encoding="ascii", errors="ignore"
-            ) or None
+            tls_certificado = (
+                Path(cert.certfile).read_text(encoding="ascii", errors="ignore") or None
+            )
         except Exception:  # noqa: BLE001 - diagnóstico nunca falha por isso
             tls_pin = None
             tls_certificado = None

@@ -208,7 +208,9 @@ def _gateway(db, filial_id: int) -> FiscalGateway:
             )
         except Exception:  # fallback sem gateway configurado
             # Erro de banco não é "sem gateway": registra a causa e segue.
-            logger.exception("Falha ao resolver a integração fiscal; seguindo sem gateway")
+            logger.exception(
+                "Falha ao resolver a integração fiscal; seguindo sem gateway"
+            )
             integracao = None
     return FiscalGateway(integracao=integracao, db=db, filial_id=filial_id)
 

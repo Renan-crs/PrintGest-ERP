@@ -241,8 +241,7 @@ def _aplicar_dados_item(
             unitario = item.valor_unitario
             if str(item.snapshot_preco.get("vf_tipo") or "unitario") == "total":
                 base_total = Decimal(
-                    item.snapshot_preco.get("vo_total")
-                    or unitario * payload.quantidade
+                    item.snapshot_preco.get("vo_total") or unitario * payload.quantidade
                 )
             else:
                 base_total = unitario * payload.quantidade

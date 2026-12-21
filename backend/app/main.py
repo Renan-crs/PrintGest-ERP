@@ -232,21 +232,18 @@ async def _loop_fechamento_automatico_caixa() -> None:
                     from app.services import tenants
 
                     fechados = 0
-                    filiais: list[int | None] = (
-                        list(tenants.filiais_do_tenant(db)) or [None]
-                    )
+                    filiais: list[int | None] = list(tenants.filiais_do_tenant(db)) or [
+                        None
+                    ]
                     for filial_id in filiais:
                         try:
-                            fechados += (
-                                financeiro_service.fechar_caixas_abertos_automaticamente(
-                                    db, filial_id=filial_id
-                                )
+                            fechados += financeiro_service.fechar_caixas_abertos_automaticamente(
+                                db, filial_id=filial_id
                             )
                         except Exception:
                             db.rollback()
                             logger.exception(
-                                "Falha no fechamento automático de caixa "
-                                "(filial=%s)",
+                                "Falha no fechamento automático de caixa (filial=%s)",
                                 filial_id,
                             )
                     ultimo_dia = agora.date()

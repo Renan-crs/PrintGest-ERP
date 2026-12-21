@@ -198,9 +198,7 @@ def estornar_da_os(db: Session, os_obj: OrdemServico) -> None:
                 MovimentoCaixa(
                     caixa_id=caixa.id,
                     tipo=TipoMovCaixa.SAIDA,
-                    descricao=(
-                        f"Estorno — O.S. Nº {os_obj.numero} cancelada"
-                    ),
+                    descricao=(f"Estorno — O.S. Nº {os_obj.numero} cancelada"),
                     valor=entrada.valor,
                     usuario_id=None,
                 )

@@ -117,9 +117,7 @@ def enviar_versao(
     # 0.6.39: serializa a numeração de versões da MESMA OS (uq os_id+versao).
     # Dois uploads simultâneos calculavam a mesma "próxima" e o perdedor
     # estourava 500 no commit, deixando arquivo órfão no disco.
-    db.query(OrdemServico).filter(
-        OrdemServico.id == os_id
-    ).with_for_update().first()
+    db.query(OrdemServico).filter(OrdemServico.id == os_id).with_for_update().first()
     db.refresh(os_obj)
     ultima = (
         db.query(ArteVersao)

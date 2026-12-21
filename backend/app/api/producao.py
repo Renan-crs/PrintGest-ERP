@@ -130,17 +130,14 @@ def criar_ficha(
     # 0.6.35: duas fichas vigentes do MESMO produto+insumo dobram custo e
     # consumo previsto (cada uma soma). Rejeita sobreposição de vigência.
     inicio_novo = body.vigencia_inicio or datetime.now(UTC)
-    sobrepostas = (
-        db.query(FichaConsumo.id)
-        .filter(
-            FichaConsumo.filial_id == produto.filial_id,
-            FichaConsumo.produto_id == produto.id,
-            FichaConsumo.insumo_id == insumo.id,
-            or_(
-                FichaConsumo.vigencia_fim.is_(None),
-                FichaConsumo.vigencia_fim > inicio_novo,
-            ),
-        )
+    sobrepostas = db.query(FichaConsumo.id).filter(
+        FichaConsumo.filial_id == produto.filial_id,
+        FichaConsumo.produto_id == produto.id,
+        FichaConsumo.insumo_id == insumo.id,
+        or_(
+            FichaConsumo.vigencia_fim.is_(None),
+            FichaConsumo.vigencia_fim > inicio_novo,
+        ),
     )
     if body.vigencia_fim is not None:
         sobrepostas = sobrepostas.filter(
