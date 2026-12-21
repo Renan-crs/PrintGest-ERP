@@ -357,6 +357,14 @@ class Api:
         """Quadro da filial com as listas ativas: `GET /v1/projetos/quadro`."""
         return self._get("/v1/projetos/quadro", self._token)
 
+    def obter_quadro_completo(self, q: str = "") -> dict:
+        """Quadro completo com cartões embutidos: `GET /v1/projetos/quadro-completo`.
+
+        Carga consolidada: evita duas chamadas paralelas e reduz o tempo de
+        carregamento da tela de Projetos.
+        """
+        return self._get("/v1/projetos/quadro-completo", self._token, params={"q": q} if q else None)
+
     def usuarios_quadro(self) -> list:
         """Atribuíveis do cartão (operador+): `GET /v1/projetos/usuarios`.
 

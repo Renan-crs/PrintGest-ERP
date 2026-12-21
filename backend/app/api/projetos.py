@@ -44,6 +44,7 @@ from app.schemas.projetos import (
     ListaUpdate,
     MembroIn,
     MoverCartaoIn,
+    QuadroCompletoOut,
     QuadroOut,
     UsuarioQuadroOut,
     VersaoIn,
@@ -72,6 +73,26 @@ _somente_admin = Depends(require_perfis(NivelAcesso.ADMIN))
 def obter_quadro(db: DbDep, filial: FilialDep, usuario: UsuarioDep):
     quadro = svc.obter_quadro(db, filial)
     return ItemResponse(data=svc.quadro_out(db, usuario, quadro))
+
+
+@router.get("/quadro-completo", response_model=ItemResponse[QuadroCompletoOut])
+def obter_quadro_completo(db: DbDep, filial: FilialDep, usuario: UsuarioDep):
+    """Quadro com cartões embutidos — carregamento consolidado.
+
+    Otimização para a tela de Projetos: evita duas chamadas paralelas
+    (`GET /quadro` + `GET /cartoes`) e reduz o tempo de carregamento.
+    """
+    quadro = svc.obter_quadro(db, filial)
+    cartoes, _ = svc.listar_cartoes(db, usuario=usuario, filial_id=filial)
+    return ItemResponse(
+        data={
+            "id": quadro.id,
+            "filial_id": quadro.filial_id,
+            "nome": quadro.nome,
+            "listas": svc.quadro_out(db, usuario, quadro)["listas"],
+            "cartoes": cartoes,
+        }
+    )
 
 
 @router.get("/usuarios", response_model=ListaResponse[UsuarioQuadroOut])

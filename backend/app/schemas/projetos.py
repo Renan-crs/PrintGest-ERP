@@ -86,6 +86,19 @@ class QuadroOut(BaseModel):
     listas: list[ListaOut]
 
 
+class QuadroCompletoOut(BaseModel):
+    """Quadro com cartões embutidos (otimização de carregamento).
+
+    Usado para carregar o quadro completo em uma única chamada.
+    """
+
+    id: int
+    filial_id: int
+    nome: str
+    listas: list[ListaOut]
+    cartoes: list["CartaoOut"] = Field(default_factory=list)
+
+
 class MembroOut(BaseModel):
     usuario_id: int
     nome: str

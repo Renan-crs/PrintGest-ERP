@@ -576,6 +576,70 @@ def test_v1_os_segue_intacto(client, admin_token):
     assert resp.status_code == 200
 
 
+def test_quadro_completo_traz_listas_e_cartoes(client, admin_token):
+    """Novo endpoint: GET /v1/projetos/quadro-completo."""
+    header = auth(client, admin_token)
+
+    # Cria cartão para ter dados
+    lista_id = _lista_id(_quadro(client, header), "Em produção")
+    _criar_cartao(client, header, lista_id, "Teste quadro completo")
+
+    resp = client.get("/v1/projetos/quadro-completo", headers=header)
+    assert resp.status_code == 200, resp.text
+
+    data = resp.json()["data"]
+    assert data["id"] == 1
+    assert data["filial_id"] == 1
+    assert data["nome"] == "Projetos"
+    assert isinstance(data["listas"], list)
+    assert len(data["listas"]) == 5  # 5 listas seed
+    assert isinstance(data["cartoes"], list)
+    assert any(c["titulo"] == "Teste quadro completo" for c in data["cartoes"])
+
+    # Cada lista tem a estrutura correta
+    for lista in data["listas"]:
+        assert "id" in lista
+        assert "nome" in lista
+        assert "contagem" in lista
+        assert "arquivada" in lista
+
+
+def test_quadro_completo_respeita_visibilidade(client, admin_token):
+    """O endpoint respeita PV1-PV5: cartões restritos não aparecem."""
+    header_admin = auth(client, admin_token)
+    token_a, _ = _criar_usuario(client, admin_token, "operador")
+    token_b, id_b = _criar_usuario(client, admin_token, "operador")
+
+    lista = _criar_lista(client, header_admin, f"PV2 teste {_u()}")["id"]
+    cartao = _criar_cartao(client, header_admin, lista)
+
+    # Atribui o cartão a B (restrição)
+    client.patch(
+        f"/v1/projetos/cartoes/{cartao['id']}/atribuir",
+        headers=header_admin,
+        json={"versao": cartao["versao"], "usuario_id": id_b},
+    )
+
+    # A (criador) vê
+    resp_a = client.get("/v1/projetos/quadro-completo", headers=auth(client, token_a))
+    assert resp_a.status_code == 200
+    cartoes_a = [c for c in resp_a.json()["data"]["cartoes"] if c["id"] == cartao["id"]]
+    assert len(cartoes_a) == 1
+
+    # B (membro) vê
+    resp_b = client.get("/v1/projetos/quadro-completo", headers=auth(client, token_b))
+    assert resp_b.status_code == 200
+    cartoes_b = [c for c in resp_b.json()["data"]["cartoes"] if c["id"] == cartao["id"]]
+    assert len(cartoes_b) == 1
+
+    # C (não membro) não vê
+    token_c, _ = _criar_usuario(client, admin_token, "operador")
+    resp_c = client.get("/v1/projetos/quadro-completo", headers=auth(client, token_c))
+    assert resp_c.status_code == 200
+    cartoes_c = [c for c in resp_c.json()["data"]["cartoes"] if c["id"] == cartao["id"]]
+    assert len(cartoes_c) == 0
+
+
 # ------------------------------------------------- usuários do quadro + RN2 (OS)
 
 

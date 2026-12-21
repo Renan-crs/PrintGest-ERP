@@ -206,6 +206,42 @@ def _handler(request: httpx.Request) -> httpx.Response:
     if caminho == "/v1/projetos/quadro" and metodo == "GET":
         return httpx.Response(200, json={"data": _quadro_json()})
 
+    if caminho == "/v1/projetos/quadro-completo" and metodo == "GET":
+        # Novo endpoint consolidado: retorna quadro + cartões em uma só chamada
+        params = request.url.params
+        termo = (params.get("q") or "").strip().lower()
+        listas = ESTADO["listas"]
+        cartoes = ESTADO["cartoes"][:]
+
+        # Aplica filtro de busca se fornecido
+        if termo:
+            cartoes = [
+                c
+                for c in cartoes
+                if termo in c["titulo"].lower()
+                or termo in (c.get("descricao") or "").lower()
+            ]
+
+        # Calcula contagens
+        contagens: dict[int, int] = {}
+        for cartao in cartoes:
+            if not cartao["arquivado"]:
+                contagens[cartao["lista_id"]] = contagens.get(cartao["lista_id"], 0) + 1
+        listas_com_contagem = []
+        for lista in listas:
+            item = dict(lista)
+            item["contagem"] = contagens.get(lista["id"], 0)
+            listas_com_contagem.append(item)
+
+        resposta = {
+            "id": 1,
+            "filial_id": 1,
+            "nome": "Projetos",
+            "listas": listas_com_contagem,
+            "cartoes": cartoes,
+        }
+        return httpx.Response(200, json={"data": resposta})
+
     if caminho == "/v1/projetos/cartoes" and metodo == "GET":
         params = request.url.params
         arquivado = params.get("arquivado") == "true"
@@ -479,6 +515,20 @@ def test_quadro_renderiza_listas_e_cartoes():
     assert pagina._quadro.coluna_do(12) == "2"
 
 
+def test_api_consolidada_carrega_quadro_completo():
+    """A tela usa GET /quadro-completo para carregar tudo em uma chamada."""
+    pagina = _pagina()
+    # Verifica que o endpoint consolidado foi chamado
+    chamadas = [r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro-completo"]
+    assert len(chamadas) == 1
+    # Não devem existir chamadas paralelas a /quadro ou /cartoes para carregamento
+    # (apenas chamadas relacionadas a movimentação)
+    carregamento_quadro = [r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro"]
+    carregamento_cartoes = [r for r in ESTADO["requisicoes"] if r.url.path.startswith("/v1/projetos/cartoes") and r.method == "GET"]
+    assert len(carregamento_quadro) == 0
+    assert len(carregamento_cartoes) == 0
+
+
 def test_colunas_vem_do_servidor_na_ordem():
     pagina = _pagina()
     assert [c for c, _r in pagina._quadro._rotulos] == ["1", "2", "3"]
@@ -513,7 +563,8 @@ def test_busca_envia_q_e_filtra():
     pagina.recarregar("Banner")
     assert pagina._quadro.contagem("1") == 1
     assert pagina._quadro.contagem("2") == 0
-    buscas = [r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/cartoes"]
+    # A busca agora usa o endpoint consolidado /quadro-completo
+    buscas = [r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro-completo"]
     assert buscas[-1].url.params.get("q") == "Banner"
 
 

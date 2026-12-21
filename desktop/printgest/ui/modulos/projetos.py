@@ -1026,40 +1026,31 @@ class PaginaProjetos(QWidget):
         ]
 
     def recarregar(self, q: str = "") -> None:
-        """Busca quadro + cartões (uma consulta) e desenha quando ambos chegam."""
+        """Busca quadro completo (listas + cartões) e desenha quando chega."""
         self._seq += 1
         seq = self._seq
-        estado: dict = {}
-        pendentes = [2]
+        self._aplicar({})  # Limpa estado inicial
 
-        def _pronto() -> None:
+        def _ok(quadro_completo) -> None:
             if seq != self._seq:
                 return
-            pendentes[0] -= 1
-            if pendentes[0] == 0:
-                self._aplicar(estado)
-
-        def _ok_quadro(quadro) -> None:
-            if seq != self._seq:
-                return
-            estado["quadro"] = quadro if isinstance(quadro, dict) else {}
-            _pronto()
-
-        def _ok_cartoes(saida) -> None:
-            if seq != self._seq:
-                return
-            estado["cartoes"] = saida.get("data", []) if isinstance(saida, dict) else []
-            _pronto()
+            if isinstance(quadro_completo, dict):
+                self._aplicar(quadro_completo)
+            else:
+                self._erro("Resposta inválida do servidor.")
 
         def _falha(msg: str) -> None:
             if seq == self._seq:
                 self._erro(msg)
 
-        tarefas.rodar(self._api.obter_quadro, _ok_quadro, _falha)
-        tarefas.rodar(lambda: self._api.listar_cartoes(q=q), _ok_cartoes, _falha)
+        # Usa a API consolidada que retorna quadro + cartões em uma só chamada
+        if q:
+            tarefas.rodar(lambda: self._api.obter_quadro_completo(q), _ok, _falha)
+        else:
+            tarefas.rodar(self._api.obter_quadro_completo, _ok, _falha)
 
     def _aplicar(self, estado: dict) -> None:
-        quadro = estado.get("quadro") or {}
+        quadro = estado if isinstance(estado, dict) else estado.get("quadro", {})
         self._listas = quadro.get("listas") or []
 
         colunas = [(str(l["id"]), l["nome"]) for l in self._listas]
@@ -1067,7 +1058,10 @@ class PaginaProjetos(QWidget):
             self._quadro.definir_colunas(colunas)
             self._quadro.permitir_movimento(not self._modo_leitura)
 
-        self._cartoes = {c["id"]: c for c in estado.get("cartoes", [])}
+        # Novo formato: cartões vêm diretamente no estado consolidado
+        # Formato antigo: estado.get("cartoes", [])
+        if "cartoes" in estado and isinstance(estado.get("cartoes"), list):
+            self._cartoes = {c["id"]: c for c in estado.get("cartoes", [])}
         self._redesenhar()
 
         self._vazio.setVisible(not self._listas)
