@@ -474,8 +474,11 @@ class PaginaCrud(QWidget):
     def _selecao_mudou(self) -> None:
         dado = self._tabela.objeto_selecionado()
         if not dado:
+            self._btn_excluir.setEnabled(False)
+            self._btn_excluir.setToolTip("Selecione um registro para excluir")
             return
         self._btn_excluir.setEnabled(not self._modo_leitura)
+        self._btn_excluir.setToolTip("Excluir registro selecionado")
         if self._vendo_excluidos:
             # Excluída não abre no formulário (detalhe responde 404); aqui
             # só a ação de recuperar faz sentido.

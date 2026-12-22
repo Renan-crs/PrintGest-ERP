@@ -903,8 +903,10 @@ class PaginaUsuarios(PaginaCrud):
         self._ativo.definir(True)
         if hasattr(self, "_btn_desbloquear"):
             self._btn_desbloquear.setEnabled(False)
+            self._btn_desbloquear.setVisible(False)
         if hasattr(self, "_btn_gerar_codigo"):
             self._btn_gerar_codigo.setEnabled(False)
+            self._btn_gerar_codigo.setVisible(False)
         self._login.habilitar(not self._modo_leitura)
         self._senha.widget.setPlaceholderText("Mínimo de 8 caracteres")
 
@@ -959,6 +961,7 @@ class PaginaUsuarios(PaginaCrud):
         self._btn_desbloquear = botao
         botao_codigo = QPushButton("Gerar código 1º acesso")
         botao_codigo.setMinimumHeight(40)
+        botao_codigo.setMinimumWidth(200)
         botao_codigo.setAccessibleName("Gerar código de primeiro acesso")
         botao_codigo.setToolTip(
             "Emite (ou renova) o código de posse de 7 dias para conta em "
@@ -1238,6 +1241,8 @@ class PaginaConfiguracoes(QWidget):
                 botao.setObjectName("chaveRapida")
                 botao.setCheckable(True)
                 botao.setChecked(indice == 0)
+                botao.setMinimumWidth(120)
+                botao.setToolTip(rotulo)
                 botao.clicked.connect(lambda _=False, i=indice: self._trocar(i))
                 self._botoes.append(botao)
                 linha.addWidget(botao, 1)  # largura igual entre as abas

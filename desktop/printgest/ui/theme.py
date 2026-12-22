@@ -134,10 +134,10 @@ QLabel[badge] {
     color: %texto-muted%;
     border: none;
 }
-QLabel[badgeStyle="primary"] { background-color: %primary-container%; color: %primary%; }
+QLabel[badgeStyle="primary"] { background-color: %primary-container%; color: %on-primary%; }
 QLabel[badgeStyle="success"] { background-color: %sucesso-container%; color: %sucesso%; }
-QLabel[badgeStyle="atencao"] { background-color: %atencao-container%; color: %atencao%; }
-QLabel[badgeStyle="erro"] { background-color: %erro-container%; color: %erro%; }
+QLabel[badgeStyle="atencao"] { background-color: %atencao-container%; color: #8E3A00; }
+QLabel[badgeStyle="erro"] { background-color: %erro-container%; color: #A00010; }
 
 /* Cartões: material claro com fio de cabelo; nada de sombras duras. */
 QWidget#card {
@@ -498,7 +498,7 @@ QPushButton[nav="true"] {
     text-align: left;
 }
 QPushButton[nav="true"]:hover { background-color: %surface-muted%; color: %texto%; }
-QPushButton[nav="true"]:checked { background-color: %primary-container%; color: %primary%; }
+QPushButton[nav="true"]:checked { background-color: %primary%; color: %on-primary%; }
 
 QLabel#bannerLeitura {
     background-color: %atencao-container%;
@@ -542,12 +542,12 @@ QPushButton[icone="true"]:hover { background-color: %surface-muted%; color: %tex
 QPushButton[link="true"] {
     border: none;
     background: transparent;
-    color: %primary%;
+    color: %acao%;
     font-weight: 600;
     padding: 2px 0;
     text-align: left;
 }
-QPushButton[link="true"]:hover { color: %primary-hover%; }
+QPushButton[link="true"]:hover { color: %acao-hover%; }
 
 QPushButton[chave="true"] {
     background-color: %surface%;
@@ -640,11 +640,13 @@ QPushButton#acaoLinha {
 }
 
 QLabel#secaoForm {
-    color: %primary%;
-    font-size: 11px;
-    font-weight: 600;
+    color: %acao%;
+    font-size: 12px;
+    font-weight: 700;
     letter-spacing: 0.03em;
     padding-top: 8px;
+    border-bottom: 1px solid %primary%;
+    padding-bottom: 4px;
 }
 
 QTableWidget {

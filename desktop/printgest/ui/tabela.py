@@ -124,36 +124,27 @@ class TabelaDensa(QTableWidget):
         disponivel = self.viewport().width()
         if disponivel <= 0:
             return
-        # Prioridade: maior peso primeiro; no empate, o índice menor fica. Quando
-        # a lista estreita, as colunas de menor peso são ocultadas ("colunas
-        # prioritárias") em vez de gerar rolagem lateral.
+        # Todas as colunas permanecem visíveis; textos que não couberem são
+        # elididos e acessíveis por tooltip. A rolagem horizontal é usada
+        # quando a soma das larguras mínimas excede a viewport.
         ordem = sorted(range(colunas), key=lambda c: (-self._pesos[c], c))
-        visiveis = list(ordem)
-        while len(visiveis) > 1 and len(visiveis) * LARGURA_MINIMA > disponivel:
-            visiveis.pop()
-        mostrar = set(visiveis)
-        for c in range(colunas):
-            self.setColumnHidden(c, c not in mostrar)
-
-        visiveis.sort()
-        soma = sum(self._pesos[c] for c in visiveis) or 1
+        soma = sum(self._pesos[c] for c in ordem) or 1
         larguras = {
             c: max(LARGURA_MINIMA, int(disponivel * self._pesos[c] / soma))
-            for c in visiveis
+            for c in ordem
         }
-        # Garante que a soma não ultrapasse a viewport: sem rolagem lateral.
+        # Garante que a soma não ultrapasse a viewport
         excesso = sum(larguras.values()) - disponivel
         while excesso > 0:
-            maior = max(visiveis, key=lambda c: larguras[c])
+            maior = max(ordem, key=lambda c: larguras[c])
             if larguras[maior] <= LARGURA_MINIMA:
                 break
             larguras[maior] -= 1
             excesso -= 1
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         cabecalho = self.horizontalHeader()
-        for c in visiveis:
-            # P3: páginas que pedem ResizeToContents não podem ignorar o limite
-            # da viewport — converte para Interactive antes de fixar a largura
-            # calculada pelos pesos, senão a soma volta a estourar a janela.
+        for c in ordem:
+            self.setColumnHidden(c, False)
             if (
                 cabecalho.sectionResizeMode(c)
                 == QHeaderView.ResizeMode.ResizeToContents
