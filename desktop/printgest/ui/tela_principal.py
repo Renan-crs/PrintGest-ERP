@@ -72,6 +72,14 @@ from printgest.ui.busca_global import (
 )
 from printgest.ui.formulario import formatar_moeda
 from printgest.ui.modulos import criar_pagina
+from printgest.ui.notificacoes import (
+    AcaoNotificacao,
+    CentralNotificacoes,
+    Notificacao,
+    Severidade,
+)
+from printgest.ui.tour import TourController, marcar
+from printgest.ui.tour.controlador import TOUR_EXEMPLO
 from printgest.ui.widgets import (
     ConteudoRolavel,
     ElideLabel,
@@ -90,14 +98,6 @@ from printgest.ui.widgets import (
     icone_linha,
     icone_printgest,
 )
-from printgest.ui.notificacoes import (
-    AcaoNotificacao,
-    CentralNotificacoes,
-    Notificacao,
-    Severidade,
-)
-from printgest.ui.tour import TourController, marcar
-from printgest.ui.tour.controlador import TOUR_EXEMPLO
 
 ITEM_INICIO = "inicio"
 _ICONE_MENU = {
@@ -136,6 +136,8 @@ def _ajustar_altura_lista(lista: QListWidget, quantidade: int) -> None:
     cartão inteiro empurrando o resto da Home para baixo da dobra."""
     linhas = min(max(quantidade, 1), 5)
     lista.setFixedHeight(linhas * 32 + 10)
+
+
 _PERFIL_CURTO = {
     "admin": "Admin",
     "gerente": "Gerente",
@@ -726,7 +728,9 @@ class PaginaInicial(QWidget):
             if e.get("atrasada"):
                 # Cor NÃO é o único indicador: o texto já traz "⚠" e "atrasada"
                 # (quick-reference §1 `color-not-only`, §2 `error-feedback`).
-                linha.setData(Qt.ItemDataRole.ForegroundRole, _cor_tema("erro", _COR_ATRASO))
+                linha.setData(
+                    Qt.ItemDataRole.ForegroundRole, _cor_tema("erro", _COR_ATRASO)
+                )
             self._lista_entregas.addItem(linha)
         _ajustar_altura_lista(self._lista_entregas, len(itens))
 
@@ -922,9 +926,7 @@ class PaginaInicial(QWidget):
         for texto, destino in linhas:
             item = QListWidgetItem(texto)
             item.setData(Qt.ItemDataRole.UserRole, destino)
-            item.setData(
-                Qt.ItemDataRole.ForegroundRole, _cor_tema("texto", _COR_TEXTO)
-            )
+            item.setData(Qt.ItemDataRole.ForegroundRole, _cor_tema("texto", _COR_TEXTO))
             self._lista_pendencias.addItem(item)
         _ajustar_altura_lista(self._lista_pendencias, len(linhas))
 
@@ -1832,9 +1834,7 @@ class TelaPrincipal(QMainWindow):
 
         gerenciador = self._gerenciador_tema()
         if gerenciador is not None:
-            gerenciador.theme_changed.connect(
-                lambda _tema: self._aplicar_icones_menu()
-            )
+            gerenciador.theme_changed.connect(lambda _tema: self._aplicar_icones_menu())
 
         # As ações de criação ("Nova venda"/"Nova OS/Orçamento") vivem apenas no
         # "Acesso rápido" do Início — evita duplicar ações com rótulos diferentes.

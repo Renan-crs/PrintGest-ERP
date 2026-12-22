@@ -138,7 +138,8 @@ class PaginaFiliais(_PaginaSimples):
         tarefas.rodar(
             lambda: self._api.atualizar_filial(dado["id"], {"papel": papel}),
             salvo,
-            self._erro, dono=self
+            self._erro,
+            dono=self,
         )
 
 
@@ -205,7 +206,8 @@ class PaginaEstacoes(_PaginaSimples):
         tarefas.rodar(
             lambda: self._api.remover_estacao(dado["id"]),
             lambda _: self._carregar(),
-            self._erro, dono=self
+            self._erro,
+            dono=self,
         )
 
 
@@ -496,7 +498,9 @@ class PaginaBackup(_PaginaSimples):
             "retencao_dias": self._retencao.valor(),
             "destino": self._destino.valor() or None,
         }
-        tarefas.rodar(lambda: self._api.salvar_config_backup(payload), ok, self._erro, dono=self)
+        tarefas.rodar(
+            lambda: self._api.salvar_config_backup(payload), ok, self._erro, dono=self
+        )
 
     def _executar(self) -> None:
         def ok(resp: dict) -> None:
@@ -530,14 +534,16 @@ class PaginaBackup(_PaginaSimples):
         tarefas.rodar(
             lambda: self._api.registrar_termo_backup(True),
             lambda _: self._carregar(),
-            self._erro, dono=self
+            self._erro,
+            dono=self,
         )
 
     def _revogar_termo(self) -> None:
         tarefas.rodar(
             lambda: self._api.registrar_termo_backup(False),
             lambda _: self._carregar(),
-            self._erro, dono=self
+            self._erro,
+            dono=self,
         )
 
 
@@ -671,7 +677,10 @@ class PaginaConsolidacao(_PaginaSimples):
             self._carregar_config()
 
         tarefas.rodar(
-            lambda: self._api.configurar_sync(url.strip()), salvo, self._erro_operacao, dono=self
+            lambda: self._api.configurar_sync(url.strip()),
+            salvo,
+            self._erro_operacao,
+            dono=self,
         )
 
     def _remover_config(self) -> None:
@@ -686,7 +695,9 @@ class PaginaConsolidacao(_PaginaSimples):
         def salvo(_saida: dict) -> None:
             self._carregar_config()
 
-        tarefas.rodar(lambda: self._api.configurar_sync(None), salvo, self._erro, dono=self)
+        tarefas.rodar(
+            lambda: self._api.configurar_sync(None), salvo, self._erro, dono=self
+        )
 
     def _erro_operacao(self, msg: str, status: int | None = None) -> None:
         """503 (sem URL/Neon fora) vira estado na tela, não popup de erro."""
@@ -726,7 +737,9 @@ class PaginaConsolidacao(_PaginaSimples):
             estado_sucesso(self._lbl_conflitos)
             self._carregar_conflitos()
 
-        tarefas.rodar(self._api.descer_resolucoes_conflitos, ok, self._erro_operacao, dono=self)
+        tarefas.rodar(
+            self._api.descer_resolucoes_conflitos, ok, self._erro_operacao, dono=self
+        )
 
     def _carregar_relatorio(self) -> None:
         def ok(saida: dict) -> None:
@@ -741,7 +754,9 @@ class PaginaConsolidacao(_PaginaSimples):
             linhas.append(str(dados.get("observacao") or ""))
             self._lbl_relatorio.setText("<br>".join(linhas))
 
-        tarefas.rodar(self._api.relatorio_consolidado, ok, self._erro_operacao, dono=self)
+        tarefas.rodar(
+            self._api.relatorio_consolidado, ok, self._erro_operacao, dono=self
+        )
 
     def _carregar_conflitos(self) -> None:
         def ok(saida: dict) -> None:

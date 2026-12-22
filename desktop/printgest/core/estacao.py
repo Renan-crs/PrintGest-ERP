@@ -50,7 +50,9 @@ def identificador() -> str:
         except OSError:
             pass  # Windows: DPAPI/ACL do perfil já limita o acesso
     except OSError as exc:
-        logger.warning("Não foi possível persistir o id da estação: %s", type(exc).__name__)
+        logger.warning(
+            "Não foi possível persistir o id da estação: %s", type(exc).__name__
+        )
         # Sem disco gravável, o id ainda é estável enquanto o processo vive.
     return novo
 
@@ -68,6 +70,6 @@ def registrar(api: object) -> bool:
     try:
         api.registrar_estacao(nome(), identificador())  # type: ignore[attr-defined]
         return True
-    except Exception as exc:  # noqa: BLE001 - falha de rede/limite não bloqueia login
+    except Exception as exc:
         logger.warning("Registro da estação não concluído: %s", mascarar(str(exc)))
         return False

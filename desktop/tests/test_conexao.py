@@ -155,6 +155,7 @@ def test_protocolo_divergente_mostra_mensagem_clara(app, pumpar, monkeypatch, tm
     Com TLS configurado, o desencontro é de versão (0.6.27); sem TLS na
     estação, a mensagem pede reinstalar com certificado+PIN."""
     monkeypatch.setenv("PRINTGEST_TLS", "true")
+
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("[SSL: WRONG_VERSION_NUMBER] wrong version number")
 

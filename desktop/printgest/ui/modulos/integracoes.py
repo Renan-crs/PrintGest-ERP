@@ -298,9 +298,15 @@ class PaginaIntegracoes(QWidget):
             )
 
         if self._editando_id:
-            acao = lambda: self._api.atualizar_integracao(self._editando_id, payload)
+
+            def acao():
+                return self._api.atualizar_integracao(self._editando_id, payload)
+
         else:
-            acao = lambda: self._api.criar_integracao(payload)
+
+            def acao():
+                return self._api.criar_integracao(payload)
+
         tarefas.rodar(acao, ok, erro)
 
     def _testar(self) -> None:

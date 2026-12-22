@@ -39,9 +39,9 @@ def _sobrescrever(arquivo, dados: dict) -> None:
     """Altera o payload preservando o formato do arquivo."""
     registro = json.loads(arquivo.read_text(encoding="utf-8"))
     if registro.get("versao") == 2:
-        registro["dados"] = base64.b64encode(
-            json.dumps(dados).encode("utf-8")
-        ).decode("ascii")
+        registro["dados"] = base64.b64encode(json.dumps(dados).encode("utf-8")).decode(
+            "ascii"
+        )
     else:
         registro = dados
     arquivo.write_text(json.dumps(registro), encoding="utf-8")

@@ -411,14 +411,20 @@ class DialogoCartao(QDialog):
         self._combo_checklist.blockSignals(True)
         self._combo_checklist.clear()
         for ck in self._checklists:
-            self._combo_checklist.addItem(str(ck.get("titulo") or ck.get("id")), ck.get("id"))
+            self._combo_checklist.addItem(
+                str(ck.get("titulo") or ck.get("id")), ck.get("id")
+            )
         self._combo_checklist.blockSignals(False)
         self._checklist_mudou()
 
     def _checklist_mudou(self) -> None:
         self._itens_checklist.clear()
         atual = next(
-            (c for c in getattr(self, "_checklists", []) if c.get("id") == self._combo_checklist.currentData()),
+            (
+                c
+                for c in getattr(self, "_checklists", [])
+                if c.get("id") == self._combo_checklist.currentData()
+            ),
             None,
         )
         for item in (atual or {}).get("itens") or []:
@@ -1152,6 +1158,7 @@ class PaginaProjetos(QWidget):
             "lista_id": int(chave_destino),
             "posicao": indice,
         }
+
         def movido(atualizado) -> None:
             # Usa a resposta do PATCH (cartão já com lista/posição/versão
             # novas) em vez de recarregar quadro + cartões inteiros: antes

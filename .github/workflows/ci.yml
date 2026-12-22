@@ -7,44 +7,74 @@ on:
     branches: [ main ]
 
 jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    name: Secret Scanning
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Scan for secrets
+      uses: trufflesecurity/trufflehog@main
+      with:
+        path: .
+        args: --only-verified --fail
+
   lint:
     runs-on: windows-latest
     name: Lint & Type Check
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
         python-version: '3.11'
-        
+
     - name: Install backend dependencies
       run: |
         cd backend
         python -m pip install --upgrade pip
         pip install -r requirements.txt
         pip install ruff mypy
-        
-    - name: Run ruff (lint)
+
+    - name: Run ruff (backend lint)
       run: |
         cd backend
         ruff check .
 
-    - name: Run ruff (format)
+    - name: Run ruff (backend format)
       run: |
         cd backend
         ruff format --check .
 
-    - name: Run mypy
+    - name: Run mypy (backend)
       run: |
         cd backend
         mypy app --ignore-missing-imports
 
+    - name: Install desktop dependencies
+      run: |
+        cd desktop
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install ruff
+
+    - name: Run ruff (desktop lint)
+      run: |
+        cd desktop
+        ruff check .
+
+    - name: Run ruff (desktop format)
+      run: |
+        cd desktop
+        ruff format --check .
+
   test-backend:
     runs-on: ubuntu-latest
     name: Backend Tests
-    
+
     services:
       postgres:
         image: postgres:14
@@ -59,22 +89,22 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
         python-version: '3.11'
-        
+
     - name: Install dependencies
       run: |
         cd backend
         python -m pip install --upgrade pip
         pip install -r requirements.txt
         pip install pytest pytest-cov
-        
+
     - name: Run tests
       env:
         DATABASE_URL: postgresql://test:test@localhost:5432/test_db
@@ -85,26 +115,43 @@ jobs:
   build:
     runs-on: windows-latest
     name: Build Installers
-    
+    needs: [lint, test-backend]
+    if: github.ref == 'refs/heads/main'
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
         python-version: '3.11'
-        
+
     - name: Install PyInstaller
       run: |
         cd desktop
         python -m pip install --upgrade pip
         pip install -r requirements.txt
         pip install pyinstaller
-        
-    - name: Build desktop (dry run)
+
+    - name: Build desktop (PyInstaller)
       run: |
         cd desktop
-        python -c "import printgest; print(f'Version: {printgest.__version__}')"
+        pyinstaller --onefile --windowed --name PrintGest printgest/__main__.py
 
-    - name: Validate installer rules (abort on failed update / LEIA-ME)
+    - name: Compile Inno Setup installer
+      run: |
+        # Instalar Inno Setup via chocolatey (disponível no runner Windows)
+        choco install innosetup -y --no-progress
+        iscc installer/PrintGest.iss
+
+    - name: Validate installer rules
       run: powershell -ExecutionPolicy Bypass -File scripts\validar_regra_instalador.ps1
+
+    - name: Upload installer artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: printgest-installer
+        path: |
+          desktop/dist/*.exe
+          installer/Output/*.exe
+          installer/Output/*.msi

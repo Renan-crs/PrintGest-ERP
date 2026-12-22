@@ -58,7 +58,10 @@ _PRODUTOS = [
 
 def handler(request: httpx.Request) -> httpx.Response:
     p = request.url.path
-    meta = lambda n: {"total": n, "limit": 50, "offset": 0}
+
+    def meta(n):
+        return {"total": n, "limit": 50, "offset": 0}
+
     if p == "/v1/vendas":
         return httpx.Response(200, json={"data": _VENDAS, "meta": meta(0)})
     if p == "/v1/clientes":

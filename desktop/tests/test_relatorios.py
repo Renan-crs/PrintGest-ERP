@@ -6,10 +6,10 @@ import httpx
 from printgest.core.api import Api
 from printgest.ui.modulos.relatorios import (
     PaginaRelAniversariantes,
+    PaginaRelatorios,
     PaginaRelClientes,
     PaginaRelServicos,
     PaginaRelVendas,
-    PaginaRelatorios,
 )
 
 

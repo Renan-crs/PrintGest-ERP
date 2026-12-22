@@ -152,8 +152,9 @@ class CelulaDia(QWidget):
         os_num = dado.get("ordem_servico_numero")
         detalhe = f"O.S. Nº {os_num}" if os_num else "Sem O.S."
         botao.setToolTip(f"{hora} · {dado.get('titulo', '')}\n{detalhe}")
+        botao_id = dado.get("id")
         botao.clicked.connect(
-            lambda _=False, i=dado.get("id"): self.compromisso_clicado.emit(i)
+            lambda _=False, i=botao_id: self.compromisso_clicado.emit(i)
         )
         return botao
 
@@ -426,7 +427,7 @@ class PaginaAgendamento(QWidget):
         self._filtros_widget = QWidget()
         fluxo = FlowLayout(self._filtros_widget, espaco_h=8, espaco_v=8)
         self._btn_tipos = {}
-        for valor, rotulo in [("", "Todos os tipos")] + _TIPOS:
+        for valor, rotulo in [("", "Todos os tipos"), *_TIPOS]:
             botao = QPushButton(rotulo)
             botao.setCheckable(True)
             botao.setObjectName("chaveRapida")
@@ -436,7 +437,7 @@ class PaginaAgendamento(QWidget):
             self._btn_tipos[valor] = botao
             fluxo.addWidget(botao)
         self._btn_status = {}
-        for valor, rotulo in [("", "Todos os status")] + _STATUS:
+        for valor, rotulo in [("", "Todos os status"), *_STATUS]:
             botao = QPushButton(rotulo)
             botao.setCheckable(True)
             botao.setObjectName("chaveRapida")
@@ -525,9 +526,8 @@ class PaginaAgendamento(QWidget):
         botao.setProperty("chipEvento", "true")
         botao.setProperty("chipTipo", _TIPO_CLASSE.get(dado.get("tipo"), ""))
         aplicar_estilo(botao)
-        botao.clicked.connect(
-            lambda _=False, i=dado.get("id"): self._abrir_compromisso(i)
-        )
+        botao_id = dado.get("id")
+        botao.clicked.connect(lambda _=False, i=botao_id: self._abrir_compromisso(i))
         return botao
 
     # -------------------------------------------------------------------- lista

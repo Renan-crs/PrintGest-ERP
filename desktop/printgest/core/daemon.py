@@ -149,7 +149,14 @@ def encerrar_na_porta(porta: int) -> None:
     logger = logging.getLogger("printgest.daemon")
     try:
         saida = subprocess.run(
-            [str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "netstat.exe"), "-ano"],
+            [
+                str(
+                    Path(os.environ.get("SystemRoot", r"C:\Windows"))
+                    / "System32"
+                    / "netstat.exe"
+                ),
+                "-ano",
+            ],
             capture_output=True,
             text=True,
             timeout=5,

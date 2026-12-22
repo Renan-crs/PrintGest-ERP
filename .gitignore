@@ -18,6 +18,8 @@ htmlcov/
 # Build / empacotamento
 build/
 dist/
+work_api/
+work_desktop/
 *.spec
 *.exe
 *.msi
@@ -29,6 +31,7 @@ backend/logs/
 backend/uploads/
 # Credenciais por cliente para o .env da instalação (o .example é versionado)
 installer/env.instalacao
+installer/env.instalacao.local
 # Specs do instalador são versionados (build/ continua ignorado)
 !installer/*.spec
 

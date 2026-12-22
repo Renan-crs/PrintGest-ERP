@@ -205,7 +205,9 @@ def test_diagnostico_exibe_conexao_local_e_do_servidor(app, monkeypatch):
     assert "Banco (host): ep-exemplo.neon.tech" in copiado
 
 
-def test_diagnostico_copia_pin_completo_e_exporta_certificado(app, monkeypatch, tmp_path):
+def test_diagnostico_copia_pin_completo_e_exporta_certificado(
+    app, monkeypatch, tmp_path
+):
     """0.6.27: PIN 64 hex copiável e .crt exportável para instalar estações."""
     from printgest.ui.modulos.plataforma import PaginaDiagnostico
     from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox

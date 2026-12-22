@@ -130,7 +130,9 @@ class ThemeManager(QObject):
             hints.unsetColorScheme()
         else:
             hints.setColorScheme(
-                Qt.ColorScheme.Light if self._mode is ThemeMode.LIGHT else Qt.ColorScheme.Dark
+                Qt.ColorScheme.Light
+                if self._mode is ThemeMode.LIGHT
+                else Qt.ColorScheme.Dark
             )
 
     def _apply(self) -> None:
@@ -148,11 +150,19 @@ class ThemeManager(QObject):
 
         palette = QPalette()
         roles = {
-            "Window": "bg", "WindowText": "text", "Base": "surface",
-            "AlternateBase": "surface_alt", "Text": "text", "Button": "surface_alt",
-            "ButtonText": "text", "Highlight": "primary", "HighlightedText": "on_primary",
-            "ToolTipBase": "surface_alt", "ToolTipText": "text",
-            "PlaceholderText": "text_muted", "Link": "focus",
+            "Window": "bg",
+            "WindowText": "text",
+            "Base": "surface",
+            "AlternateBase": "surface_alt",
+            "Text": "text",
+            "Button": "surface_alt",
+            "ButtonText": "text",
+            "Highlight": "primary",
+            "HighlightedText": "on_primary",
+            "ToolTipBase": "surface_alt",
+            "ToolTipText": "text",
+            "PlaceholderText": "text_muted",
+            "Link": "focus",
         }
         for role, token in roles.items():
             palette.setColor(getattr(QPalette.ColorRole, role), QColor(t[token]))

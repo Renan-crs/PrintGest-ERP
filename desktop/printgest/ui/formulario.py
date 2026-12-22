@@ -87,11 +87,8 @@ class CampoForm:
         if not self._obrigatorio:
             return True
         valor = self.valor()
-        return (
-            isinstance(valor, str)
-            and valor.strip() != ""
-            or valor is not None
-            and valor != ""
+        return (isinstance(valor, str) and valor.strip() != "") or (
+            valor is not None and valor != ""
         )
 
 
@@ -173,9 +170,7 @@ class CampoTexto(CampoForm):
             texto = texto.replace("_", "")
         if self._cnpj:
             return "".join(
-                c
-                for c in texto.upper()
-                if ("0" <= c <= "9" or "A" <= c <= "Z")
+                c for c in texto.upper() if ("0" <= c <= "9" or "A" <= c <= "Z")
             )[: self._maximo_digitos]
         if self._apenas_digitos:
             return "".join(c for c in texto if c.isdigit())[: self._maximo_digitos]

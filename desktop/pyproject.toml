@@ -1,0 +1,29 @@
+[project]
+name = "printgest-desktop"
+version = "0.6.41"
+description = "PrintGest ERP Desktop (PySide6)"
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+src = ["printgest"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "RUF"]
+ignore = [
+    # Estilo: caracteres unicode em strings/comentários (não afetam funcionalidade)
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # Estilo: nome de variável de uma letra em comprehensions (aceitável)
+    "E741",
+    # Estilo: valores mutáveis como atributos de classe (padrão do projeto)
+    "RUF012",
+    # Linha longa não é problema em desktop com PySide6
+    "E501",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

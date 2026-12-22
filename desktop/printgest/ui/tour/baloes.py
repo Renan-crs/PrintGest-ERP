@@ -39,6 +39,7 @@ def _cor(token_tema: str, chave_legada: str) -> QColor:
         return gerenciador.color(token_tema)
     return QColor(CORES[chave_legada])
 
+
 #: Largura do cartão do balão (o conteúdo quebra em ~288 px úteis).
 LARGURA_BALAO = 320
 #: Distância entre o alvo e a **ponta da seta** (não o cartão).

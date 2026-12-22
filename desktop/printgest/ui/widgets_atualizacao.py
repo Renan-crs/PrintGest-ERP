@@ -81,9 +81,7 @@ class NotificacaoAtualizacao(QWidget):
             texto.setWordWrap(True)
             # Selecionável com o mouse, mas SEM foco (ordem: o flag de
             # interação redefine o focusPolicy, então NoFocus vem por último).
-            texto.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse
-            )
+            texto.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             texto.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             texto.setAccessibleName("Principais melhorias")
             layout.addWidget(texto)
@@ -161,9 +159,7 @@ class DialogoAtualizacao(QDialog):
         coluna.setContentsMargins(20, 16, 20, 16)
         coluna.setSpacing(10)
 
-        titulo = QLabel(
-            f"PrintGest {self._inf.get('versao_nova', '')} está disponível"
-        )
+        titulo = QLabel(f"PrintGest {self._inf.get('versao_nova', '')} está disponível")
         titulo.setObjectName("titulo")
         titulo.setWordWrap(True)
         coluna.addWidget(titulo)
@@ -175,9 +171,7 @@ class DialogoAtualizacao(QDialog):
             coluna.addWidget(rotulo)
             texto = QLabel("\n".join(f"• {r}" for r in revisoes))
             texto.setWordWrap(True)
-            texto.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse
-            )
+            texto.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             texto.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             coluna.addWidget(texto)
 

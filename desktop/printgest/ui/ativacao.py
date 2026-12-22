@@ -430,7 +430,7 @@ class AtivacaoWindow(QMainWindow):
                 0,  # SPI_GETCLIENTAREAANIMATION
             )
             return bool(ok and ligado.value)
-        except Exception:  # noqa: BLE001 — fora do Windows ou indisponível: liga
+        except Exception:
             return True
 
     @staticmethod
@@ -704,7 +704,7 @@ class AtivacaoWindow(QMainWindow):
         if cliente is not None:
             try:
                 cliente.close()  # aborta o HTTP em andamento
-            except Exception:  # noqa: BLE001 — best-effort na thread da UI
+            except Exception:
                 pass
         self._sair_da_validacao()
 
@@ -776,7 +776,7 @@ class AtivacaoWindow(QMainWindow):
                 self._cliente_ativacao = None
             try:
                 cliente.close()
-            except Exception:  # noqa: BLE001 — best-effort na thread da UI
+            except Exception:
                 pass
 
         def ok(situacao) -> None:

@@ -107,7 +107,9 @@ def _dados_limpos():
             "cartoes": copy.deepcopy(_CARTOES),
             "usuarios": copy.deepcopy(_USUARIOS),
             "requisicoes": [],
-            "etiquetas": [{"id": 5, "filial_id": 1, "nome": "Urgente", "cor": "#FF0000"}],
+            "etiquetas": [
+                {"id": 5, "filial_id": 1, "nome": "Urgente", "cor": "#FF0000"}
+            ],
             "checklists": [
                 {
                     "id": 20,
@@ -199,7 +201,12 @@ def _handler(request: httpx.Request) -> httpx.Response:
 
     if caminho == "/v1/projetos/etiquetas" and metodo == "POST":
         dados = json.loads(request.content)
-        novo = {"id": 99, "filial_id": 1, "nome": dados.get("nome"), "cor": dados.get("cor")}
+        novo = {
+            "id": 99,
+            "filial_id": 1,
+            "nome": dados.get("nome"),
+            "cor": dados.get("cor"),
+        }
         ESTADO["etiquetas"].append(novo)
         return httpx.Response(201, json={"data": novo})
 
@@ -364,7 +371,12 @@ def _handler(request: httpx.Request) -> httpx.Response:
             ESTADO["checklists"].append(novo)
             return httpx.Response(201, json={"data": novo})
 
-        if acao == "checklists" and len(partes) > 7 and partes[7] == "itens" and metodo == "POST":
+        if (
+            acao == "checklists"
+            and len(partes) > 7
+            and partes[7] == "itens"
+            and metodo == "POST"
+        ):
             ck = next(c for c in ESTADO["checklists"] if c["id"] == int(partes[6]))
             dados = json.loads(request.content)
             novo = {
@@ -380,7 +392,12 @@ def _handler(request: httpx.Request) -> httpx.Response:
             ck["itens"].append(novo)
             return httpx.Response(201, json={"data": novo})
 
-        if acao == "checklists" and len(partes) > 8 and partes[7] == "itens" and metodo == "PATCH":
+        if (
+            acao == "checklists"
+            and len(partes) > 8
+            and partes[7] == "itens"
+            and metodo == "PATCH"
+        ):
             ck = next(c for c in ESTADO["checklists"] if c["id"] == int(partes[6]))
             item = next(i for i in ck["itens"] if i["id"] == int(partes[8]))
             item["concluido"] = bool(json.loads(request.content).get("concluido"))
@@ -517,14 +534,22 @@ def test_quadro_renderiza_listas_e_cartoes():
 
 def test_api_consolidada_carrega_quadro_completo():
     """A tela usa GET /quadro-completo para carregar tudo em uma chamada."""
-    pagina = _pagina()
+    _pagina()
     # Verifica que o endpoint consolidado foi chamado
-    chamadas = [r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro-completo"]
+    chamadas = [
+        r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro-completo"
+    ]
     assert len(chamadas) == 1
     # Não devem existir chamadas paralelas a /quadro ou /cartoes para carregamento
     # (apenas chamadas relacionadas a movimentação)
-    carregamento_quadro = [r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro"]
-    carregamento_cartoes = [r for r in ESTADO["requisicoes"] if r.url.path.startswith("/v1/projetos/cartoes") and r.method == "GET"]
+    carregamento_quadro = [
+        r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro"
+    ]
+    carregamento_cartoes = [
+        r
+        for r in ESTADO["requisicoes"]
+        if r.url.path.startswith("/v1/projetos/cartoes") and r.method == "GET"
+    ]
     assert len(carregamento_quadro) == 0
     assert len(carregamento_cartoes) == 0
 
@@ -564,7 +589,9 @@ def test_busca_envia_q_e_filtra():
     assert pagina._quadro.contagem("1") == 1
     assert pagina._quadro.contagem("2") == 0
     # A busca agora usa o endpoint consolidado /quadro-completo
-    buscas = [r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro-completo"]
+    buscas = [
+        r for r in ESTADO["requisicoes"] if r.url.path == "/v1/projetos/quadro-completo"
+    ]
     assert buscas[-1].url.params.get("q") == "Banner"
 
 

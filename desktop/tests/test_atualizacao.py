@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import os
 
 import httpx
@@ -73,7 +74,7 @@ def test_precedencia_semver_da_especificacao():
         "1.0.0-rc.1",
         "1.0.0",
     ]
-    for menor, maior in zip(cadeia, cadeia[1:], strict=False):
+    for menor, maior in itertools.pairwise(cadeia):
         assert atualizacao.versao_e_maior(menor, maior) is True, (menor, maior)
         assert atualizacao.versao_e_maior(maior, menor) is False, (maior, menor)
         assert atualizacao.versao_e_maior(menor, menor) is False, menor
@@ -216,9 +217,7 @@ def test_banner_tem_nomes_acessiveis_e_tooltips(app):
     )
     assert notas.focusPolicy() == Qt.FocusPolicy.NoFocus
     # Data ISO do manifesto exibida no formato brasileiro (0.6.39).
-    assert any(
-        "25/11/2026" in lab.text() for lab in banner.findChildren(QLabel)
-    )
+    assert any("25/11/2026" in lab.text() for lab in banner.findChildren(QLabel))
 
 
 def test_tema_tem_foco_visivel_para_botoes(app):
@@ -323,6 +322,7 @@ def test_novo_cliente_nao_abre_sslkeylogfile_do_ambiente(monkeypatch):
 
 def test_carregar_manifesto_absorve_permissionerror(monkeypatch):
     """Falha ao criar o client vira `None`, nunca exceção na tarefa."""
+
     def quebra():
         raise PermissionError(13, "Permission denied", "virtual_file.log")
 

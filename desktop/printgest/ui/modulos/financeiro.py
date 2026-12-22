@@ -16,8 +16,6 @@ from __future__ import annotations
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-_CENTAVOS = Decimal("0.01")
-
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -54,6 +52,8 @@ from printgest.ui.modulos.pagina_crud import PaginaCrud
 from printgest.ui.paginador import LOTE, Paginador
 from printgest.ui.tabela import TabelaDensa
 from printgest.ui.widgets import ElideLabel, badge, botao_com_atalho
+
+_CENTAVOS = Decimal("0.01")
 
 _STATUS_CONTA = {
     "aberta": "ABERTA",

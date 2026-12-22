@@ -403,8 +403,10 @@ class GradeItens(QWidget):
             # Metadados que o editor não controla voltam do item anterior;
             # sem VF informado não se zera o preço de um item já cotado.
             anterior = dict(self._itens[self._editando])
-            if fornecedor and _dec(self._vf.text()) <= 0 and anterior.get(
-                "valor_unitario"
+            if (
+                fornecedor
+                and _dec(self._vf.text()) <= 0
+                and anterior.get("valor_unitario")
             ):
                 novo["valor_unitario"] = anterior["valor_unitario"]
                 novo["vf"] = anterior.get("vf")
@@ -599,7 +601,9 @@ class GradeItens(QWidget):
                     flags &= ~Qt.ItemFlag.ItemIsEditable
                 celula.setFlags(flags)
                 if pendente:
-                    celula.setBackground(QBrush(cor_tema("atencao_container", _COR_PENDENTE)))
+                    celula.setBackground(
+                        QBrush(cor_tema("atencao_container", _COR_PENDENTE))
+                    )
                     if coluna in (9, 10):
                         celula.setForeground(
                             QBrush(cor_tema("atencao", _COR_TEXTO_ATENCAO))

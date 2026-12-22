@@ -153,7 +153,17 @@ def icone_linha(tipo: str, tamanho: int = 20) -> QIcon:
         p.drawRoundedRect(11, 20, 42, 24, 4, 4)
         circulo(32, 32, 7)
     elif tipo == "recibo":
-        linha((20, 10), (44, 10), (44, 50), (39, 45), (34, 50), (29, 45), (24, 50), (20, 45), (20, 10))
+        linha(
+            (20, 10),
+            (44, 10),
+            (44, 50),
+            (39, 45),
+            (34, 50),
+            (29, 45),
+            (24, 50),
+            (20, 45),
+            (20, 10),
+        )
         linha((26, 22), (38, 22))
         linha((26, 31), (38, 31))
     elif tipo == "grafico":
@@ -213,9 +223,7 @@ def icone_printgest() -> QIcon:
     """
     from printgest.core.api import modo_estacao
 
-    nome = (
-        "printgest-estacao-icone.svg" if modo_estacao() else "printgest-icone.svg"
-    )
+    nome = "printgest-estacao-icone.svg" if modo_estacao() else "printgest-icone.svg"
     return QIcon(str(_ASSETS / nome))
 
 
@@ -526,7 +534,7 @@ def animacoes_habilitadas() -> bool:
             0,  # SPI_GETCLIENTAREAANIMATION
         )
         return bool(ok and ligado.value)
-    except Exception:  # noqa: BLE001 — fora do Windows ou indisponível: liga
+    except Exception:
         return True
 
 

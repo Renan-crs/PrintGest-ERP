@@ -61,9 +61,7 @@ def _desproteger_win32(blob: bytes) -> bytes:
     crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     buffer = ctypes.create_string_buffer(blob)
-    entrada = _DATA_BLOB(
-        len(blob), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_ubyte))
-    )
+    entrada = _DATA_BLOB(len(blob), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_ubyte)))
     saida = _DATA_BLOB()
     ok = crypt32.CryptUnprotectData(
         ctypes.byref(entrada),

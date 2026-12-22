@@ -55,7 +55,9 @@ def test_saude_desconexao_sem_resposta_nao_usa_fallback_tcp(monkeypatch):
     import httpx
 
     def _get_disconnect(*_a, **_k):
-        raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        raise httpx.RemoteProtocolError(
+            "Server disconnected without sending a response."
+        )
 
     monkeypatch.setattr(daemon, "SAUDE_URL", "http://127.0.0.1:8765/health")
     monkeypatch.setattr(httpx, "get", _get_disconnect)

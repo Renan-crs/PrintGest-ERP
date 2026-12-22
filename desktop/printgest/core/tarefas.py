@@ -12,6 +12,8 @@ import inspect
 import logging
 from collections.abc import Callable
 
+from PySide6.QtCore import QObject, QThread, Signal, Slot
+
 
 def _aceita_status(callback: Callable) -> bool:
     """Detecta callbacks `on_erro(msg, status)` (novos) vs `on_erro(msg)`."""
@@ -19,9 +21,6 @@ def _aceita_status(callback: Callable) -> bool:
         return len(inspect.signature(callback).parameters) >= 2
     except (TypeError, ValueError):
         return False
-
-
-from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 
 class _Worker(QObject):

@@ -43,7 +43,10 @@ def test_validacao_alfanumerica():
 
 
 def test_mascara_preserva_letras_cnpj_alfanumerico(app):
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+    api = Api(
+        base_url="http://daemon.test",
+        transport=httpx.MockTransport(lambda r: httpx.Response(200)),
+    )
     janela = AtivacaoWindow(api, token="tok", contrato="b")
     for caractere in "12ABC34501DE35":
         janela._campo_cnpj.insert(caractere)
@@ -52,7 +55,10 @@ def test_mascara_preserva_letras_cnpj_alfanumerico(app):
 
 
 def test_mascara_caso_real(app):
-    api = Api(base_url="http://daemon.test", transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+    api = Api(
+        base_url="http://daemon.test",
+        transport=httpx.MockTransport(lambda r: httpx.Response(200)),
+    )
     janela = AtivacaoWindow(api, token="tok", contrato="b")
     for caractere in "32667694000101":
         janela._campo_cnpj.insert(caractere)

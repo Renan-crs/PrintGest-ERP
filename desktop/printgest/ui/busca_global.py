@@ -110,18 +110,22 @@ class BuscaGlobal(QWidget):
             self._pendentes += 1
             if entidade in ("os", "orcamento"):
                 tipo = "orcamento" if entidade == "orcamento" else None
-                chamada = lambda t=texto, tp=tipo: self._api.listar_os(
-                    q=t, tipo=tp, limit=6
-                )
+
+                def chamada(t=texto, tp=tipo):
+                    return self._api.listar_os(q=t, tipo=tp, limit=6)
+
             else:
-                chamada = lambda e=entidade, t=texto: self._api.listar(e, q=t, limit=6)
-            rodar(
-                chamada,
-                on_ok=lambda dados, e=entidade, m=modulo, g=geracao: self._receber(
-                    e, m, dados, g
-                ),
-                on_erro=lambda _msg, g=geracao: self._concluir_pendencia(g),
-            )
+
+                def chamada(e=entidade, t=texto):
+                    return self._api.listar(e, q=t, limit=6)
+
+            def _on_ok(dados, e=entidade, m=modulo, g=geracao):
+                self._receber(e, m, dados, g)
+
+            def _on_erro(_msg, g=geracao):
+                self._concluir_pendencia(g)
+
+            rodar(chamada, on_ok=_on_ok, on_erro=_on_erro)
 
     def _receber(self, entidade: str, modulo: str, dados, geracao: int) -> None:
         if geracao != self._geracao:

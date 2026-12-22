@@ -29,12 +29,8 @@ URL_MANIFESTO = (
 )
 # Instaladores separados por papel (0.6.24+): cada modo lê o SEU manifesto
 # e baixa o SEU instalador — estação nunca recebe o setup de servidor.
-URL_MANIFESTO_SERVIDOR = (
-    "https://github.com/Renan-crs/PrintGest-ERP/releases/latest/download/latest-servidor.json"
-)
-URL_MANIFESTO_ESTACAO = (
-    "https://github.com/Renan-crs/PrintGest-ERP/releases/latest/download/latest-estacao.json"
-)
+URL_MANIFESTO_SERVIDOR = "https://github.com/Renan-crs/PrintGest-ERP/releases/latest/download/latest-servidor.json"
+URL_MANIFESTO_ESTACAO = "https://github.com/Renan-crs/PrintGest-ERP/releases/latest/download/latest-estacao.json"
 _HOST_GITHUB = "github.com"
 _VERSAO = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -174,7 +170,7 @@ def verificar(
     versao_atual: str, cliente: httpx.Client | None = None, estacao: bool = False
 ) -> dict | None:
     """Devolve dados para o banner somente se houver versão mais nova.
-    
+
     NÃO notifica sobre releases beta ou alpha — esses tipos são apenas para
     testes em ambiente controlado. Um beta só vira notificação quando for
     promovido a release.
@@ -187,14 +183,17 @@ def verificar(
     # já vence o beta de mesmo número (0.6.33 > 0.6.33-beta.1).
     if not versao_e_maior(versao_atual, manifesto["versao"]):
         return None
-    
+
     # Não notifica sobre beta/alpha - apenas para testes controlados
     tipo = str(manifesto.get("tipo", "release")).lower()
     if tipo in _TIPOS_NAO_NOTIFICAR:
-        logger.info("Versao %s e %s - notificação suprimida para ambiente de testes", 
-                    manifesto["versao"], tipo)
+        logger.info(
+            "Versao %s e %s - notificação suprimida para ambiente de testes",
+            manifesto["versao"],
+            tipo,
+        )
         return None
-    
+
     notas = manifesto.get("notas") or []
     if isinstance(notas, str):
         notas = [notas]

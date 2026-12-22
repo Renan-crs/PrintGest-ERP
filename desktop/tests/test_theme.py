@@ -29,11 +29,19 @@ def ratio(a: str, b: str) -> float:
 
 @pytest.mark.parametrize("t", [LIGHT, DARK], ids=["claro", "escuro"])
 def test_contraste(t):
-    texto = [(fg, bg) for fg in ("text", "text_muted") for bg in ("bg", "surface", "surface_alt")]
+    texto = [
+        (fg, bg)
+        for fg in ("text", "text_muted")
+        for bg in ("bg", "surface", "surface_alt")
+    ]
     texto += [("on_primary", "primary"), ("on_primary", "primary_hover")]
     texto += [(f"{s}_fg", f"{s}_bg") for s in ("danger", "warning", "success")]
     # Tokens legados do QSS portado também são texto sobre superfícies.
-    texto += [(fg, bg) for fg in ("texto", "texto_muted") for bg in ("canvas", "surface", "surface_muted")]
+    texto += [
+        (fg, bg)
+        for fg in ("texto", "texto_muted")
+        for bg in ("canvas", "surface", "surface_muted")
+    ]
     for fg, bg in texto:
         assert ratio(t[fg], t[bg]) >= 4.5, (fg, bg, ratio(t[fg], t[bg]))
     for fg in ("control_border", "focus"):
@@ -111,11 +119,30 @@ def test_cor_tema_usa_manager_quando_presente(tmp_path, monkeypatch):
 def test_tokens_legados_presentes_nos_dois_temas():
     """O QSS portado referencia os tokens legados: faltar um quebra o tema."""
     for token in (
-        "canvas", "surface", "surface_muted", "borda", "borda_forte",
-        "texto", "texto_muted", "primary", "primary_hover", "primary_active",
-        "primary_container", "on_primary", "sucesso", "sucesso_container",
-        "atencao", "atencao_hover", "atencao_container", "atencao_borda",
-        "erro", "erro_container", "erro_borda", "focus", "acao", "borda_campo",
+        "canvas",
+        "surface",
+        "surface_muted",
+        "borda",
+        "borda_forte",
+        "texto",
+        "texto_muted",
+        "primary",
+        "primary_hover",
+        "primary_active",
+        "primary_container",
+        "on_primary",
+        "sucesso",
+        "sucesso_container",
+        "atencao",
+        "atencao_hover",
+        "atencao_container",
+        "atencao_borda",
+        "erro",
+        "erro_container",
+        "erro_borda",
+        "focus",
+        "acao",
+        "borda_campo",
     ):
         assert token in LIGHT, token
         assert token in DARK, token

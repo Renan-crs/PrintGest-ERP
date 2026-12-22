@@ -324,6 +324,7 @@ def test_sem_daemon_retry_com_token_revalida_sessao(app, monkeypatch):
     class _CaixaFalsa:
         Icon = _CaixaReal.Icon
         ButtonRole = _CaixaReal.ButtonRole
+
         def __init__(self, *a, **k):
             pass
 

@@ -54,7 +54,7 @@ from printgest.ui.widgets import (
 _CHAVE_ENDERECO = "servidor/endereco"
 # F04: o endereço gravado pelo instalador no `.env` vale até o usuário escolher
 # explicitamente outro na tela. Sem este marcador, um QSettings antigo vencia o
-#.env para sempre e a troca de IP do servidor passava despercebida.
+# .env para sempre e a troca de IP do servidor passava despercebida.
 _CHAVE_ENDERECO_MANUAL = "servidor/endereco_escolhido_pelo_usuario"
 
 

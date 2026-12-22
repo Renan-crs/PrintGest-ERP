@@ -18,7 +18,6 @@ import httpx
 from printgest.core import daemon
 from printgest.core.api import Api, base_url_padrao, porta_api
 
-
 # ------------------------------------------------------------------ F01 (401)
 
 
@@ -135,6 +134,7 @@ def test_revogar_sessao_usa_o_token_capturado():
 def test_logout_limpa_o_token_local_e_ignera_falha_do_servidor():
     """`logout()` continua best-effort: servidor fora do ar não prende o
     usuário com um token morto."""
+
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("sem rede")
 

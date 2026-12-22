@@ -14,7 +14,7 @@ _RAIZ = Path(__file__).resolve().parents[3]
 if str(_RAIZ) not in sys.path:
     sys.path.insert(0, str(_RAIZ))
 
-from shared.cnpj import (
+from shared.cnpj import (  # noqa: E402
     FILIAL,
     FONTE_INFERIDO,
     FONTE_RECEITA,

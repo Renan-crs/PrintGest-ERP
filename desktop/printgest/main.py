@@ -122,7 +122,7 @@ def _erro_inesperado(tipo: type, valor: BaseException, tb) -> None:
     if sys.stderr is not None:
         try:
             traceback.print_exception(tipo, valor, tb)
-        except Exception:  # noqa: BLE001 - o log acima já tem o traceback
+        except Exception:
             pass
     try:
         QMessageBox.critical(

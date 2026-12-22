@@ -223,7 +223,9 @@ class _GraficoVendas(QWidget):
         self.setMinimumHeight(170)
         self.setAccessibleName("Gráfico de vendas do período")
 
-    def definir(self, serie: list[dict], anterior: list[dict] | None, agrupamento: str) -> None:
+    def definir(
+        self, serie: list[dict], anterior: list[dict] | None, agrupamento: str
+    ) -> None:
         self._serie = serie or []
         self._anterior = anterior or []
         self._agrupamento = agrupamento
@@ -279,7 +281,9 @@ class _GraficoVendas(QWidget):
                 )
                 pintor.drawRoundedRect(*rect, 2, 2)
                 if self._agrupamento == "dia":
-                    self._barras.append((rect, str(self._serie[i].get("periodo_inicio"))))
+                    self._barras.append(
+                        (rect, str(self._serie[i].get("periodo_inicio")))
+                    )
             # Rótulos esparsos para não poluir períodos longos.
             passo = max(1, (n + 7) // 8)
             if i % passo == 0 or i == n - 1:
@@ -296,8 +300,11 @@ class _GraficoVendas(QWidget):
                 pintor.setPen(Qt.PenStyle.NoPen)
 
     def mousePressEvent(self, evento) -> None:
-        for (x, y, w, h), dia in self._barras:
-            if x <= evento.pos().x() <= x + w and y <= evento.pos().y() <= self.rect().bottom():
+        for (x, y, w, _h), dia in self._barras:
+            if (
+                x <= evento.pos().x() <= x + w
+                and y <= evento.pos().y() <= self.rect().bottom()
+            ):
                 self.dia_clicado.emit(dia)
                 return
         super().mousePressEvent(evento)
@@ -366,9 +373,7 @@ class PaginaRelVendas(QWidget):
         self._btn_pdf.clicked.connect(self._exportar_pdf)
         self._btn_xlsx = QPushButton("Exportar Excel")
         estado_secundario(self._btn_xlsx)
-        self._btn_xlsx.setToolTip(
-            "Gera planilha local (disponível em modo leitura)"
-        )
+        self._btn_xlsx.setToolTip("Gera planilha local (disponível em modo leitura)")
         self._btn_xlsx.clicked.connect(self._exportar_excel)
         acoes.addWidget(self._btn_pdf)
         acoes.addWidget(self._btn_xlsx)
@@ -436,13 +441,10 @@ class PaginaRelVendas(QWidget):
             # vêm da segunda chamada abaixo quando disponível.
             if dados.get("total_anterior") is not None:
                 anterior = Decimal(str(dados["total_anterior"]))
-                variacao = (
-                    f" · anterior {formatar_moeda(str(anterior))}"
-                    + (
-                        f" ({float((total - anterior) / anterior * 100):+.1f}%)"
-                        if anterior > 0
-                        else ""
-                    )
+                variacao = f" · anterior {formatar_moeda(str(anterior))}" + (
+                    f" ({float((total - anterior) / anterior * 100):+.1f}%)"
+                    if anterior > 0
+                    else ""
                 )
                 texto += variacao
             self._lbl_resumo.setText(texto)
@@ -473,7 +475,9 @@ class PaginaRelVendas(QWidget):
             )
             self._ultimo["serie_anterior"] = dados.get("serie") or []
 
-        tarefas.rodar(lambda: self._api.vendas_periodo(de2, ate2, False), ok, lambda _m: None)
+        tarefas.rodar(
+            lambda: self._api.vendas_periodo(de2, ate2, False), ok, lambda _m: None
+        )
 
     def _erro(self, msg: str) -> None:
         self._lbl_resumo.setText(f"Erro ao carregar vendas: {msg}")
@@ -545,7 +549,11 @@ class PaginaRelVendas(QWidget):
         impressora = QPrinter()
         impressora.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
         impressora.setOutputFileName(caminho)
-        gerenciador = QApplication.instance().property("themeManager") if QApplication.instance() else None
+        gerenciador = (
+            QApplication.instance().property("themeManager")
+            if QApplication.instance()
+            else None
+        )
         if gerenciador is not None:
             with gerenciador.temporary_light():
                 documento.print_(impressora)
@@ -591,7 +599,11 @@ class PaginaRelClientes(_PaginaRelatorioBase):
     CHAVES = ["nome", "compras", "valor_total", "ultima_compra"]
     COLUNAS = ["Cliente", "Compras", "Total", "Última compra"]
     PESOS = [5, 2, 3, 3]
-    OPCOES = [("Últimos 30 dias", 30), ("Últimos 90 dias", 90), ("Últimos 365 dias", 365)]
+    OPCOES = [
+        ("Últimos 30 dias", 30),
+        ("Últimos 90 dias", 90),
+        ("Últimos 365 dias", 365),
+    ]
 
     def _buscar(self, valor_seletor):
         return self._api.clientes_mais_compram(dias=int(valor_seletor or 90))
@@ -610,14 +622,20 @@ class PaginaRelServicos(_PaginaRelatorioBase):
     CHAVES = ["nome", "quantidade", "ocorrencias", "receita"]
     COLUNAS = ["Serviço/Produto", "Qtd", "Ocorrências", "Receita"]
     PESOS = [5, 2, 2, 3]
-    OPCOES = [("Últimos 30 dias", 30), ("Últimos 90 dias", 90), ("Últimos 365 dias", 365)]
+    OPCOES = [
+        ("Últimos 30 dias", 30),
+        ("Últimos 90 dias", 90),
+        ("Últimos 365 dias", 365),
+    ]
 
     def _buscar(self, valor_seletor):
         return self._api.servicos_mais_executados(dias=int(valor_seletor or 90))
 
     def _resumo_texto(self, linhas: list[dict]) -> str:
         total = sum((Decimal(str(l.get("receita") or 0)) for l in linhas), Decimal(0))
-        return f"{len(linhas)} item(ns) · receita {formatar_moeda(str(total))} no período"
+        return (
+            f"{len(linhas)} item(ns) · receita {formatar_moeda(str(total))} no período"
+        )
 
 
 class PaginaRelAniversariantes(_PaginaRelatorioBase):
@@ -628,8 +646,18 @@ class PaginaRelAniversariantes(_PaginaRelatorioBase):
     COLUNAS = ["Dia", "Cliente", "Nascimento", "Contato"]
     PESOS = [1, 5, 3, 4]
     _MESES = [
-        "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+        "Janeiro",
+        "Fevereiro",
+        "Março",
+        "Abril",
+        "Maio",
+        "Junho",
+        "Julho",
+        "Agosto",
+        "Setembro",
+        "Outubro",
+        "Novembro",
+        "Dezembro",
     ]
     OPCOES = [("Este mês", None)] + [(m, i + 1) for i, m in enumerate(_MESES)]
 

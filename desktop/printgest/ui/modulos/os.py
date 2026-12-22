@@ -36,8 +36,6 @@ from PySide6.QtWidgets import (
 )
 
 from printgest.core import catalogos, tarefas
-
-logger = logging.getLogger("printgest.desktop")
 from printgest.core.dominio import FORMAS_PAGAMENTO
 from printgest.core.dominio.ordem_servico import (
     _PROXIMO_STATUS,
@@ -73,6 +71,8 @@ from printgest.ui.widgets import (
     estado_sucesso,
     formatar_datahora,
 )
+
+logger = logging.getLogger("printgest.desktop")
 
 
 class _MenuAcima(QToolButton):
@@ -439,13 +439,16 @@ class DialogoCotacoes(QDialog):
             QMessageBox.critical(self, "Cotação", msg)
 
         if tipo == "selecionar":
-            acao = lambda: self._api.selecionar_cotacao(
-                self._os_id, self._item["id"], valor
-            )
+
+            def acao():
+                return self._api.selecionar_cotacao(
+                    self._os_id, self._item["id"], valor
+                )
+
         else:
-            acao = lambda: self._api.lancar_cotacao(
-                self._os_id, self._item["id"], valor
-            )
+
+            def acao():
+                return self._api.lancar_cotacao(self._os_id, self._item["id"], valor)
 
         def proximo(_resposta) -> None:
             self._executar_operacoes(operacoes[1:])
@@ -810,7 +813,9 @@ class DialogoTerceirizado(QDialog):
 
     atualizado = Signal()
 
-    def __init__(self, api, os_id: int, item_id: int, modo_leitura: bool = False, parent=None) -> None:
+    def __init__(
+        self, api, os_id: int, item_id: int, modo_leitura: bool = False, parent=None
+    ) -> None:
         super().__init__(parent)
         self._api = api
         self._os_id = os_id
@@ -824,11 +829,21 @@ class DialogoTerceirizado(QDialog):
         layout.addWidget(self._lbl)
         linha = QHBoxLayout()
         self._btn_receber = QPushButton("Receber hoje")
-        self._btn_receber.clicked.connect(lambda: self._acao(lambda: self._api.receber_terceirizado(os_id, item_id)))
+        self._btn_receber.clicked.connect(
+            lambda: self._acao(lambda: self._api.receber_terceirizado(os_id, item_id))
+        )
         self._btn_ok = QPushButton("Conferir: OK")
-        self._btn_ok.clicked.connect(lambda: self._acao(lambda: self._api.conferir_terceirizado(os_id, item_id, "ok")))
+        self._btn_ok.clicked.connect(
+            lambda: self._acao(
+                lambda: self._api.conferir_terceirizado(os_id, item_id, "ok")
+            )
+        )
         self._btn_refacao = QPushButton("Conferir: refação")
-        self._btn_refacao.clicked.connect(lambda: self._acao(lambda: self._api.conferir_terceirizado(os_id, item_id, "refacao")))
+        self._btn_refacao.clicked.connect(
+            lambda: self._acao(
+                lambda: self._api.conferir_terceirizado(os_id, item_id, "refacao")
+            )
+        )
         fechar = QPushButton("Fechar")
         fechar.clicked.connect(self.accept)
         for botao in (self._btn_receber, self._btn_ok, self._btn_refacao):
@@ -847,9 +862,11 @@ class DialogoTerceirizado(QDialog):
 
     def _preencher(self, dado: dict) -> None:
         dado = dado if isinstance(dado, dict) else {}
+
         def _data(chave):
             valor = dado.get(chave)
             return formatar_data_iso(valor) if valor else "—"
+
         atrasado = " · ATRASADO" if dado.get("atrasado") else ""
         self._lbl.setText(
             f"<b>Item:</b> {dado.get('descricao_item') or '—'}{atrasado}<br>"
@@ -862,7 +879,9 @@ class DialogoTerceirizado(QDialog):
         self._btn_receber.setEnabled(not self._modo_leitura and not retorno)
         conferido = bool(dado.get("conferencia"))
         self._btn_ok.setEnabled(not self._modo_leitura and retorno and not conferido)
-        self._btn_refacao.setEnabled(not self._modo_leitura and retorno and not conferido)
+        self._btn_refacao.setEnabled(
+            not self._modo_leitura and retorno and not conferido
+        )
 
     def _acao(self, chamada) -> None:
         tarefas.rodar(
@@ -1250,7 +1269,7 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
                 payload["telefone"] = tel.text().strip()
             try:
                 criado = self._api.criar("clientes", payload)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 QMessageBox.critical(dlg, "Cliente", str(exc))
                 return
             dado = criado.get("data", criado) if isinstance(criado, dict) else {}
@@ -1846,7 +1865,15 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         self._btn_refacao.clicked.connect(self._criar_refacao)
         terceirizado, self._btn_terceirizado = botao_com_atalho("Terceirizado", "")
         self._btn_terceirizado.clicked.connect(self._abrir_terceirizado)
-        for oculto in (avancar, arte, cancelar, orcamento, repetir, refacao, terceirizado):
+        for oculto in (
+            avancar,
+            arte,
+            cancelar,
+            orcamento,
+            repetir,
+            refacao,
+            terceirizado,
+        ):
             oculto.setVisible(False)
             layout.addWidget(oculto)
 
@@ -1927,7 +1954,11 @@ class PaginaOS(CondicaoPagamentoCliente, PaginaCrud):
         if not ok or not motivo.strip():
             return
         erro, ok = QInputDialog.getItem(
-            self, "Refação", "De quem foi o erro:", ["grafica", "cliente"], editable=False
+            self,
+            "Refação",
+            "De quem foi o erro:",
+            ["grafica", "cliente"],
+            editable=False,
         )
         if not ok:
             return

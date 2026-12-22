@@ -8,27 +8,19 @@ servidor.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 import httpx
 
 # Patch `rodar` ANTES de importar módulos que o usam
-import printgest.core.tarefas as tarefas_mod
+import printgest.core.tarefas as tarefas_mod  # noqa: F401
 import pytest
+from printgest.core.api import Api
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import QMessageBox
 
-
-def _rodar_sync(fn, on_ok, on_erro, dono=None):
-    try:
-        result = fn()
-        on_ok(result)
-    except Exception as exc:
-        on_erro(str(exc))
-
-
-tarefas_mod.rodar = _rodar_sync
-
-from printgest.core.api import Api
+if TYPE_CHECKING:
+    from printgest.ui.modulos.agendamento import CalendarioMes, PaginaAgendamento
 
 _AGENDAMENTOS: list[dict] = []
 _OS = [

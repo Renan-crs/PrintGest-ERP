@@ -1747,9 +1747,8 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             btn_ver.setObjectName("acaoLinha")
             btn_ver.setMinimumHeight(30)
             btn_ver.setMinimumWidth(46)  # P3/125%: evita "Ver" cortado na grade
-            btn_ver.clicked.connect(
-                lambda _=False, vid=dado.get("id"): self._ver_detalhes(vid)
-            )
+            vid = dado.get("id")
+            btn_ver.clicked.connect(lambda _=False, v=vid: self._ver_detalhes(v))
             h.addWidget(btn_ver)
             btn_mais = QToolButton()
             btn_mais.setText("⋯")
@@ -1761,9 +1760,7 @@ class PaginaVendaBalcao(CondicaoPagamentoCliente, QWidget):
             btn_mais.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             menu = QMenu(btn_mais)
             act_ver = menu.addAction("Ver detalhes")
-            act_ver.triggered.connect(
-                lambda _=False, vid=dado.get("id"): self._ver_detalhes(vid)
-            )
+            act_ver.triggered.connect(lambda _=False, v=vid: self._ver_detalhes(v))
             if dado.get("status") == "ok" and not self._modo_leitura:
                 act_cancelar = menu.addAction("Cancelar venda")
                 act_cancelar.triggered.connect(

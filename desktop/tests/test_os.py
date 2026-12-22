@@ -183,7 +183,10 @@ def _handler(request: httpx.Request) -> httpx.Response:
                 }
             },
         )
-    if request.url.path == "/v1/os/1/itens/10/terceirizado/receber" and request.method == "PUT":
+    if (
+        request.url.path == "/v1/os/1/itens/10/terceirizado/receber"
+        and request.method == "PUT"
+    ):
         _ESCRITAS.append(("PUT", "1/terceirizado/receber", request.read().decode()))
         return httpx.Response(
             200,

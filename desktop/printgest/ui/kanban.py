@@ -446,7 +446,9 @@ class SkeletonQuadro(SkeletonBase):
 
         # Simula 3 colunas com 2-3 cartões cada
         num_colunas = 3
-        largura_coluna = (largura - margem_x * 2 - espaco_entre * (num_colunas - 1)) / num_colunas
+        largura_coluna = (
+            largura - margem_x * 2 - espaco_entre * (num_colunas - 1)
+        ) / num_colunas
         coluna_largura = max(largura_coluna - 16, 160)  # min 160px
 
         for coluna_idx in range(num_colunas):

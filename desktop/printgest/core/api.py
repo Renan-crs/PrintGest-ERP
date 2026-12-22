@@ -325,7 +325,9 @@ class Api:
 
     def repetir_os(self, os_id: int, tipo: str | None = None) -> dict:
         """Nova OS/orçamento com os itens da original: `POST /v1/os/{id}/repetir`."""
-        return self._post(f"/v1/os/{os_id}/repetir", {"tipo": tipo} if tipo else {}, self._token)
+        return self._post(
+            f"/v1/os/{os_id}/repetir", {"tipo": tipo} if tipo else {}, self._token
+        )
 
     def criar_refacao(self, os_id: int, payload: dict) -> dict:
         """O.S. filha de refação: `POST /v1/os/{id}/refacao`."""
@@ -334,13 +336,17 @@ class Api:
     def ver_terceirizado(self, os_id: int, item_id: int) -> dict:
         return self._get(f"/v1/os/{os_id}/itens/{item_id}/terceirizado", self._token)
 
-    def receber_terceirizado(self, os_id: int, item_id: int, data_retorno: str | None = None) -> dict:
+    def receber_terceirizado(
+        self, os_id: int, item_id: int, data_retorno: str | None = None
+    ) -> dict:
         corpo = {"data_retorno": data_retorno} if data_retorno else {}
         return self._put(
             f"/v1/os/{os_id}/itens/{item_id}/terceirizado/receber", corpo, self._token
         )
 
-    def conferir_terceirizado(self, os_id: int, item_id: int, conferencia: str, observacoes: str | None = None) -> dict:
+    def conferir_terceirizado(
+        self, os_id: int, item_id: int, conferencia: str, observacoes: str | None = None
+    ) -> dict:
         return self._put(
             f"/v1/os/{os_id}/itens/{item_id}/terceirizado/conferir",
             {"conferencia": conferencia, "observacoes": observacoes},
@@ -363,7 +369,9 @@ class Api:
         Carga consolidada: evita duas chamadas paralelas e reduz o tempo de
         carregamento da tela de Projetos.
         """
-        return self._get("/v1/projetos/quadro-completo", self._token, params={"q": q} if q else None)
+        return self._get(
+            "/v1/projetos/quadro-completo", self._token, params={"q": q} if q else None
+        )
 
     def usuarios_quadro(self) -> list:
         """Atribuíveis do cartão (operador+): `GET /v1/projetos/usuarios`.

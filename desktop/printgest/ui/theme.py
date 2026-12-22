@@ -41,7 +41,7 @@ FONT_RESOLVIDA = FONT_FAMILY
 def _resolver_familia() -> str:
     try:
         familias = QFontDatabase.families()
-    except Exception:  # noqa: BLE001 — sem banco de fontes: fica a hint sans
+    except Exception:
         return FONT_FAMILY
     if not familias:  # plataforma offscreen: sem fontes, usa a hint sans
         return FONT_FAMILY

@@ -140,18 +140,12 @@ class PrimeiroAcessoDialog(QDialog):
             self._bloquear(False)
             self._erro.setText(msg)
             # Erro de posse leva o foco ao código, não ao login (0.6.39).
-            alvo = (
-                self._campo_codigo
-                if "código" in msg.lower()
-                else self._campo_login
-            )
+            alvo = self._campo_codigo if "código" in msg.lower() else self._campo_login
             alvo.setFocus()
             alvo.selectAll()
 
         codigo = self._campo_codigo.text().strip() or None
-        rodar(
-            lambda: self._api.primeiro_acesso(login, nova, codigo), ok, erro
-        )
+        rodar(lambda: self._api.primeiro_acesso(login, nova, codigo), ok, erro)
 
     def _bloquear(self, bloqueado: bool) -> None:
         for campo in (

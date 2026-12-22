@@ -121,9 +121,15 @@ def linhas_conexao(
     else:
         pin_txt = "Desabilitado"
     return [
-        ("Modo desta instalação", "Estação (servidor remoto)" if modo_estacao else "Servidor local"),
+        (
+            "Modo desta instalação",
+            "Estação (servidor remoto)" if modo_estacao else "Servidor local",
+        ),
         ("Este computador", hostname or "—"),
-        ("IPs deste computador", ", ".join(ips_validos) if ips_validos else "— (sem IP de rede detectado)"),
+        (
+            "IPs deste computador",
+            ", ".join(ips_validos) if ips_validos else "— (sem IP de rede detectado)",
+        ),
         ("Endereço configurado", base_url or "—"),
         ("Máquina do servidor", _texto(srv.get("hostname"))),
         ("IP do servidor", _texto(ipv4_de_rede(srv.get("lan_ip")))),

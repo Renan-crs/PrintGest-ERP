@@ -33,7 +33,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from printgest.core import catalogos, cnpj as cnpj_util, tarefas
+from printgest.core import catalogos, tarefas
+from printgest.core import cnpj as cnpj_util
 from printgest.core.api import Api
 from printgest.core.rbac import pode_abrir
 from printgest.ui.formulario import (
@@ -53,7 +54,6 @@ from printgest.ui.formulario import (
 )
 from printgest.ui.modulos.integracoes import PaginaIntegracoes
 from printgest.ui.modulos.pagina_crud import PaginaCrud
-from printgest.ui.tema.selector import ThemeSelector
 from printgest.ui.modulos.plataforma import (
     PaginaBackup,
     PaginaConsolidacao,
@@ -61,6 +61,7 @@ from printgest.ui.modulos.plataforma import (
     PaginaEstacoes,
 )
 from printgest.ui.tabela import TabelaDensa
+from printgest.ui.tema.selector import ThemeSelector
 from printgest.ui.widgets import ElideLabel, badge, botao_com_atalho
 
 _NIVEIS = [
@@ -306,9 +307,7 @@ class PaginaEmpresa(PaginaFicha):
         self._razao.definir(dado.get("razao_social"))
         self._fantasia.definir(dado.get("nome_fantasia"))
         self._cnpj.definir(dado.get("cnpj"))
-        self._tipo_estabelecimento.definir(
-            dado.get("tipo_estabelecimento") or "—"
-        )
+        self._tipo_estabelecimento.definir(dado.get("tipo_estabelecimento") or "—")
         self._fonte_tipo_estabelecimento.definir(
             dado.get("fonte_tipo_estabelecimento") or "—"
         )
@@ -412,9 +411,7 @@ class PaginaPersonalizacao(PaginaFicha):
         coluna_init.setContentsMargins(0, 0, 0, 0)
         coluna_init.setSpacing(6)
         coluna_init.addWidget(rotulo_secao("Inicialização"))
-        self._inicio_windows = QCheckBox(
-            "Iniciar o PrintGest junto com o Windows"
-        )
+        self._inicio_windows = QCheckBox("Iniciar o PrintGest junto com o Windows")
         # Padrão LIGADO (instalador cria a entrada); a escolha aqui manda.
         self._inicio_windows.setChecked(inicializacao.esta_habilitada())
         self._inicio_windows.toggled.connect(inicializacao.definir)
@@ -888,14 +885,15 @@ class PaginaUsuarios(PaginaCrud):
         )
         if hasattr(self, "_btn_desbloquear"):
             self._btn_desbloquear.setEnabled(
-                not self._modo_leitura and self._bloqueado_ate(dado.get("bloqueado_em")) is not None
+                not self._modo_leitura
+                and self._bloqueado_ate(dado.get("bloqueado_em")) is not None
             )
         if hasattr(self, "_btn_gerar_codigo"):
             # Cobre também o código EXPIRADO: a API rotaciona sempre que a
             # conta está em primeiro acesso (antes só o "sem código", legado).
-            em_primeiro_acesso = bool(
-                dado.get("primeiro_acesso")
-            ) or bool(dado.get("sem_codigo_primeiro_acesso"))
+            em_primeiro_acesso = bool(dado.get("primeiro_acesso")) or bool(
+                dado.get("sem_codigo_primeiro_acesso")
+            )
             self._btn_gerar_codigo.setEnabled(
                 not self._modo_leitura and em_primeiro_acesso
             )
