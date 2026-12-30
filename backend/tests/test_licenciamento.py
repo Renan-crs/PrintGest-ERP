@@ -348,7 +348,10 @@ def test_licenca_vitalicia_ativa_sem_expiracao(client, monkeypatch):
     data = resp.json()["data"]
     assert data["estado"] == "ativa"
     assert data["expira_em"] is None
-    assert data["tolerancia_expira_em"] is None
+    # AUD-02: sem vigência do servidor, a tolerância exibida é o teto de
+    # confiança local (última validação + 90 dias) + janela de tolerância —
+    # não é mais "ativa para sempre" a partir da linha local.
+    assert data["tolerancia_expira_em"] is not None
 
 
 def test_limite_de_ativacoes_devolve_409(client, monkeypatch):
@@ -913,7 +916,7 @@ def test_revalidacao_renova_a_vigencia_e_reativa(client, monkeypatch):
 
 
 def test_revalidacao_de_licenca_vitalicia_continua_vitalicia(client, monkeypatch):
-    """`expira_em: null` (vitalicia) atravessa a revalidacao sem criar tolerancia."""
+    """`expira_em: null` (vitalicia) revalida e renova o teto local (AUD-02)."""
     _mock(monkeypatch, _resposta_ok(expira_em=None))
     assert _ativar(client).status_code == 200
 
@@ -922,7 +925,7 @@ def test_revalidacao_de_licenca_vitalicia_continua_vitalicia(client, monkeypatch
 
     data = client.get("/v1/licenca").json()["data"]
     assert data["expira_em"] is None
-    assert data["tolerancia_expira_em"] is None
+    assert data["tolerancia_expira_em"] is not None  # teto local (AUD-02)
     assert data["estado"] == "ativa"
     assert data["modo_leitura"] is False
 

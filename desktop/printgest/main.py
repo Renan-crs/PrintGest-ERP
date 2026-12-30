@@ -69,7 +69,14 @@ def _carregar_env_do_executavel(caminho: Path | None = None) -> None:
 
 
 def _licenca_desabilitada() -> bool:
-    """Dev build: login vai direto ao sistema; o licenciamento fica para a fase final."""
+    """Bypass de desenvolvimento: login vai direto ao sistema, sem licença.
+
+    AUD-02: só vale com `PRINTGEST_ENV=dev|test` explícito, igual ao backend.
+    No pacote do cliente (`producao`/`local`/sem env) a flag é ignorada — o
+    `.env` da instalação não desliga a etapa de ativação.
+    """
+    if os.environ.get("PRINTGEST_ENV", "").strip().lower() not in {"dev", "test"}:
+        return False
     return os.environ.get("PRINTGEST_LICENCA_DESABILITADA", "").strip().lower() in {
         "1",
         "true",
@@ -150,8 +157,9 @@ class _Roteador:
     serial NÃO é pedido aqui — a licença pertence ao servidor da gráfica, que
     já responde pelo modo de leitura; a tela inicial é a de conexão.
 
-    Com `PRINTGEST_LICENCA_DESABILITADA=true`, a etapa de licença é pulada e o
-    login abre direto o sistema (desenvolvimento).
+    Com `PRINTGEST_LICENCA_DESABILITADA=true` **e** `PRINTGEST_ENV=dev|test`,
+    a etapa de licença é pulada e o login abre direto o sistema
+    (desenvolvimento; no pacote do cliente a flag é ignorada — AUD-02).
 
     **Sessão Persistente:** Quando há sessão salva localmente (após login
     anterior), o sistema pode abrir diretamente no dashboard sem repetir o

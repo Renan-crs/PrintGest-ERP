@@ -28,18 +28,27 @@ Mapeamento de recusa (§7.3/§12) para o estado local:
 Falha de transporte **nunca** revoga: vira `503` e o estado anterior é mantido
 (mesma política do Contrato C, `docs/plano_resiliencia_licenca.md`).
 
-Pendências conhecidas do adaptador (fase M2 do plano):
+Verificação local do token (AUD-02/RF-TK-01): quando a resposta traz `token`
+e há chave pública conhecida (na própria resposta ou guardada de resposta
+anterior em `entitlements["chave_publica_pem"]`), a assinatura RS256 é
+verificada **antes** de persistir — token com assinatura inválida não ativa
+nem renova. O token verificado é persistido (`token_jwt`/`token_expira_em`).
+Sem chave pública conhecida não há como verificar: a resposta é aceita com
+log de erro (compatibilidade até o RedGest enviar `chave_publica_pem` em
+toda ativação/validação — pendência do lado servidor, junto com o mapa
+`kid` → chave e as claims `aud`/`sub`/`inst` do RF-TK-02/05, cujo formato
+ainda não está congelado neste repositório).
 
-- o `token` JWT e o `token_expira_em` são lidos e **não** persistidos — a
-  verificação local do JWT (pie-gata do §11.4, que reabilita a operação offline
-  sem rede) é o próximo item;
+Pendências conhecidas do adaptador (fase M2 do plano):
 - a origem do `client_secret` depende da estratégia que o RedGest provisionar
   (ver `docs/migracao_redgest_v4.md` §2.2): com `hardware_bound` o vínculo do
   perfil é administrativo e o handshake do §7.2 não se aplica.
 """
 
+import base64
 import datetime as dt
 import json
+import logging
 import unicodedata
 import uuid
 
@@ -52,6 +61,8 @@ from app.core import cofre, cofre_maquina
 from app.core.config import settings
 from app.models.licenca import Licenca
 from app.services import licensa_service as svc
+
+logger = logging.getLogger(__name__)
 
 # Motivo -> (status local, mensagem). O prefixo `[RedGest]` marca os motivos
 # específicos do contrato para a UI; `licenca_expirada` fica de fora porque o
@@ -140,6 +151,98 @@ def _chave_publica_resposta(dados: dict) -> str:
     ).strip()
 
 
+def _b64url_decodificar(parte: str) -> bytes:
+    return base64.urlsafe_b64decode(parte + "=" * (-len(parte) % 4))
+
+
+def _verificar_assinatura_token(token: str, chave_publica_pem: str) -> dict:
+    """Verifica RS256 do JWT do RedGest e devolve as claims (RF-TK-01).
+
+    Levanta `ValueError` para formato inválido, `alg` diferente de RS256,
+    assinatura que não confere com a chave pública ou `exp` vencido além da
+    tolerância de relógio. Sem biblioteca JWT nova: `cryptography` já é
+    dependência do backend e o formato é o JWS compacto padrão.
+    """
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    partes = (token or "").strip().split(".")
+    if len(partes) != 3:
+        raise ValueError("token fora do formato JWT (3 partes)")
+    cabecalho_b64, payload_b64, assinatura_b64 = partes
+    try:
+        cabecalho = json.loads(_b64url_decodificar(cabecalho_b64))
+        claims = json.loads(_b64url_decodificar(payload_b64))
+        assinatura = _b64url_decodificar(assinatura_b64)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("token JWT ilegível") from exc
+    if not isinstance(cabecalho, dict) or cabecalho.get("alg") != "RS256":
+        raise ValueError("token JWT sem alg RS256")
+    if not isinstance(claims, dict):
+        raise ValueError("claims do token JWT inválidas")  # noqa: TRY004 - erro de validação do token, não de tipo da API
+    try:
+        chave_publica = serialization.load_pem_public_key(
+            chave_publica_pem.encode("utf-8")
+        )
+    except (ValueError, TypeError) as exc:
+        raise ValueError("chave pública do RedGest ilegível") from exc
+    try:
+        chave_publica.verify(
+            assinatura,
+            f"{cabecalho_b64}.{payload_b64}".encode("ascii"),
+            padding.PKCS1v15(),
+            hashes.SHA256(),
+        )
+    except InvalidSignature as exc:
+        raise ValueError("assinatura RS256 do token não confere") from exc
+    exp = claims.get("exp")
+    if isinstance(exp, (int, float)):
+        limite = svc._agora() - dt.timedelta(
+            minutes=settings.licenca_relogio_tolerancia_minutos
+        )
+        if dt.datetime.fromtimestamp(exp, dt.UTC) < limite:
+            raise ValueError("token JWT expirado")
+    return claims
+
+
+def _exigir_token_valido(dados: dict, lic: Licenca | None) -> None:
+    """Portão AUD-02 antes de persistir ativação/renovação do Contrato B.
+
+    Com token + chave pública conhecida (resposta ou guardada), assinatura
+    inválida recusa a operação inteira — nada é persistido e o estado
+    anterior é mantido. Sem chave pública, aceita com log de erro: bloquear
+    instalações legítimas porque o servidor ainda não envia a chave seria
+    pior que o risco residual, que fica registrado para o lado servidor.
+    """
+    token = str(dados.get("token") or "").strip()
+    if not token:
+        return
+    chave_publica = _chave_publica_resposta(dados)
+    if not chave_publica and lic is not None:
+        entitlements = lic.entitlements if isinstance(lic.entitlements, dict) else {}
+        chave_publica = str(entitlements.get("chave_publica_pem") or "").strip()
+    if not chave_publica:
+        logger.error(
+            "Token do RedGest recebido sem chave pública conhecida: "
+            "assinatura RS256 NÃO verificada. O servidor deve enviar "
+            "chave_publica_pem na ativação/validação (AUD-02/RF-TK-02)."
+        )
+        return
+    try:
+        _verificar_assinatura_token(token, chave_publica)
+    except ValueError as exc:
+        logger.error("Token do RedGest recusado: %s.", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                "O servidor de licenças devolveu um token com assinatura "
+                "inválida; a ativação/renovação foi recusada e o estado "
+                "anterior foi mantido. Acione o suporte."
+            ),
+        ) from exc
+
+
 def _tolerancia_de(grace: dt.datetime | None, agora: dt.datetime) -> dt.datetime | None:
     """Tolerância local = `grace_deadline` (§7.3), independente da vigência.
 
@@ -203,6 +306,9 @@ def _vigencia(
 def _persistir(db: Session, dados: dict, *, codigo: str, cnpj: str) -> Licenca:
     """Faz a linha local refletir uma resposta `valida=true` (ativação/revalidação)."""
     lic = svc._licenca_local(db)
+    # AUD-02: assinatura inválida não ativa/renova — verifica ANTES de
+    # qualquer mutação, para o estado anterior ficar intacto na recusa.
+    _exigir_token_valido(dados, lic)
     if lic is None:
         lic = Licenca(empresa_id=svc._empresa_tenant_id(db))
         db.add(lic)
@@ -240,6 +346,12 @@ def _persistir(db: Session, dados: dict, *, codigo: str, cnpj: str) -> Licenca:
     if chave_publica:
         entitlements["chave_publica_pem"] = chave_publica
     lic.entitlements = entitlements
+    # Token verificado (ou sem chave para verificar) fica guardado para
+    # diagnóstico/offline; nunca é exibido completo na UI/logs (RF-DG-02).
+    token = str(dados.get("token") or "").strip()
+    if token:
+        lic.token_jwt = token
+        lic.token_expira_em = svc._parse_dt(dados.get("token_expira_em"))
     lic.ultima_validacao = agora
     lic.ultima_tentativa_em = agora
     lic.ultimo_erro = None
@@ -263,7 +375,9 @@ def _atualizar_credenciais(lic: Licenca, dados: dict) -> None:
     segredo = (dados.get("client_secret") or "").strip()
     if not segredo:
         return
-    lic.client_secret = cofre.proteger(svc._montar_credencial(client_id, segredo))
+    lic.client_secret = svc._proteger_segredo(
+        svc._montar_credencial(client_id, segredo)
+    )
     lic.client_id = None
 
 
@@ -445,7 +559,7 @@ def _validar_com_material(
             grace = svc._parse_dt(dados.get("grace_deadline"))
             if grace is not None and grace > svc._agora():
                 lic = _persistir(db, dados, codigo=codigo, cnpj=cnpj)
-                lic.chave_ativacao = cofre.proteger(codigo)
+                lic.chave_ativacao = svc._proteger_segredo(codigo)
                 db.commit()
                 svc._recalcular_estado(lic)
                 return svc.situacao(db)
@@ -454,7 +568,7 @@ def _validar_com_material(
     lic = _persistir(db, dados, codigo=codigo, cnpj=cnpj)
     # A coluna da chave guarda o `codigo_licenca` cifrado: mantém `_estado()`
     # (que exige uma chave legível) e o mascaramento da situação funcionando.
-    lic.chave_ativacao = cofre.proteger(codigo)
+    lic.chave_ativacao = svc._proteger_segredo(codigo)
     db.commit()
     svc._recalcular_estado(lic)
     return svc.situacao(db)
@@ -696,7 +810,7 @@ def ativar(db: Session, *, cnpj: str, codigo_licenca: str) -> dict:
     lic = _persistir(db, dados, codigo=codigo, cnpj=numero)
     # A coluna da chave guarda o `codigo_licenca` cifrado: mantém `_estado()`
     # (que exige uma chave legível) e o mascaramento da situação funcionando.
-    lic.chave_ativacao = cofre.proteger(codigo)
+    lic.chave_ativacao = svc._proteger_segredo(codigo)
     db.commit()
     svc._recalcular_estado(lic)
     return svc.situacao(db)

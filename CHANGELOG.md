@@ -9,6 +9,35 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.43] - 2026-12-30 — Licenciamento sem confiança cega no estado local (AUD-02)
+
+### Corrigido
+
+- **AUD-02 (#2) — o estado local de licença não é mais fonte de verdade**:
+  `PRINTGEST_LICENCA_DESABILITADA=true` só tem efeito com
+  `PRINTGEST_ENV=dev|test` explícito (backend e desktop); em
+  `producao`/`local` a flag é ignorada com log de erro e o licenciamento
+  vale normalmente. Sem `expira_em` (licença vitalícia/sem vigência), a
+  instalação opera a partir da última validação online por no máximo
+  `PRINTGEST_LICENCA_VIGENCIA_LOCAL_MAX_DIAS` (90) + tolerância — nunca
+  "ativa para sempre" a partir da linha local; online, a revalidação
+  periódica renova a janela. O cofre recusa gravar/ler segredo em texto
+  puro fora de dev/test (sem DPAPI, a ativação falha com erro visível;
+  linha legada/plantada sem `dpapi:v1:` não é credencial válida). Guarda
+  de relógio (RF-RN-07): o último instante visto é persistido e retrocesso
+  acima de 10 min não prolonga a licença. Contrato B: com chave pública
+  conhecida, a assinatura RS256 do token é verificada antes de persistir
+  (token inválido não ativa/renova) e o token verificado é guardado.
+
+### Testes
+
+- Novos testes em `backend/tests/test_aud02_licenciamento_local.py` (flag em
+  produção, teto sem `expira_em`, cofre em texto puro, retrocesso de
+  relógio e assinatura RS256 válida/inválida); testes de licença vitalícia
+  e da flag do desktop atualizados para o novo comportamento.
+
+---
+
 ## [0.6.42] - 2026-12-30 — Defaults seguros e endpoints de licença (AUD-01/AUD-03)
 
 ### Corrigido
