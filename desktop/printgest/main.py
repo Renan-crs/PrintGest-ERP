@@ -306,9 +306,10 @@ class _Roteador:
     def _verificar_licenca(self) -> None:
         """Consulta a situação sem sessão: o serial precede o login.
 
-        `GET /v1/licenca` e `POST /v1/licenca/ativar` são liberados pelo
-        Local API Service justamente para permitir a ativação antes de haver
-        usuário autenticado.
+        Sem sessão, `GET /v1/licenca` devolve só a situação mínima e
+        `POST /v1/licenca/ativar` só é aceito na instalação virgem (AUD-03);
+        depois de configurada, ativar/renovar exige login de administrador —
+        por isso os fluxos com sessão passam o token.
         """
         self._validando_licenca = True
         rodar(

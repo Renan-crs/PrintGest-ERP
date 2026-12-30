@@ -9,6 +9,35 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.42] - 2026-12-30 — Defaults seguros e endpoints de licença (AUD-01/AUD-03)
+
+### Corrigido
+
+- **AUD-01 (#1) — defaults de desenvolvimento não chegam mais ao cliente**:
+  `PRINTGEST_ENV` default é `producao` (fail-closed) e `local` é tratado como
+  produção pelo guard anti-defaults; o empacotador força
+  `PRINTGEST_ENV=producao` e `PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=true`.
+  Não existe senha de fábrica no código: o admin nasce sem senha (primeiro
+  acesso é o default) e o servidor recusa subir com senha inicial ausente ou
+  de fábrica fora de `test`. `/docs`/`/openapi.json` só em dev/test explícito
+  ou com `PRINTGEST_DOCS_HABILITADAS=true`. O LEIA-ME do pacote não anuncia
+  mais senha de fábrica.
+- **AUD-03 (#3) — endpoints de licença**: `POST /v1/licenca/ativar` e
+  `/renovar` exigem sessão de administrador quando já há licença ativada ou
+  usuários com senha definida (sem autenticação só na instalação virgem),
+  com rate limit por IP de 5/min (RF-AT-07) e registro de tentativas
+  negadas/falhas. `GET /v1/licenca` sem sessão devolve só a situação mínima
+  da tela de ativação — sem CNPJ, razão social, plano, validade, uso de
+  ativações ou último erro; com sessão, a situação completa.
+
+### Testes
+
+- Novos testes em `backend/tests/test_aud01_aud03.py` (defaults, guard,
+  docs, 401/403, instalação virgem, situação pública e rate limit);
+  suítes de licenciamento/multitenant autenticadas como admin.
+
+---
+
 ## [0.6.41] - 2026-12-21 — Otimização de Performance da Tela de Projetos
 
 ### Adicionado

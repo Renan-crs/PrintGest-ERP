@@ -24,6 +24,10 @@ from sqlalchemy.orm import sessionmaker
 # Desliga o auto-migrate do lifespan para nunca tocar no banco de desenvolvimento.
 os.environ["PRINTGEST_AUTO_MIGRATE"] = "false"
 
+# Ambiente de teste explícito (AUD-01): o default do código é `producao`
+# (fail-closed) e o guard recusaria a senha inicial da suíte fora de `test`.
+os.environ["PRINTGEST_ENV"] = "test"
+
 # A suíte do Contrato C pressupõe o default `c`. O `.env` da máquina pode estar
 # em piloto do Contrato B (`PRINTGEST_REDGEST_CONTRATO=b`) e não pode virar o
 # contrato dos testes — os casos do Contrato B ligam a flag via monkeypatch.
@@ -39,6 +43,9 @@ os.environ["PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO"] = "false"
 # repetidas ao RedGest mockado); o comportamento é coberto em teste próprio.
 os.environ["PRINTGEST_LICENCA_RENOVAR_COOLDOWN_SEGUNDOS"] = "0"
 os.environ["PRINTGEST_LICENCA_ATIVAR_COOLDOWN_SEGUNDOS"] = "0"
+# Idem o rate limit por IP dos POSTs de licença (AUD-03): a suíte chama
+# ativar/renovar repetidamente do mesmo IP; o limite tem teste próprio.
+os.environ["PRINTGEST_LICENCA_RATE_LIMIT_POR_MINUTO"] = "0"
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 TEST_DB = "printgest_test"

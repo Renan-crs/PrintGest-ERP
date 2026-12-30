@@ -72,6 +72,9 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 alembic upgrade head
+# Desenvolvimento explícito: sem PRINTGEST_ENV o default é `producao`
+# (fail-closed) e o guard recusa credenciais de fábrica. Ver backend/.env.example.
+set PRINTGEST_ENV=dev
 uvicorn app.main:app --reload
 
 # Desktop (Python 3.11+)

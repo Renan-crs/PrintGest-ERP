@@ -423,10 +423,14 @@ async def lifespan(_: FastAPI):
     tarefa_banco.cancel()
 
 
-# Docs/OpenAPI só em dev/teste: numa instalação empacotada (LAN, TLS pin
-# público por design) o schema completo da API não precisa ser legível por
+# Docs/OpenAPI desligadas por padrão (AUD-01): ligam só em dev/test
+# explícito ou com o opt-in PRINTGEST_DOCS_HABILITADAS=true. Numa instalação
+# empacotada (LAN) o schema completo da API não precisa ser legível por
 # qualquer máquina da rede sem sessão.
-_docs_ligadas = settings.env.strip().lower() in {"dev", "test"}
+_docs_ligadas = settings.docs_habilitadas or settings.env.strip().lower() in {
+    "dev",
+    "test",
+}
 app = FastAPI(
     title=settings.app_name,
     version=settings.version,

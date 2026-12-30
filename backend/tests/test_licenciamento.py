@@ -71,6 +71,13 @@ def _licenca_isolada(client, monkeypatch):
     finally:
         sessao.close()
 
+    # AUD-03: ativar/renovar exigem admin fora da instalação virgem — a
+    # suíte opera autenticada como admin por padrão. Testes do comportamento
+    # público sobrescrevem com headers={"Authorization": ""}.
+    login = client.post("/v1/auth/login", json={"login": "admin", "senha": "admin123"})
+    assert login.status_code == 200, login.text
+    client.headers["Authorization"] = f"Bearer {login.json()['data']['token']}"
+
     licensa_service.ESTADO["modo_leitura"] = True
     licensa_service._fingerprint_do_hardware.cache_clear()
     licensa_service._abrir_chave.cache_clear()

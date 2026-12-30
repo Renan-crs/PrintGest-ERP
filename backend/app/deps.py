@@ -136,6 +136,25 @@ def get_usuario_atual(
 UsuarioDep = Annotated[Usuario, Depends(get_usuario_atual)]
 
 
+def get_usuario_opcional(
+    db: DbDep,
+    authorization: str | None = Header(default=None),
+) -> Usuario | None:
+    """Usuário da sessão, se houver — `None` sem header (AUD-03).
+
+    Para rotas que precisam funcionar antes do login (ativação de licença na
+    instalação virgem) mas ganham privilégio/detalhe com sessão. Header
+    presente porém inválido NÃO degrada para anônimo: responde 401 como
+    qualquer rota autenticada, para um token morto não virar bypass silencioso.
+    """
+    if not authorization or not authorization.strip():
+        return None
+    return get_usuario_atual(db, authorization)
+
+
+UsuarioOpcionalDep = Annotated[Usuario | None, Depends(get_usuario_opcional)]
+
+
 def require_nivel(*niveis: NivelAcesso):
     """Permite apenas usuários com nível igual ou superior ao menor nível informado."""
 

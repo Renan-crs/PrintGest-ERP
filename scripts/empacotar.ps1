@@ -115,7 +115,7 @@ $apiChave = ""
     # Instalador UNIVERSAL: o CNPJ/razao da gráfica NÃO vai no .env embutido —
     # o assistente de instalação pergunta e grava no .env da instalação.
     $linhas = @(Get-Content $envBase | Where-Object {
-        $_ -notmatch '^\s*PRINTGEST_(PG_EMBARCADO|API_HOST|ENV|DATABASE_URL|EMPRESA_CNPJ|EMPRESA_RAZAO_SOCIAL|EMPRESA_FILIAL_NOME|REDGEST_API_KEY)\s*=' -and
+        $_ -notmatch '^\s*PRINTGEST_(PG_EMBARCADO|API_HOST|ENV|DATABASE_URL|EMPRESA_CNPJ|EMPRESA_RAZAO_SOCIAL|EMPRESA_FILIAL_NOME|REDGEST_API_KEY|ADMIN_INICIAL_PRIMEIRO_ACESSO|ADMIN_INICIAL_SENHA)\s*=' -and
         $_ -notmatch '^\s*#.*PRINTGEST_(PG_EMBARCADO|DATABASE_URL)'
     })
     
@@ -215,7 +215,11 @@ Write-Host "[3/4] PostgreSQL embarcado copiado para o pacote (offline-first)."
 $forcadas = @{
     "PRINTGEST_PG_EMBARCADO" = "true"
     "PRINTGEST_API_HOST"     = "127.0.0.1"
-    "PRINTGEST_ENV"          = "local"
+    # AUD-01: instalacao empacotada e PRODUCAO (guard anti-defaults ativo);
+    # "local" nao desliga mais a checagem. Primeiro acesso forcado: nao
+    # existe senha de fabrica para anunciar nem para o template desligar.
+    "PRINTGEST_ENV"          = "producao"
+    "PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO" = "true"
     "PRINTGEST_TLS"          = "true"
 }
 # Banco operacional local (loopback); credenciais do Neon NAO vao no template
@@ -236,25 +240,12 @@ $conteudo | Set-Content -Path (Join-Path $pacote "config-servidor.txt") -Encodin
 Write-Host "[i] Template de credenciais: build\pacote\config-servidor.txt (gravado so no modo Servidor)."
 
 # ------------------------------------------------------------- 4) LEIA-ME
-# O texto do LOGIN do administrador acompanha o TEMPLATE que foi realmente
-# embutido no pacote (PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO). Antes o
-# manual anunciava SEMPRE a senha de fabrica "admin123", mas o template
-# efetivo exige definicao de senha no primeiro acesso — o usuario final
-# ficava sem caminho de login. (Achado R02b da varredura de conexao.)
-$chavePrimeiroAcesso = (
-    Ler-Chave (Get-Content $envBase) "PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO"
-).Trim().ToLower()
-$blocoAdmin = if ($chavePrimeiroAcesso -eq "true") {
-    @(
-        '  3. Login do administrador: usuario "admin". O sistema pede a definicao da'
-        '     senha na PRIMEIRA tela (primeiro acesso) - nao existe senha de fabrica.'
-    ) -join [Environment]::NewLine
-} else {
-    @(
-        '  3. Login do administrador: usuario "admin", senha de fabrica "admin123".'
-        '     Troque a senha no primeiro login.'
-    ) -join [Environment]::NewLine
-}
+# AUD-01: o admin SEMPRE nasce sem senha (primeiro acesso forcado acima);
+# nao existe ramo com senha de fabrica para o LEIA-ME anunciar.
+$blocoAdmin = @(
+    '  3. Login do administrador: usuario "admin". O sistema pede a definicao da'
+    '     senha na PRIMEIRA tela (primeiro acesso) - nao existe senha de fabrica.'
+) -join [Environment]::NewLine
 
 $leiaMe = @"
 PrintGest ERP $versao — instaladores separados por papel
