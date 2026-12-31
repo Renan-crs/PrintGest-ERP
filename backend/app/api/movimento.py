@@ -18,6 +18,7 @@ from fastapi import (
 from sqlalchemy import String, and_, cast, or_
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.core.fuso import hoje_local
 from app.deps import DbDep, FilialDep, UsuarioDep, require_nivel
 from app.models.cadastros import Cliente
 from app.models.enums import NivelAcesso, StatusOs, TipoOs
@@ -93,14 +94,12 @@ def listar(
     limit: int = 50,
     offset: int = 0,
 ) -> ListaResponse[OsOut]:
-    from datetime import date
-
     limite = min(max(limit, 1), 200)
     desloc = max(offset, 0)
-    hoje = date.today()
+    hoje = hoje_local()
     base = db.query(OrdemServico).filter(
         tenants.criterio_filial(db, OrdemServico.filial_id, filial),
-        OrdemServico.ativo.is_(bool(excluidas)),
+        OrdemServico.ativo.is_(not bool(excluidas)),
     )
     if status:
         base = base.filter(OrdemServico.status == status)

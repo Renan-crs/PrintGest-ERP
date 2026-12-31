@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS consolidado.mestre (
 ALTER TABLE consolidado.mestre ADD COLUMN IF NOT EXISTS empresa_id bigint;
 ALTER TABLE consolidado.mestre ADD COLUMN IF NOT EXISTS filial_id bigint;
 
+-- O trigger abaixo lê NEW.empresa_id: garante a coluna mesmo se este
+-- script rodar num consolidado antigo (sem o ALTER do consolidacao_neon.sql).
+ALTER TABLE consolidado.evento_sync ADD COLUMN IF NOT EXISTS empresa_id bigint;
+
 -- A cada evento enviado, atualiza o mestre se a versão for maior
 -- (a filial aplica por `versao`, RF-SY-05).
 CREATE OR REPLACE FUNCTION consolidado.aplicar_mestre() RETURNS trigger AS $$
@@ -82,7 +86,10 @@ CREATE POLICY conflito_tenant ON consolidado.cliente_conflito_resolucao
 
 -- Relatórios consolidados derivam dos eventos imutáveis (RF-SY-04).
 -- Cancelada (evento posterior com status CANCELADO) não conta nem soma.
-CREATE OR REPLACE VIEW consolidado.vw_vendas WITH (security_invoker = true) AS
+-- security_invoker (RLS do chamador) existe só no PG 15+; no PG 14 a
+-- opção é desconhecida e o script inteiro falha. Cria sem a opção e
+-- liga em seguida onde o servidor suporta (Neon/PG embarcado são 16+).
+CREATE OR REPLACE VIEW consolidado.vw_vendas AS
 SELECT
     e.filial_id,
     e.entidade_id,
@@ -100,3 +107,10 @@ WHERE e.entidade = 'venda_balcao'
         AND c.seq > e.seq
         AND c.payload->>'status' = 'CANCELADO'
   );
+
+DO $$
+BEGIN
+    IF current_setting('server_version_num')::int >= 150000 THEN
+        EXECUTE 'ALTER VIEW consolidado.vw_vendas SET (security_invoker = true)';
+    END IF;
+END $$;

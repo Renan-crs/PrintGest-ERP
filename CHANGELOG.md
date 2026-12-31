@@ -59,11 +59,34 @@ de cada tag está indicado para rastreabilidade.
   da tela de ativação — sem CNPJ, razão social, plano, validade, uso de
   ativações ou último erro; com sessão, a situação completa.
 
+- **CI Backend Tests (falha pré-existente, também na `main`)**: filtros de
+  exclusão lógica invertidos escondiam agendamentos e O.S. ativas das
+  listagens (`ativo.is_(excluidos)`); o envio ao consolidado detectava a
+  coluna `empresa_id` em qualquer tabela do schema (não só em
+  `evento_sync`) e o script de leitura não garantia a coluna que o trigger
+  lê; `data_venda`/`hoje` da listagem de O.S. usavam a data do servidor
+  (UTC) em vez do dia local da gráfica. Na suíte, o keep-alive pingava o
+  banco da instalação (não o de teste) e cascateava 503 após 120s —
+  desligado no `conftest`, com cobertura própria mantida. Helpers de teste
+  que criam filial de destino usavam `Empresa.first()` sem `ORDER BY`:
+  após os testes multitenant criarem outras empresas, o Postgres devolvia
+  uma empresa de outro inquilino e a transferência tomava 403 — ordenação
+  determinística pela empresa do bootstrap. Reproduzindo o CI fielmente
+  (Python 3.11, Postgres 14, UTC): `consolidacao_leitura.sql` usava
+  `security_invoker` (PG 15+) e falhava inteiro no PG 14 do CI — agora a
+  opção é ligada só onde o servidor suporta, preservando a RLS no Neon;
+  `data_emissao` da O.S. vinha de `current_date()` do banco (UTC) em vez
+  do dia local, e o teste do dashboard não contava as O.S. do dia na
+  definição única de venda.
+
 ### Testes
 
 - Novos testes em `backend/tests/test_aud01_aud03.py` (defaults, guard,
   docs, 401/403, instalação virgem, situação pública e rate limit);
   suítes de licenciamento/multitenant autenticadas como admin.
+- Testes pré-existentes alinhados ao comportamento deliberado (sessão por
+  inquilino, PV2 de projetos, 400 para cliente inexistente na O.S.,
+  ranking paginado, dia local) — suíte backend completa verde localmente.
 
 ---
 

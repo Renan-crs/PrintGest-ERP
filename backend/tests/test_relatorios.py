@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 
+from app.core.fuso import hoje_local
 from tests.conftest import auth
 
 
@@ -57,7 +58,7 @@ def test_aniversariantes_por_mes(client, admin_token):
     assert dezembro.status_code == 200, dezembro.text
     achado = next(c for c in dezembro.json()["data"] if c["nome"] == nome)
     assert achado["dia"] == 15
-    assert achado["idade_no_aniversario"] == 2026 - 1990
+    assert achado["idade_no_aniversario"] == hoje_local().year - 1990
 
     janeiro = client.get(
         "/v1/relatorios/aniversariantes", headers=headers, params={"mes": 1}
@@ -86,9 +87,20 @@ def test_os_entra_no_ranking_de_servicos(client, admin_token):
     )
     assert resp.status_code == 200, resp.text
 
-    itens = client.get(
-        "/v1/relatorios/servicos", headers=headers, params={"dias": 3650}
-    ).json()["data"]
-    achado = next(i for i in itens if i["nome"] == descricao)
+    # Ranking paginado (limite padrão 20): na suíte completa há centenas de
+    # serviços de outros testes — percorre as páginas até achar o deste.
+    achado = None
+    offset = 0
+    while achado is None:
+        pagina = client.get(
+            "/v1/relatorios/servicos",
+            headers=headers,
+            params={"dias": 3650, "limite": 200, "offset": offset},
+        ).json()
+        achado = next((i for i in pagina["data"] if i["nome"] == descricao), None)
+        offset += len(pagina["data"])
+        if not pagina["data"] or offset >= pagina["meta"]["total"]:
+            break
+    assert achado is not None
     assert achado["ocorrencias"] >= 1
     assert float(achado["receita"]) >= 20

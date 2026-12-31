@@ -198,7 +198,7 @@ def test_pedido_de_outra_filial_nao_pode_ser_recebido(client, admin_token):
 
     db = SessionLocal()
     try:
-        empresa = db.query(Empresa).first()
+        empresa = db.query(Empresa).order_by(Empresa.id).first()
         filial = Filial(empresa_id=empresa.id, nome=f"Outra {_u()}")
         db.add(filial)
         db.commit()

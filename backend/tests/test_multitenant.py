@@ -124,7 +124,11 @@ def test_clientes_de_um_inquilino_nao_aparecem_para_o_outro(client, monkeypatch)
         == 200
     )
 
+    # Cada lista na "instalação" do seu inquilino: a sessão é revalidada
+    # contra o tenant hoje resolvido (token de A não vale na instalação B).
+    monkeypatch.setattr(settings, "empresa_cnpj", CNPJ_A)
     lista_a = client.get("/v1/clientes", headers=auth(client, token_a)).json()["data"]
+    monkeypatch.setattr(settings, "empresa_cnpj", CNPJ_B)
     lista_b = client.get("/v1/clientes", headers=auth(client, token_b)).json()["data"]
     nomes_a = {c["nome_razao"] for c in lista_a}
     nomes_b = {c["nome_razao"] for c in lista_b}

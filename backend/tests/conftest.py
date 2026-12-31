@@ -24,6 +24,13 @@ from sqlalchemy.orm import sessionmaker
 # Desliga o auto-migrate do lifespan para nunca tocar no banco de desenvolvimento.
 os.environ["PRINTGEST_AUTO_MIGRATE"] = "false"
 
+# Keep-alive desligado na suíte: o ping usa o engine de
+# `settings.database_url` (banco da instalação), que na suíte/CI NÃO é o
+# banco de teste — ao disparar (120s), marcava o banco indisponível e
+# cascateava 503 pelo resto da suíte. O comportamento do keep-alive é
+# coberto em test_seguranca.py::test_keepalive_falho_derruba_flag.
+os.environ["PRINTGEST_DB_KEEPALIVE_SEGUNDOS"] = "0"
+
 # Ambiente de teste explícito (AUD-01): o default do código é `producao`
 # (fail-closed) e o guard recusaria a senha inicial da suíte fora de `test`.
 os.environ["PRINTGEST_ENV"] = "test"

@@ -168,7 +168,7 @@ def test_transferencia_dois_passos(client, admin_token):
         # Cria uma segunda filial para o destino
         from app.models.core import Empresa, Filial
 
-        empresa = db.query(Empresa).first()
+        empresa = db.query(Empresa).order_by(Empresa.id).first()
         destino = Filial(empresa_id=empresa.id, nome=f"Filial {_u()}")
         db.add(destino)
         db.commit()

@@ -7,13 +7,14 @@ Regra central: orçamento e OS são registros de `ordem_servico` distinguidos po
 """
 
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.fuso import hoje_local
 from app.models.cadastros import Cliente, Funcionario, Produto
 from app.models.enums import (
     DecisaoArte,
@@ -488,6 +489,9 @@ def criar(db: Session, *, filial_id: int, usuario_id: int, dados: OsCreate) -> O
         filial_id=tenants.filial_de_gravacao(db, filial_id),
         tipo=dados.tipo,
         status=StatusOs.ABERTO,
+        # Dia local da unidade, nao current_date() do banco (UTC no
+        # servidor): dashboard/relatorios agrupam por hoje_local().
+        data_emissao=hoje_local(),
         cliente_id=dados.cliente_id,
         cliente_nome_avulso=((dados.cliente_nome_avulso or "").strip() or None),
         vendedor_id=dados.vendedor_id,
@@ -793,7 +797,7 @@ def mudar_status(
             {PedidoCompra.status: StatusPedido.CANCELADO}, synchronize_session=False
         )
     os_obj.status = novo
-    hoje = date.today()
+    hoje = hoje_local()
     if novo == StatusOs.PRONTA and not os_obj.data_conclusao:
         os_obj.data_conclusao = hoje
     if novo == StatusOs.ENTREGUE and not os_obj.data_entrega:
@@ -857,6 +861,7 @@ def converter_em_os(
         filial_id=orcamento.filial_id,
         tipo=TipoOs.OS,
         status=StatusOs.ABERTO,
+        data_emissao=hoje_local(),
         orcamento_origem_id=orcamento.id,
         cliente_id=orcamento.cliente_id,
         cliente_nome_avulso=orcamento.cliente_nome_avulso,
@@ -1007,7 +1012,7 @@ def _gerar_pedidos_de_compra(
             db.flush()
             cotacao.pedido_item_id = item_pedido.id
         if prazo is not None:
-            pedido.previsao_entrega = date.today() + timedelta(days=prazo)
+            pedido.previsao_entrega = hoje_local() + timedelta(days=prazo)
 
 
 def _copiar_itens(db: Session, origem: OrdemServico) -> list[OrdemServicoItem]:
@@ -1135,6 +1140,7 @@ def repetir_pedido(
         filial_id=origem.filial_id,
         tipo=novo_tipo,
         status=StatusOs.ABERTO,
+        data_emissao=hoje_local(),
         cliente_id=origem.cliente_id,
         # 0.6.35: avulso e sinal da origem também se repetem (antes a OS
         # repetida nascia sem cliente e sem sinal).
@@ -1237,6 +1243,7 @@ def criar_refacao(
         filial_id=origem.filial_id,
         tipo=TipoOs.OS,
         status=StatusOs.ABERTO,
+        data_emissao=hoje_local(),
         cliente_id=origem.cliente_id,
         vendedor_id=origem.vendedor_id,
         atendente_id=origem.atendente_id,

@@ -151,7 +151,7 @@ def test_criar_os_desconto_maior_valor_400(client, admin_token):
     assert "desconto" in resp.json()["detail"].lower()
 
 
-def test_criar_os_cliente_inexistente_409(client, admin_token):
+def test_criar_os_cliente_inexistente_400(client, admin_token):
     resp = client.post(
         "/v1/os",
         headers=auth(client, admin_token),
@@ -161,7 +161,7 @@ def test_criar_os_cliente_inexistente_409(client, admin_token):
             "itens": [{"descricao_avulsa": "Teste", "quantidade": 1}],
         },
     )
-    assert resp.status_code == 409
+    assert resp.status_code == 400
 
 
 def test_numero_os_incrementa(client, admin_token):

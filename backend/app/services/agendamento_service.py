@@ -30,7 +30,7 @@ def _base(db: Session, filial_id: int, *, excluidos: bool = False):
             tenants.criterio_filial(db, Agendamento.filial_id, filial_id),
             # Exclusão lógica (0.6.32): padrão só ativos; excluidos=True é a
             # lixeira do suporte.
-            Agendamento.ativo.is_(excluidos),
+            Agendamento.ativo.is_(not excluidos),
         )
     )
 
