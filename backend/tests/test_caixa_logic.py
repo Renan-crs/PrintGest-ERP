@@ -185,7 +185,7 @@ def test_fechamento_automatico_todas_as_filiais(client, admin_token):
     _abrir(client, admin_token, valor=50)
     db = SessionLocal()
     try:
-        empresa = db.query(Empresa).first()
+        empresa = db.query(Empresa).order_by(Empresa.id).first()
         destino = Filial(
             empresa_id=empresa.id, nome=f"Filial Auto {uuid.uuid4().hex[:6]}"
         )

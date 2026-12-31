@@ -7,10 +7,11 @@ banco, cada uma com seus dados isolados por `filial_id`). Sem a variável
 (dev/demo), mantém o comportamento histórico da empresa demo
 `11111111000111`.
 
-Em instalações novas o admin nasce sem senha (`primeiro_acesso=True`) e o
-operador define a dele na tela de primeiro acesso. Em dev/testes,
-`PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=false` mantém a senha de fábrica de
-`PRINTGEST_ADMIN_INICIAL_SENHA`.
+Em instalações novas o admin nasce sem senha (`primeiro_acesso=True`, o
+default) e o operador define a dele na tela de primeiro acesso. Só com
+`PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=false` o admin nasce com a senha de
+`PRINTGEST_ADMIN_INICIAL_SENHA` — que precisa ser própria, definida pelo
+operador (não existe senha de fábrica no código; ver AUD-01).
 """
 
 import logging
@@ -99,6 +100,14 @@ def _empresa() -> Empresa:
         )
         if not admin:
             primeiro_acesso = settings.admin_inicial_primeiro_acesso
+            if not primeiro_acesso and not settings.admin_inicial_senha:
+                # Defesa em profundidade: `validar_producao` já barra no
+                # startup, mas o bootstrap também roda fora do lifespan.
+                raise RuntimeError(
+                    "PRINTGEST_ADMIN_INICIAL_SENHA vazia com primeiro acesso "
+                    "desligado: defina uma senha própria ou ligue "
+                    "PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=true."
+                )
             codigo = gerar_codigo_primeiro_acesso() if primeiro_acesso else None
             admin = Usuario(
                 filial_id=filial.id,

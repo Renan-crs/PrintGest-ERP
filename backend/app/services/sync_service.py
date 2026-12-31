@@ -142,7 +142,8 @@ def enviar_lote(
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT 1 FROM information_schema.columns "
-                "WHERE table_schema = 'consolidado' AND column_name = 'empresa_id'",
+                "WHERE table_schema = 'consolidado' "
+                "AND table_name = 'evento_sync' AND column_name = 'empresa_id'",
                 (),
             )
             tem_empresa = cur.fetchone() is not None

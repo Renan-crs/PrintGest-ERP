@@ -59,7 +59,7 @@ from sqlalchemy.orm import Session
 from app.core import cofre
 from app.core.config import settings
 from app.db import SessionLocal
-from app.models.core import Empresa
+from app.models.core import Empresa, Usuario
 from app.models.licenca import Licenca
 from app.services import tenants
 
@@ -634,6 +634,73 @@ def situacao(db: Session) -> dict:
         "ultimo_erro": lic.ultimo_erro if lic else None,
         **dados_do_tenant(db),
     }
+
+
+def situacao_publica(db: Session) -> dict:
+    """Situação mínima para chamador NÃO autenticado (AUD-03).
+
+    A tela de ativação (antes do login) só precisa saber o contrato, o
+    estado e se está em modo leitura. CNPJ/razão social, plano, validade,
+    uso de ativações, chave mascarada e `ultimo_erro` são dados do tenant e
+    só saem com sessão (`situacao`). O `motivo` público é genérico por
+    estado — nunca o detalhe específico gravado em `ultimo_erro`.
+    """
+    lic = _licenca_local(db)
+    estado = _estado(lic)
+    ESTADO["modo_leitura"] = _modo_leitura(estado)
+    if _desabilitada():
+        ESTADO["modo_leitura"] = False
+    return {
+        "sistema": settings.redgest_sistema,
+        "contrato": "b" if contrato_b() else "c",
+        "chave": None,
+        "plano": None,
+        "status": lic.status if lic else ESTADO_NAO_ATIVADA,
+        "estado": estado,
+        "motivo": {
+            ESTADO_ATIVA: "Licença ativa.",
+            ESTADO_TOLERANCIA: "Licença em tolerância.",
+            ESTADO_REVOGADA: "Licença revogada.",
+            ESTADO_NAO_ATIVADA: "Licença ainda não ativada.",
+        }.get(estado, "Licença em modo de leitura."),
+        "modo_leitura": ESTADO["modo_leitura"],
+        "expira_em": None,
+        "tolerancia_expira_em": None,
+        "limite_ativacoes": None,
+        "ativacoes_realizadas": None,
+        "ultima_validacao": None,
+        "ultima_tentativa_em": None,
+        "ultimo_erro": None,
+    }
+
+
+def exige_admin_para_licenca(db: Session) -> bool:
+    """True quando ativar/renovar exige sessão de admin (AUD-03/RF-AT-07).
+
+    Sem autenticação só na instalação virgem: nenhuma licença já ativada e
+    nenhum usuário do inquilino com senha definida. O admin que o bootstrap
+    cria sem senha (primeiro acesso pendente) não conta — é justamente quem
+    ainda não consegue logar, e exigi-lo travaria a primeira ativação.
+    Usuários de OUTRO inquilino (banco compartilhado) também não contam.
+    """
+    lic = _licenca_local(db)
+    if lic is not None and (
+        lic.chave_ativacao
+        or lic.client_secret
+        or lic.status
+        in (STATUS_ATIVA, STATUS_BLOQUEADA, STATUS_REVOGADA, STATUS_EXPIRADA)
+    ):
+        return True
+    consulta = db.query(Usuario.id).filter(
+        Usuario.senha_hash.isnot(None), Usuario.ativo.is_(True)
+    )
+    empresa_id = tenants.empresa_id_do_tenant(db)
+    if empresa_id is not None:
+        filiais = tenants.filiais_do_tenant(db)
+        consulta = consulta.filter(
+            (Usuario.empresa_id == empresa_id) | (Usuario.filial_id.in_(filiais))
+        )
+    return consulta.first() is not None
 
 
 # ---------------------------------------------------------------- persistência

@@ -18,7 +18,6 @@ from app.core import cofre, cofre_maquina
 from app.core.config import settings
 from app.services import licensa_contrato_b as contrato_b
 from app.services import licensa_service
-from tests.conftest import auth
 
 CNPJ = "12345678000199"
 CODIGO = "TESTE-GRAFICA-2026"
@@ -49,6 +48,13 @@ def _contrato_b(client, monkeypatch, tmp_path):
         sessao.commit()
     finally:
         sessao.close()
+
+    # AUD-03: ativar/renovar exigem admin fora da instalação virgem — a
+    # suíte opera autenticada como admin por padrão. Testes do comportamento
+    # público sobrescrevem com headers={"Authorization": ""}.
+    login = client.post("/v1/auth/login", json={"login": "admin", "senha": "admin123"})
+    assert login.status_code == 200, login.text
+    client.headers["Authorization"] = f"Bearer {login.json()['data']['token']}"
 
     licensa_service.ESTADO["modo_leitura"] = True
     licensa_service._fingerprint_do_hardware.cache_clear()
@@ -129,9 +135,23 @@ def _mock(monkeypatch, resposta):
 
 
 def _ativar(client, cnpj: str = CNPJ, codigo: str = CODIGO):
-    return client.post(
+    resp = client.post(
         "/v1/licenca/ativar", json={"cnpj": cnpj, "codigo_licenca": codigo}
     )
+    if resp.status_code == 200:
+        # AUD-03: a ativação vincula o inquilino (CNPJ no cofre) e o token do
+        # admin demo deixa de valer para este tenant. Como no fluxo real
+        # (bootstrap no próximo start + login), garante o admin do inquilino
+        # e passa a operar com a sessão dele nas chamadas seguintes.
+        from app import bootstrap
+
+        bootstrap.rodar_bootstrap()
+        login = client.post(
+            "/v1/auth/login", json={"login": "admin", "senha": "admin123"}
+        )
+        assert login.status_code == 200, login.text
+        client.headers["Authorization"] = f"Bearer {login.json()['data']['token']}"
+    return resp
 
 
 def _licenca(campos: dict | None = None):
@@ -541,15 +561,12 @@ def test_contrato_c_intacto_com_a_flag_desligada(client, monkeypatch):
     assert "Chave de ativação inválida" in resp.json()["detail"]
 
 
-def test_bloqueio_operacional_impede_escrita_e_leitura_permite(
-    client, admin_token, monkeypatch
-):
+def test_bloqueio_operacional_impede_escrita_e_leitura_permite(client, monkeypatch):
     _mock(monkeypatch, _resposta_ativacao())
     assert _ativar(client).status_code == 200
     assert (
         client.post(
             "/v1/clientes",
-            headers=auth(client, admin_token),
             json={"nome_razao": "Ainda liberado", "tipo_pessoa": "pf"},
         ).status_code
         == 200
@@ -560,13 +577,10 @@ def test_bloqueio_operacional_impede_escrita_e_leitura_permite(
 
     bloqueado = client.post(
         "/v1/clientes",
-        headers=auth(client, admin_token),
         json={"nome_razao": "Revogado", "tipo_pessoa": "pf"},
     )
     assert bloqueado.status_code == 423
-    assert (
-        client.get("/v1/clientes", headers=auth(client, admin_token)).status_code == 200
-    )
+    assert client.get("/v1/clientes").status_code == 200
     assert client.get("/v1/licenca").status_code == 200
 
 

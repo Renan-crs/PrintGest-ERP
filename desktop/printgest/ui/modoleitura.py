@@ -4,7 +4,8 @@ Exibida quando a licença existe mas o token não pôde ser renovado dentro da
 tolerância offline. O usuário pode tentar renovar (`F5`), seguir no modo
 consulta, acionar o suporte ou — quando a licença foi revogada/expirada e há
 uma licença nova emitida — inserir a nova licença (`F2`), que abre a tela de
-ativação (`POST /v1/licenca/ativar` é liberado no modo leitura).
+ativação (`POST /v1/licenca/ativar` é liberado no modo leitura, mas exige
+perfil de administrador — AUD-03; sem ele o servidor responde 403).
 """
 
 from __future__ import annotations

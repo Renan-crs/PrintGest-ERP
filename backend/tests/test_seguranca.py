@@ -65,8 +65,23 @@ def test_erro_conexao_banco_vira_503_e_derruba_flag(client, admin_token, monkeyp
         def close(self):
             pass
 
-    monkeypatch.setattr("app.deps.SessionLocal", lambda: _SessaoQuebrada())
-    resp = client.get("/v1/clientes", headers=auth(client, admin_token))
+    # A fixture `client` sobrescreve get_db: é o override que precisa
+    # apontar para a sessão quebrada (monkeypatch em deps.SessionLocal
+    # não alcança a factory capturada pela fixture).
+    from app.deps import get_db
+
+    def _get_db_quebrado():
+        yield _SessaoQuebrada()
+
+    anterior = main_mod.app.dependency_overrides.get(get_db)
+    main_mod.app.dependency_overrides[get_db] = _get_db_quebrado
+    try:
+        resp = client.get("/v1/clientes", headers=auth(client, admin_token))
+    finally:
+        if anterior is None:
+            main_mod.app.dependency_overrides.pop(get_db, None)
+        else:
+            main_mod.app.dependency_overrides[get_db] = anterior
     assert resp.status_code == 503
     assert "banco" in resp.json()["detail"].lower()
     assert main_mod._BANCO_DISPONIVEL["ok"] is False
@@ -93,8 +108,11 @@ def test_mensagem_banco_indisponivel_nomeia_o_destino(monkeypatch):
 def test_keepalive_falho_derruba_flag(monkeypatch):
     from app import db as db_mod
     from app import main as main_mod
+    from app.core.config import settings
 
     monkeypatch.setitem(main_mod._BANCO_DISPONIVEL, "ok", True)
+    # A suíte desliga o keep-alive (conftest); aqui ele precisa estar ligado.
+    monkeypatch.setattr(settings, "db_keepalive_segundos", 120)
     monkeypatch.setattr(db_mod, "_armar", lambda intervalo: None)
 
     class _EngineQuebrado:

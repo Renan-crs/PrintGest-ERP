@@ -99,19 +99,24 @@ if ($empacotar -notmatch 'PrintGest-Setup-\$versao(\$sufixo)?\.exe') {
   $falhas += 'manifesto nao aponta para o instalador unico'
 }
 
-# 8) R02b — o LEIA-ME acompanha o TEMPLATE realmente embutido: o manual
-#    anunciava sempre a senha de fabrica "admin123", mas o template efetivo
-#    exige definicao de senha no primeiro acesso (o usuario ficava sem
-#    caminho de login).
-if ($empacotar -notmatch 'Ler-Chave\s+\(Get-Content\s+\$envBase\)\s+"PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO"') {
-  $falhas += 'empacotar.ps1 nao le PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO do template (LEIA-ME pode divergir)'
+# 8) AUD-01 - defaults seguros no pacote: ENV=producao forcado (guard
+#    anti-defaults ativo), primeiro acesso forcado e NENHUMA senha de
+#    fabrica no empacotador/LEIA-ME.
+if ($empacotar -notmatch '"PRINTGEST_ENV"\s*=\s*"producao"') {
+  $falhas += 'empacotar.ps1 nao forca PRINTGEST_ENV=producao (guard anti-defaults)'
+}
+if ($empacotar -notmatch '"PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO"\s*=\s*"true"') {
+  $falhas += 'empacotar.ps1 nao forca o primeiro acesso do admin'
 }
 if ($empacotar -notmatch '\$blocoAdmin') {
-  $falhas += 'empacotar.ps1 nao gera o bloco do admin a partir do template'
+  $falhas += 'empacotar.ps1 nao gera o bloco do admin do LEIA-ME'
+}
+if ($empacotar -match 'admin123') {
+  $falhas += 'empacotar.ps1 ainda contem a senha de fabrica hard-coded'
 }
 $mLeia = [regex]::Match($empacotar, '(?s)\$leiaMe = @".*?"@')
 if ($mLeia.Success -and $mLeia.Value -match 'admin123') {
-  $falhas += 'LEIA-ME ainda traz a senha de fabrica hard-coded (deve vir do template)'
+  $falhas += 'LEIA-ME ainda traz a senha de fabrica hard-coded'
 }
 
 # 8b) D-LAN-02 — distribuicao do certificado TLS e do PIN pelo instalador.

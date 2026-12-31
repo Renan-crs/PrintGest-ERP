@@ -17,7 +17,11 @@ from tests.test_variacoes_estoque import _entrada, _produto, _u
 def _criar_filial_destino():
     db = SessionLocal()
     try:
-        empresa = db.query(Empresa).first()
+        # ORDER BY é obrigatório: sem ele, o Postgres devolve uma linha
+        # arbitrária e, depois que os testes multitenant criam outras
+        # empresas, o destino nasce em outro inquilino (403 na transferência).
+        # A empresa do admin/bootstrap é a de menor id.
+        empresa = db.query(Empresa).order_by(Empresa.id).first()
         destino = Filial(empresa_id=empresa.id, nome=f"Filial Kardex {_u()}")
         db.add(destino)
         db.commit()

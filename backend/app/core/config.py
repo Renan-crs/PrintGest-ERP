@@ -3,8 +3,16 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     app_name: str = "PrintGest Local API Service"
-    version: str = "0.6.41"
-    env: str = "dev"
+    version: str = "0.6.42"
+    # Fail-closed (AUD-01): sem PRINTGEST_ENV explícito, a instalação é
+    # tratada como produção — nunca como desenvolvimento. Dev/teste declaram
+    # `PRINTGEST_ENV=dev|test` conscientemente (backend/.env.example, suíte).
+    # `local` (instalações empacotadas antigas) também é produção: instalação
+    # local na LAN da gráfica não é ambiente de desenvolvimento.
+    env: str = "producao"
+    # Docs/OpenAPI: desligadas por padrão; ligam só em dev/test explícito ou
+    # com este opt-in (PRINTGEST_DOCS_HABILITADAS=true) para diagnóstico.
+    docs_habilitadas: bool = False
     # Seguro por padrão: bind apenas em localhost. O instalador fixa
     # 127.0.0.1; uma instalação que servira ESTAÇÕES em rede local sobrescreve
     # com PRINTGEST_API_HOST (ex.: 0.0.0.0) conscientemente.
@@ -53,7 +61,10 @@ class Settings(BaseSettings):
     login_max_falhas: int = 5
     bloqueio_minutos: int = 30
     admin_inicial_login: str = "admin"
-    admin_inicial_senha: str = "admin123"
+    # Sem senha de fábrica no código (AUD-01): vazio = nenhuma senha inicial.
+    # Só é usada com `admin_inicial_primeiro_acesso=false`, e nesse caso
+    # `validar_producao` exige um valor próprio definido pelo operador.
+    admin_inicial_senha: str = ""
     admin_inicial_nome: str = "Administrador"
     # ---------------------------------------------------------------- tenant
     # Banco compartilhado entre gráficas (projeto Neon único): o INQUILINO que
@@ -71,8 +82,9 @@ class Settings(BaseSettings):
     empresa_identificador_estabelecimento: str | None = None
     # Instalação nova: o admin nasce sem senha e o operador define a dele na
     # tela "Primeiro acesso" do login. Em dev/testes, desligue para manter a
-    # senha de fábrica (`PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=false`).
-    admin_inicial_primeiro_acesso: bool = False
+    # senha definida em `PRINTGEST_ADMIN_INICIAL_SENHA`
+    # (`PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=false`).
+    admin_inicial_primeiro_acesso: bool = True
 
     redgest_url: str = "http://127.0.0.1:9100"
     redgest_sistema: str = "printgest"
@@ -125,6 +137,9 @@ class Settings(BaseSettings):
     # O loop de fundo não passa por aqui. 0 desliga (testes).
     licenca_renovar_cooldown_segundos: int = 60
     licenca_ativar_cooldown_segundos: int = 10
+    # Rate limit por IP de POST /v1/licenca/ativar|renovar (RF-AT-07: 5/min).
+    # 0 desliga (suíte de testes, que exercita chamadas repetidas ao mock).
+    licenca_rate_limit_por_minuto: int = 5
     # Fuso da unidade para "hoje"/agrupamento diário nos relatórios.
     fuso_horario: str = "America/Sao_Paulo"
     # Tolerância após a vigência (`expira_em`) vencer sem contato com o RedGest.
@@ -185,23 +200,36 @@ class Settings(BaseSettings):
         return valores or [60, 300, 900, 3600]
 
     def validar_producao(self) -> None:
-        """P17: recusa defaults inseguros fora de dev/local/test.
+        """P17/AUD-01: recusa defaults inseguros — fail-closed.
 
-        Mantém os defaults de desenvolvimento (usados pela suíte e pelo
-        `setup_postgres.ps1`), mas impede que uma instalação produtiva suba com a
-        senha do admin ou a credencial de banco de fábrica.
+        - Senha de fábrica do admin: recusada fora de `test`, em QUALQUER
+          `env` (inclusive `dev`/`local`), sempre que ela seria de fato usada
+          (`admin_inicial_primeiro_acesso=false`). Com primeiro acesso ligado
+          o admin nasce sem senha e o valor configurado é inerte.
+        - Credencial de banco de fábrica e gateway fiscal sem HTTPS: só
+          `dev`/`test` explícitos isentam. `local` é instalação empacotada na
+          LAN da gráfica — produção, não desenvolvimento — e qualquer valor
+          desconhecido de `env` também cai no guard.
         """
-        if self.env.lower() in {"dev", "local", "test"}:
-            return
-        if self.admin_inicial_senha == "admin123":
+        env = self.env.strip().lower()
+        if (
+            env != "test"
+            and not self.admin_inicial_primeiro_acesso
+            and (not self.admin_inicial_senha or self.admin_inicial_senha == "admin123")
+        ):
             raise RuntimeError(
-                "Defina PRINTGEST_ADMIN_INICIAL_SENHA — a senha padrão 'admin123' "
-                "não é permitida em produção."
+                "Senha inicial do administrador ausente ou de fábrica: "
+                "defina PRINTGEST_ADMIN_INICIAL_SENHA com uma senha própria "
+                "ou ligue PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=true "
+                "(recomendado; o operador define a senha no primeiro acesso)."
             )
+        if env in {"dev", "test"}:
+            return
         if "printgest:printgest@" in self.database_url:
             raise RuntimeError(
                 "Defina PRINTGEST_DATABASE_URL com credenciais próprias — a "
-                "credencial padrão não é permitida em produção."
+                "credencial padrão não é permitida em produção. (Em "
+                "desenvolvimento, declare PRINTGEST_ENV=dev.)"
             )
         if (
             self.fiscal_gateway_url

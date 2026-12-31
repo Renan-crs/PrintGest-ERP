@@ -242,7 +242,7 @@ def test_filiais_para_transferencia(client, admin_token):
 
     db = SessionLocal()
     try:
-        empresa = db.query(Empresa).first()
+        empresa = db.query(Empresa).order_by(Empresa.id).first()
         destino = Filial(empresa_id=empresa.id, nome=f"Filial Destino {_u()}")
         db.add(destino)
         db.commit()
@@ -324,7 +324,7 @@ def test_transferencia_exposta_nomes(client, admin_token):
 
     db = SessionLocal()
     try:
-        empresa = db.query(Empresa).first()
+        empresa = db.query(Empresa).order_by(Empresa.id).first()
         destino = Filial(empresa_id=empresa.id, nome=f"Filial Nomes {_u()}")
         db.add(destino)
         db.commit()

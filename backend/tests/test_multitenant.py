@@ -82,6 +82,14 @@ def _dois_inquilinos(monkeypatch):
         sessao.close()
 
 
+def _token_admin(client, monkeypatch, cnpj: str, senha: str) -> str:
+    """Login do admin do inquilino (AUD-03: licença exige admin configurado)."""
+    monkeypatch.setattr(settings, "empresa_cnpj", cnpj)
+    resp = client.post("/v1/auth/login", json={"login": "admin", "senha": senha})
+    assert resp.status_code == 200, resp.text
+    return resp.json()["data"]["token"]
+
+
 @pytest.mark.usefixtures("_dois_inquilinos")
 def test_clientes_de_um_inquilino_nao_aparecem_para_o_outro(client, monkeypatch):
     # Inquilino A: login e cadastro de cliente.
@@ -116,7 +124,11 @@ def test_clientes_de_um_inquilino_nao_aparecem_para_o_outro(client, monkeypatch)
         == 200
     )
 
+    # Cada lista na "instalação" do seu inquilino: a sessão é revalidada
+    # contra o tenant hoje resolvido (token de A não vale na instalação B).
+    monkeypatch.setattr(settings, "empresa_cnpj", CNPJ_A)
     lista_a = client.get("/v1/clientes", headers=auth(client, token_a)).json()["data"]
+    monkeypatch.setattr(settings, "empresa_cnpj", CNPJ_B)
     lista_b = client.get("/v1/clientes", headers=auth(client, token_b)).json()["data"]
     nomes_a = {c["nome_razao"] for c in lista_a}
     nomes_b = {c["nome_razao"] for c in lista_b}
@@ -140,9 +152,11 @@ def test_licenca_e_por_inquilino_no_banco_compartilhado(client, monkeypatch):
         finally:
             sessao.close()
 
-    monkeypatch.setattr(settings, "empresa_cnpj", CNPJ_A)
+    token_a = _token_admin(client, monkeypatch, CNPJ_A, "senhaA123")
     client.post(
-        "/v1/licenca/ativar", json={"cnpj": "12345678000199", "codigo_licenca": "X"}
+        "/v1/licenca/ativar",
+        headers=auth(client, token_a),
+        json={"cnpj": "12345678000199", "codigo_licenca": "X"},
     )
     # Contrato C (default da suíte): sem integração real o ativar responde erro
     # — o que importa aqui é a INVARIANTE do banco compartilhado: NENHUMA
@@ -168,8 +182,10 @@ def test_ativar_com_cnpj_de_outro_inquilino_e_recusado(client, monkeypatch):
     monkeypatch.setattr(settings, "redgest_contrato", "b")
     monkeypatch.setattr(settings, "licenca_desabilitada", False)
 
+    token_a = _token_admin(client, monkeypatch, CNPJ_A, "senhaA123")
     resp = client.post(
         "/v1/licenca/ativar",
+        headers=auth(client, token_a),
         json={"cnpj": CNPJ_B, "codigo_licenca": "CODIGO-X"},
     )
 
@@ -216,7 +232,7 @@ def _redgest_b(monkeypatch):
 
 
 def test_primeira_ativacao_vincula_inquilino_sem_env_nem_cofre(
-    client, monkeypatch, _redgest_b
+    client, admin_token, monkeypatch, _redgest_b
 ):
     """Instalador universal: sem `.env` nem cofre, o CNPJ digitado na tela de
     ativação vira o inquilino da máquina (persiste no cofre local)."""
@@ -232,6 +248,7 @@ def test_primeira_ativacao_vincula_inquilino_sem_env_nem_cofre(
 
     resp = client.post(
         "/v1/licenca/ativar",
+        headers=auth(client, admin_token),
         json={"cnpj": CNPJ_A, "codigo_licenca": "PRIMEIRA-LICENCA"},
     )
 
@@ -248,13 +265,15 @@ def test_primeira_ativacao_vincula_inquilino_sem_env_nem_cofre(
     finally:
         sessao.close()
 
-    # Segunda ativação com CNPJ alheio: recusada pelo vínculo.
+    # Segunda ativação sem sessão: com licença já ativada, AUD-03 exige
+    # admin do inquilino — sem autenticação é 401 antes de qualquer vínculo.
+    # (O CNPJ alheio com admin autenticado é coberto em
+    # test_ativar_com_cnpj_de_outro_inquilino_e_recusado.)
     resp2 = client.post(
         "/v1/licenca/ativar",
         json={"cnpj": CNPJ_B, "codigo_licenca": "OUTRA-LICENCA"},
     )
-    assert resp2.status_code == 400
-    assert "não corresponde" in resp2.json()["detail"]
+    assert resp2.status_code == 401
 
     sessao = SessionLocal()
     try:
@@ -265,9 +284,12 @@ def test_primeira_ativacao_vincula_inquilino_sem_env_nem_cofre(
 
 @pytest.mark.usefixtures("_dois_inquilinos")
 def test_situacao_expoe_inquilino_instalado(client, monkeypatch):
-    """A tela de ativação usa esses campos para pré-preencher o CNPJ."""
-    monkeypatch.setattr(settings, "empresa_cnpj", CNPJ_A)
-    sit = client.get("/v1/licenca").json()["data"]
+    """AUD-03: dados do tenant só com sessão; a situação pública é mínima."""
+    token_a = _token_admin(client, monkeypatch, CNPJ_A, "senhaA123")
+    publica = client.get("/v1/licenca").json()["data"]
+    assert publica.get("empresa_cnpj") is None
+    assert publica.get("empresa_razao_social") is None
+    sit = client.get("/v1/licenca", headers=auth(client, token_a)).json()["data"]
     assert sit["empresa_cnpj"] == CNPJ_A
     assert sit["empresa_razao_social"]  # fallback "Gráfica <CNPJ>" do bootstrap
 

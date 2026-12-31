@@ -592,7 +592,10 @@ def test_quadro_completo_traz_listas_e_cartoes(client, admin_token):
     assert data["filial_id"] == 1
     assert data["nome"] == "Projetos"
     assert isinstance(data["listas"], list)
-    assert len(data["listas"]) == 5  # 5 listas seed
+    # 5 listas seed (outros testes da suíte criam listas no mesmo quadro)
+    nomes = {lista["nome"] for lista in data["listas"]}
+    assert {"Orçamento", "Aguardando", "Em produção", "Pronta", "Entregue"} <= nomes
+    assert len(data["listas"]) >= 5
     assert isinstance(data["cartoes"], list)
     assert any(c["titulo"] == "Teste quadro completo" for c in data["cartoes"])
 
@@ -620,11 +623,12 @@ def test_quadro_completo_respeita_visibilidade(client, admin_token):
         json={"versao": cartao["versao"], "usuario_id": id_b},
     )
 
-    # A (criador) vê
+    # A (não membro; quem criou foi o admin) não vê — PV2 restringe aos
+    # membros e à gestão.
     resp_a = client.get("/v1/projetos/quadro-completo", headers=auth(client, token_a))
     assert resp_a.status_code == 200
     cartoes_a = [c for c in resp_a.json()["data"]["cartoes"] if c["id"] == cartao["id"]]
-    assert len(cartoes_a) == 1
+    assert len(cartoes_a) == 0
 
     # B (membro) vê
     resp_b = client.get("/v1/projetos/quadro-completo", headers=auth(client, token_b))
