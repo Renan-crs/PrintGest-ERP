@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.tls_local import ip_lan
 from app.models.plataforma import LicencaEvento
-from app.services import licensa_service, tenants
+from app.services import backup_service, licensa_service, tenants
 
 _PADRAO_SEGREDO = re.compile(
     r"(client_secret|token|codigo|chave|authorization|senha|password|secret)",
@@ -178,6 +178,8 @@ def diagnosticar(db: Session) -> dict:
             }
             for e in eventos(db, limit=20)
         ],
+        # AUD-04: backup/disco no painel de saúde (sem caminho nem segredo).
+        **backup_service.status_geral(db),
         # Prova explícita de que nada é exposto (teste automatizado T-23).
         "segredos_mascarados": True,
     }

@@ -136,6 +136,10 @@ _CAMINHOS_PERMITIDOS = (
     # Simulador de preço: cálculo puro, não grava nada (guia de variações §11.9).
     "/v1/variacoes/preco/simular",
     "/v1/licenca",
+    # RF-BK-05 (AUD-04): backup em QUALQUER estado de licença — executar e
+    # rotacionar seguem livres no modo leitura; configurar/termo, não.
+    "/v1/plataforma/backup/executar",
+    "/v1/plataforma/backup/rotacionar",
     "/health",
     "/docs",
     "/redoc",
@@ -381,6 +385,35 @@ async def _loop_banco() -> None:
             logger.warning("Banco indisponível (sem internet?) — modo degradado ativo.")
 
 
+async def _loop_backup_agendado() -> None:
+    """AUD-04: backup diário no horário configurado por filial (RF-BK).
+
+    Checa a cada minuto em thread (pg_dump bloqueante não trava o event
+    loop); falha loga e tenta no próximo ciclo com espaçamento — nunca
+    derruba o servidor. Roda também em modo leitura (RF-BK-05).
+    """
+    from app.db import SessionLocal
+    from app.services import backup_service
+
+    await asyncio.sleep(30)  # dá tempo ao bootstrap/migrations
+    while True:
+        try:
+
+            def _ciclo() -> None:
+                db = SessionLocal()
+                try:
+                    backup_service.executar_agendados(db)
+                finally:
+                    db.close()
+
+            await asyncio.to_thread(_ciclo)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Falha no agendador de backup")
+        await asyncio.sleep(max(10, settings.backup_intervalo_segundos))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # P17: falha cedo quando defaults de desenvolvimento estão ativos em produção.
@@ -416,7 +449,17 @@ async def lifespan(_: FastAPI):
     tarefa_fechamento = asyncio.create_task(_loop_fechamento_automatico_caixa())
     # PRD v3.3: Sync Agent — esvazia o outbox para o Neon em background.
     tarefa_sync = asyncio.create_task(_loop_sync_agent())
+    # AUD-04: backup agendado (desligado na suíte: os testes chamam o ciclo
+    # direto; em produção é o default seguro ligado).
+    tarefa_backup = (
+        asyncio.create_task(_loop_backup_agendado())
+        if settings.backup_agendador_habilitado
+        and settings.env.strip().lower() != "test"
+        else None
+    )
     yield
+    if tarefa_backup is not None:
+        tarefa_backup.cancel()
     tarefa_sync.cancel()
     tarefa_fechamento.cancel()
     tarefa_renovacao.cancel()
@@ -649,12 +692,19 @@ def health():
                 "api_version": "v1",
             },
         )
+    from pathlib import Path
+
+    from app.services import backup_service
+
     dados = {
         "status": "ok",
         "banco_disponivel": True,
         "service": settings.app_name,
         "version": settings.version,
         "api_version": "v1",
+        # AUD-04/RF-DB: só o nível do disco (sem caminho nem tamanhos no
+        # endpoint público); detalhe fica no diagnóstico autenticado.
+        "disco_nivel": backup_service.estado_disco(Path.cwd())["nivel"],
     }
     if settings.tls_habilitado:
         from app.core.tls_local import garantir_certificado

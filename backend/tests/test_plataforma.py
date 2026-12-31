@@ -260,12 +260,28 @@ def test_backup_termo_antes_do_espelho_e_dumps(
     chamadas = {}
 
     def _run(cmd, **kwargs):
+        if "pg_restore" in cmd[0]:  # AUD-04: validação pg_restore --list
+            proc = Proc()
+            proc.stdout = "1; TOC"
+            return proc
         chamadas["cmd"] = cmd
         Path = __import__("pathlib").Path
         Path(cmd[cmd.index("-f") + 1]).write_bytes(b"dump")
         return Proc()
 
     monkeypatch.setattr(backup_service.subprocess, "run", _run)
+    # AUD-04: tmp_path pode viver num volume <2GB (tmpfs) e o bloqueio de
+    # disco barraria o backup; limiares têm teste próprio em test_aud04.
+    monkeypatch.setattr(
+        backup_service,
+        "estado_disco",
+        lambda caminho: {
+            "total_bytes": 100 * 1024**3,
+            "livre_bytes": 50 * 1024**3,
+            "percentual_livre": 50.0,
+            "nivel": "ok",
+        },
+    )
     resultado = client.post("/v1/plataforma/backup/executar", headers=h).json()["data"]
     assert resultado["ok"] is True and resultado["tamanho"] == 4
     assert chamadas["cmd"][0].endswith("pg_dump.exe")
