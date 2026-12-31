@@ -1,6 +1,6 @@
 [project]
 name = "printgest-desktop"
-version = "0.6.43"
+version = "0.6.44"
 description = "PrintGest ERP Desktop (PySide6)"
 requires-python = ">=3.11"
 

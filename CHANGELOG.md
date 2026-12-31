@@ -9,6 +9,48 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.44] - 2026-12-31 — Backup agendado, validado e em qualquer licença (AUD-04)
+
+### Corrigido
+
+- **AUD-04 (#4) — backup deixou de depender de clique**: loop do servidor
+  executa o backup diário no horário configurado por filial (padrão 02:00
+  local, retenção 14 dias, semeado automaticamente na matriz quando não há
+  config), uma vez por dia, com catch-up se o servidor subir depois do
+  horário e nova tentativa espaçada (30 min) após falha — falha de backup
+  nunca derruba o servidor. A rotação por retenção roda junto do backup.
+  Opt-out consciente: `PRINTGEST_BACKUP_AGENDADOR_HABILITADO=false`.
+- **RF-BK-05**: `POST /v1/plataforma/backup/executar` e `/rotacionar` seguem
+  liberados em modo leitura/revogada; configurar backup e termo continuam
+  bloqueados (423) como qualquer escrita.
+- **Integridade**: após o `pg_dump -Fc`, o dump é validado com
+  `pg_restore --list`; reprovado não conta como backup válido (arquivo
+  renomeado `.dump.invalido` para suporte) e, sem `pg_restore` no servidor,
+  o resultado sai sinalizado como não validado.
+- **Destino/contingência (RF-BK-06/07)**: configurar destino exige existir
+  e aceitar escrita; destino configurado (ex.: rede) indisponível, sem
+  escrita ou sem espaço na hora do backup cai para a contingência local com
+  log e aviso no resultado — a pasta de rede não é recriada em silêncio.
+- **Disco (RF-DB-06..10) e alertas (RF-BK-14)**: status do backup expõe
+  último backup válido, idade e alerta (>24h alerta, >72h ou nunca
+  crítico) e o nível do disco do destino (alerta ≤20% ou <10GB, crítico
+  ≤10% ou <5GB, bloqueio do backup <2GB livres); o diagnóstico autenticado
+  carrega o mesmo resumo e o `/health` público só o nível do disco.
+- **Proteção do dump**: arquivo com permissão 600 e diretório padrão 700
+  onde a plataforma permite (POSIX); no Windows vale a ACL do instalador no
+  diretório padrão. Não há criptografia do dump nesta versão — destino sob
+  controle do operador continua sendo a proteção principal.
+
+### Testes
+
+- Novos testes em `backend/tests/test_aud04_backup.py` (limiares de disco,
+  alertas 24/72h, agendador no horário/uma vez ao dia/catch-up/retry,
+  contingência local, reprovação no `pg_restore --list`, backup sem
+  validação sinalizado, bloqueio por espaço e backup liberado em modo
+  leitura com o resto ainda em 423).
+
+---
+
 ## [0.6.43] - 2026-12-30 — Licenciamento sem confiança cega no estado local (AUD-02)
 
 ### Corrigido

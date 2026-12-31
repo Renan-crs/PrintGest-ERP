@@ -112,6 +112,15 @@ class ServidorDiagnosticoOut(BaseModel):
     banco_host: str | None = None
 
 
+class DiscoOut(BaseModel):
+    total_bytes: int | None = None
+    livre_bytes: int | None = None
+    percentual_livre: float | None = None
+    # ok | alerta (<=20% ou <10GB) | critico (<=10% ou <5GB) |
+    # bloqueio (<2GB) | desconhecido
+    nivel: str = "desconhecido"
+
+
 class DiagnosticoOut(BaseModel):
     estado: str
     modo_leitura: bool
@@ -138,6 +147,10 @@ class DiagnosticoOut(BaseModel):
     servidor: ServidorDiagnosticoOut | None = None
     correlation_ids: list[str] = Field(default_factory=list)
     eventos: list[LicencaEventoOut] = Field(default_factory=list)
+    # AUD-04: alerta de backup (RF-BK-14) e disco (RF-DB-06..10), sem segredo.
+    alerta_backup: str = "critico"
+    idade_ultimo_backup_horas: float | None = None
+    disco: DiscoOut | None = None
     # Nunca preenchido com valor real (RF-DG-02 / RF-SG-04).
     segredos_mascarados: bool = True
 
@@ -146,17 +159,22 @@ class DiagnosticoOut(BaseModel):
 
 
 class BackupConfigOut(ORMModel):
-    id: int
-    filial_id: int
-    horario: str
-    retencao_dias: int
+    id: int | None = None
+    filial_id: int | None = None
+    horario: str = "02:00"
+    retencao_dias: int = 14
     destino: str | None = None
-    neon_espelho: bool
+    neon_espelho: bool = False
     ultimo_backup_em: datetime | None = None
     ultimo_backup_ok: bool | None = None
     ultimo_backup_tamanho: int | None = None
     ultimo_envio_neon_em: datetime | None = None
     ultimo_envio_neon_ok: bool | None = None
+    # AUD-04: status/alertas (RF-BK-14) e disco do destino (RF-DB-06..10)
+    ultimo_backup_valido_em: datetime | None = None
+    idade_ultimo_backup_horas: float | None = None
+    alerta_backup: str = "critico"  # ok | alerta (>24h) | critico (>72h/nunca)
+    disco: DiscoOut | None = None
 
 
 class BackupConfigIn(BaseModel):
@@ -172,6 +190,9 @@ class BackupResultado(BaseModel):
     tamanho: int | None = None
     mensagem: str
     executado_em: datetime
+    aviso: str | None = None
+    contingencia: bool = False
+    validado: bool = False
 
 
 class SyncConfigIn(BaseModel):
