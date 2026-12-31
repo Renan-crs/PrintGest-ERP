@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from app.core.fuso import hoje_local
 from app.models.enums import FormaPagamento, StatusVenda
 from app.schemas.common import ORMModel
 from app.schemas.precificacao import RegraPrecoIn
@@ -51,7 +52,9 @@ class VendaCreate(BaseModel):
     # Nome informado no PDV para cliente não cadastrado (consumidor identificado).
     cliente_nome_avulso: str | None = Field(default=None, max_length=160)
     vendedor_id: int | None = None
-    data_venda: date = Field(default_factory=date.today)
+    # Dia LOCAL da gráfica (fuso), não o do servidor: em UTC a venda da
+    # noite caía no dia seguinte e sumia do "vendas de hoje" do dashboard.
+    data_venda: date = Field(default_factory=hoje_local)
     desconto: Decimal = Field(default=Decimal(0), ge=0)
     forma_pagamento: FormaPagamento
     parcelas: int = Field(default=1, ge=1)

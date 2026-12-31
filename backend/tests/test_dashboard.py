@@ -14,6 +14,7 @@ import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
+from app.core.fuso import hoje_local
 from app.models.enums import NivelAcesso
 from tests.conftest import arte_aprovada, auth
 
@@ -176,7 +177,7 @@ def _criar_usuario(client, admin_token, nivel: NivelAcesso):
 
 
 def test_resumo_dashboard_admin_agrega_dados_reais(client, admin_token, caixa_admin):
-    hoje = date.today()
+    hoje = hoje_local()
     base = _resumo(client, admin_token)
     cliente = _criar_cliente(client, admin_token)
     _criar_venda(client, admin_token)

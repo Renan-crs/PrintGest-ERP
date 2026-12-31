@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS consolidado.mestre (
 ALTER TABLE consolidado.mestre ADD COLUMN IF NOT EXISTS empresa_id bigint;
 ALTER TABLE consolidado.mestre ADD COLUMN IF NOT EXISTS filial_id bigint;
 
+-- O trigger abaixo lê NEW.empresa_id: garante a coluna mesmo se este
+-- script rodar num consolidado antigo (sem o ALTER do consolidacao_neon.sql).
+ALTER TABLE consolidado.evento_sync ADD COLUMN IF NOT EXISTS empresa_id bigint;
+
 -- A cada evento enviado, atualiza o mestre se a versão for maior
 -- (a filial aplica por `versao`, RF-SY-05).
 CREATE OR REPLACE FUNCTION consolidado.aplicar_mestre() RETURNS trigger AS $$

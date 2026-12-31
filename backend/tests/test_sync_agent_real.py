@@ -141,9 +141,10 @@ def test_envio_real_e_ciclo_completo(consolidado):
         )
         assert produto is not None and produto.nome == "Produto do ciclo"
 
-        # Outbox esvaziado e reenvio não duplica.
-        _, total = filial_service.eventos(db, filial_id=1, pendentes=True)
-        assert total == 0
+        # O evento deste teste saiu do outbox (outros testes da suíte
+        # compartilham a filial 1 e podem deixar pendentes próprios).
+        db.refresh(ev)
+        assert ev.enviado_em is not None
     finally:
         db.close()
         limpeza = SessionLocal()
