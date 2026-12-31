@@ -9,14 +9,17 @@ exigir uma segunda credencial nem amarrar o segredo ao perfil do usuário que
 ativou (o Local API Service pode rodar como serviço, com outra conta).
 
 - `proteger(texto)` → `"dpapi:v1:<base64>"`.
-- `revelar(valor)` → volta ao texto; valores **sem** o prefixo (linhas gravadas
-  antes do cofre) são devolvidos como estão; blob ilegível (banco copiado para
-  outra máquina) devolve `""`, o que força nova ativação em vez de enviar lixo
-  ao RedGest.
+- `revelar(valor)` → volta ao texto; blob ilegível (banco copiado para outra
+  máquina) devolve `""`, o que força nova ativação em vez de enviar lixo ao
+  RedGest.
 
-Fora do Windows o DPAPI não existe: `proteger` grava em texto puro e registra um
-aviso (o Local API Service só roda em Windows em produção). `PRINTGEST_COFRE=nenhum`
-desliga o cofre explicitamente.
+AUD-02 (fail-closed): fora de dev/test explícito, texto puro **não** é aceito
+em nenhuma direção — `proteger` levanta `CofreIndisponivel` se o DPAPI não
+estiver disponível (ou `PRINTGEST_COFRE=nenhum`), em vez de gravar o segredo
+em claro com um aviso; e `revelar` devolve `""` para valores sem o prefixo
+`dpapi:v1:` (linha legada ou plantada no banco não vira credencial válida —
+a instalação reativa a licença). Em dev/test o texto puro continua aceito,
+porque a suíte e o desenvolvimento rodam fora do Windows.
 """
 
 from __future__ import annotations
@@ -31,6 +34,17 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 PREFIXO = "dpapi:v1:"
+
+
+class CofreIndisponivel(RuntimeError):
+    """Cofre do SO indisponível fora de dev/test: recusar, nunca texto puro."""
+
+
+def _texto_puro_permitido() -> bool:
+    """Texto puro só em dev/test explícito (AUD-02)."""
+    return settings.ambiente_desenvolvimento
+
+
 # CRYPTPROTECT_LOCAL_MACHINE: o blob vale para a máquina, não para o usuário.
 _ESCOPO_MAQUINA = 0x04
 _DESCRICAO = "printgest-licenca"
@@ -101,18 +115,29 @@ def _executar(dados: bytes, *, proteger_dados: bool) -> bytes | None:
 
 
 def proteger(texto: str) -> str:
-    """Guarda o segredo no cofre; devolve o valor pronto para o banco."""
+    """Guarda o segredo no cofre; devolve o valor pronto para o banco.
+
+    Fora de dev/test, sem DPAPI utilizável levanta `CofreIndisponivel` —
+    gravar em texto puro degradando em silêncio era o bypass da AUD-02.
+    """
     if not texto:
         return ""
     if not disponivel():
-        if (settings.cofre or "").lower() == "dpapi":
-            logger.warning(
-                "Cofre do SO indisponível: a chave da licença será gravada em texto puro."
-            )
-        return texto
+        if _texto_puro_permitido():
+            return texto
+        raise CofreIndisponivel(
+            "Cofre do sistema operacional (DPAPI) indisponível nesta "
+            "instalação: o segredo NÃO será gravado em texto puro. "
+            "Verifique PRINTGEST_COFRE=dpapi e se o serviço roda no Windows."
+        )
     cifrado = _executar(texto.encode("utf-8"), proteger_dados=True)
     if not cifrado:
-        return texto
+        if _texto_puro_permitido():
+            return texto
+        raise CofreIndisponivel(
+            "O DPAPI falhou ao proteger o segredo: ele NÃO será gravado em "
+            "texto puro. Verifique o serviço no Windows e tente novamente."
+        )
     return PREFIXO + base64.b64encode(cifrado).decode("ascii")
 
 
@@ -121,8 +146,17 @@ def revelar(valor: str | None) -> str:
     if not valor:
         return ""
     if not valor.startswith(PREFIXO):
-        # Linha gravada antes do cofre (ou cofre desligado): já é texto puro.
-        return valor
+        if _texto_puro_permitido():
+            # Dev/test sem DPAPI: o valor guardado já é texto puro.
+            return valor
+        # AUD-02: linha legada em texto puro ou valor plantado direto no
+        # banco não é credencial válida em produção — força reativação em
+        # vez de aceitar a "chave" escrita por quem tem escrita no banco.
+        logger.error(
+            "Segredo de licença sem o prefixo do cofre recusado fora de "
+            "dev/test (texto puro não é aceito); reative a licença."
+        )
+        return ""
     if _cript32() is None:
         return ""
     try:

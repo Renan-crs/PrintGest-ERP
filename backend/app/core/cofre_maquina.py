@@ -81,7 +81,10 @@ def guardar(dados: dict) -> None:
         temporario = arquivo.with_name(f"{arquivo.name}.tmp")
         temporario.write_text(texto, encoding="utf-8")
         os.replace(temporario, arquivo)
-    except OSError as exc:
+    except (OSError, cofre.CofreIndisponivel) as exc:
+        # AUD-02: sem DPAPI fora de dev/test o cofre recusa texto puro; a
+        # cópia de recuperação é best-effort e não pode derrubar a ativação
+        # (a linha do banco, cifrada, é a fonte de verdade).
         logger.warning(
             "Não foi possível gravar o cofre local da licença (%s): %s", arquivo, exc
         )

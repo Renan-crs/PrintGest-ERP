@@ -104,7 +104,7 @@ _MSG_CHAVE_DESCONHECIDA = (
 # exibidas como motivo da licença; erros transitórios de rede ficam de fora.
 _BLOQUEIO_ESPECIFICO = "[RedGest]"
 
-ESTADO: dict[str, bool] = {"modo_leitura": not settings.licenca_desabilitada}
+ESTADO: dict[str, bool] = {"modo_leitura": not settings.licenca_desabilitada_efetiva}
 
 # Última renovação manual (endpoint público): janela anti-martelamento.
 _ULTIMA_RENOVACAO_MANUAL_EM: dt.datetime | None = None
@@ -117,7 +117,13 @@ MODULOS_HABILITADOS: set[str] = set()
 
 
 def _desabilitada() -> bool:
-    return settings.licenca_desabilitada
+    """Bypass de dev válido só em dev/test explícito (AUD-02).
+
+    Em `producao`/`local` a flag do `.env` é ignorada (com log de erro na
+    subida, em `Settings.validar_producao`): o pacote do cliente não tem
+    um interruptor que desligue o licenciamento.
+    """
+    return settings.licenca_desabilitada_efetiva
 
 
 def contrato_b() -> bool:
@@ -131,6 +137,88 @@ def contrato_b() -> bool:
 
 def _agora() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
+
+
+# ------------------------------------------------------- guarda de relógio
+# RF-RN-07/AUD-02: voltar o relógio local não pode prolongar a licença. O
+# maior instante já observado fica persistido em
+# `entitlements["ultimo_instante_visto"]` (sem migration nova) e também em
+# memória, para valer dentro do processo antes da próxima persistência.
+_ULTIMO_INSTANTE_VISTO: dt.datetime | None = None
+_CHAVE_ULTIMO_INSTANTE = "ultimo_instante_visto"
+
+
+def _instante_guardado(lic: Licenca | None) -> dt.datetime | None:
+    entitlements = getattr(lic, "entitlements", None)
+    if not isinstance(entitlements, dict):
+        return None
+    try:
+        return _parse_dt(entitlements.get(_CHAVE_ULTIMO_INSTANTE))
+    except (ValueError, TypeError):
+        return None
+
+
+def _agora_efetivo(lic: Licenca | None) -> dt.datetime:
+    """Instante do cálculo de estado, protegido contra retrocesso (RF-RN-07).
+
+    Retrocesso de até `licenca_relogio_tolerancia_minutos` (10 min, limiar do
+    RF-RN-06) é ajuste de NTP e é ignorado. Acima disso, o cálculo usa o
+    último instante já visto — a licença pode cair em tolerância/leitura
+    como cairia sem a volta do relógio — e o fato vai para o log. O instante
+    guardado só avança; nunca é reescrito para trás.
+    """
+    global _ULTIMO_INSTANTE_VISTO
+    agora = _agora()
+    guardado = _instante_guardado(lic)
+    if guardado is not None and (
+        _ULTIMO_INSTANTE_VISTO is None or guardado > _ULTIMO_INSTANTE_VISTO
+    ):
+        _ULTIMO_INSTANTE_VISTO = guardado
+    if _ULTIMO_INSTANTE_VISTO is None or agora >= _ULTIMO_INSTANTE_VISTO:
+        _ULTIMO_INSTANTE_VISTO = agora
+        return agora
+    retrocesso = _ULTIMO_INSTANTE_VISTO - agora
+    tolerancia = dt.timedelta(minutes=settings.licenca_relogio_tolerancia_minutos)
+    if retrocesso <= tolerancia:
+        return agora
+    logger.error(
+        "Relógio local retrocedeu %s (último instante visto: %s); o estado "
+        "da licença será calculado pelo último instante visto (RF-RN-07). "
+        "Corrija o relógio da máquina servidora.",
+        retrocesso,
+        _ULTIMO_INSTANTE_VISTO.isoformat(),
+    )
+    return _ULTIMO_INSTANTE_VISTO
+
+
+def _registrar_instante_visto(db: Session, lic: Licenca | None) -> None:
+    """Persiste o maior instante visto (throttle de 5 min entre gravações)."""
+    if lic is None:
+        return
+    agora = _agora()
+    guardado = _instante_guardado(lic)
+    if guardado is not None and agora - guardado < dt.timedelta(minutes=5):
+        return
+    if guardado is not None and agora <= guardado:
+        return  # relógio atrás do guardado: nunca reescreve para trás
+    entitlements = dict(lic.entitlements or {})
+    entitlements[_CHAVE_ULTIMO_INSTANTE] = agora.isoformat()
+    lic.entitlements = entitlements
+    db.commit()
+
+
+def _proteger_segredo(texto: str) -> str:
+    """Cifra segredo da licença; sem cofre fora de dev/test, erro visível.
+
+    Traduz `cofre.CofreIndisponivel` para 503 acionável em vez de gravar em
+    texto puro (AUD-02) ou estourar um 500 genérico na ativação.
+    """
+    try:
+        return cofre.proteger(texto)
+    except cofre.CofreIndisponivel as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
 
 
 def _base_redgest() -> str:
@@ -503,13 +591,31 @@ def _janela_tolerancia(expira_em: dt.datetime) -> dt.datetime:
     return expira_em + dt.timedelta(hours=settings.licenca_tolerancia_horas)
 
 
+def _limite_vigencia_local(lic: Licenca) -> dt.datetime | None:
+    """Teto local quando não há `expira_em` (AUD-02).
+
+    Licença vitalícia (Contrato C) e resposta sem vigência (Contrato B) não
+    são "ativas para sempre" a partir da linha local: valem até a última
+    validação online + `licenca_vigencia_local_max_dias`. Online, a
+    revalidação periódica renova `ultima_validacao` e a vitalícia segue
+    ativa; sem contato (ou linha plantada sem validação), o teto vence.
+    Sem `ultima_validacao` não há confiança local nenhuma: `None`.
+    """
+    if lic.ultima_validacao is None:
+        return None
+    return lic.ultima_validacao + dt.timedelta(
+        days=settings.licenca_vigencia_local_max_dias
+    )
+
+
 def _tolerancia_expira_em(lic: Licenca) -> dt.datetime | None:
     """Tolerância efetiva: a coluna, ou derivada da vigência (bases anteriores)."""
     if lic.tolerancia_expira_em is not None:
         return lic.tolerancia_expira_em
-    if lic.expira_em is None:
-        return None
-    return _janela_tolerancia(lic.expira_em)
+    if lic.expira_em is not None:
+        return _janela_tolerancia(lic.expira_em)
+    limite = _limite_vigencia_local(lic)
+    return _janela_tolerancia(limite) if limite is not None else None
 
 
 def _estado(lic: Licenca | None) -> str:
@@ -522,9 +628,22 @@ def _estado(lic: Licenca | None) -> str:
         return ESTADO_REVOGADA
     if lic.status in (STATUS_BLOQUEADA, STATUS_EXPIRADA):
         return ESTADO_LEITURA
-    agora = _agora()
-    if lic.expira_em is None or lic.expira_em > agora:
-        return ESTADO_ATIVA
+    agora = _agora_efetivo(lic)
+    if lic.expira_em is not None:
+        if lic.expira_em > agora:
+            return ESTADO_ATIVA
+    else:
+        # Sem vigência do servidor (vitalícia/sem data): teto de confiança
+        # local a partir da última validação (AUD-02) — nunca eterno. A
+        # tolerância gravada (grace do Contrato B) também limita: vale o
+        # menor dos dois tetos.
+        limite = _limite_vigencia_local(lic)
+        if limite is None:
+            return ESTADO_LEITURA
+        if lic.tolerancia_expira_em is not None:
+            limite = min(limite, lic.tolerancia_expira_em)
+        if limite > agora:
+            return ESTADO_ATIVA
     tolerancia = _tolerancia_expira_em(lic)
     if tolerancia is not None and tolerancia > agora:
         return ESTADO_TOLERANCIA
@@ -612,6 +731,7 @@ def _mascarar(chave: str | None) -> str | None:
 
 def situacao(db: Session) -> dict:
     lic = _licenca_local(db)
+    _registrar_instante_visto(db, lic)
     estado = _estado(lic)
     ESTADO["modo_leitura"] = _modo_leitura(estado)
     if _desabilitada():
@@ -646,6 +766,7 @@ def situacao_publica(db: Session) -> dict:
     estado — nunca o detalhe específico gravado em `ultimo_erro`.
     """
     lic = _licenca_local(db)
+    _registrar_instante_visto(db, lic)
     estado = _estado(lic)
     ESTADO["modo_leitura"] = _modo_leitura(estado)
     if _desabilitada():
@@ -711,7 +832,7 @@ def _persistir_ok(db: Session, *, chave: str, fingerprint: str, dados: dict) -> 
         lic = Licenca(empresa_id=_empresa_tenant_id(db))
         db.add(lic)
     # Doc §9.4: a chave de ativação vai para o cofre do SO, nunca em texto puro.
-    lic.chave_ativacao = cofre.proteger(chave)
+    lic.chave_ativacao = _proteger_segredo(chave)
     lic.maquina_fingerprint = fingerprint
     lic.sistema = settings.redgest_sistema
     lic.status = STATUS_ATIVA
@@ -723,11 +844,15 @@ def _persistir_ok(db: Session, *, chave: str, fingerprint: str, dados: dict) -> 
     lic.limite_ativacoes = int(limite) if limite is not None else None
     realizadas = dados.get("ativacoes_realizadas")
     lic.ativacoes_realizadas = int(realizadas) if realizadas is not None else None
+    # Preserva a guarda de relógio (RF-RN-07) ao substituir o entitlements.
+    instante_visto = _instante_guardado(lic)
     lic.entitlements = {
         "primeira_ativacao": bool(dados.get("primeira_ativacao")),
         "limite_ativacoes": lic.limite_ativacoes,
         "ativacoes_realizadas": lic.ativacoes_realizadas,
     }
+    if instante_visto is not None:
+        lic.entitlements[_CHAVE_ULTIMO_INSTANTE] = instante_visto.isoformat()
     # M0 (PRD v3.0 §2): os módulos do plano vêm do RedGest. O payload é
     # autoritativo — sem a lista, a chave não existe e o gating (quando armado)
     # não libera nenhum módulo.
@@ -996,7 +1121,7 @@ def _atraso_proximo_ciclo(falhas: int) -> int:
 def _precisa_revalidar(lic: Licenca) -> bool:
     if lic.ultima_validacao is None:
         return True
-    agora = _agora()
+    agora = _agora_efetivo(lic)
     intervalo = settings.licenca_revalidar_a_cada_segundos
     if _estado(lic) == ESTADO_TOLERANCIA:
         # Já vencida: tenta mais cedo para recuperar (ou confirmar) o estado.
@@ -1013,6 +1138,7 @@ def _tentativa_renovacao() -> bool:
     db = SessionLocal()
     try:
         lic = _licenca_local(db)
+        _registrar_instante_visto(db, lic)
         if not _chave_em_claro(lic):
             _recalcular_estado(lic)
             return False

@@ -557,7 +557,11 @@ async def controle_modo_leitura(request: Request, call_next):
         request.url.path
     ):
         return await call_next(request)
-    if not settings.licenca_desabilitada and licensa_service.ESTADO["modo_leitura"]:
+    # AUD-02: só o bypass efetivo (dev/test explícito) libera a escrita.
+    if (
+        not settings.licenca_desabilitada_efetiva
+        and licensa_service.ESTADO["modo_leitura"]
+    ):
         filial, usuario = _contexto_auditoria()
         logger.warning(
             "HTTP 423 %s %s | filial=%s usuario=%s motivo=modo_leitura "

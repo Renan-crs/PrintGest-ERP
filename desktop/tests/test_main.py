@@ -19,12 +19,26 @@ def _handler(request: httpx.Request) -> httpx.Response:
 def test_flag_env_parseia_booleanos(monkeypatch):
     from printgest import main as mod
 
+    # AUD-02: o bypass só existe em dev/test explícito.
+    monkeypatch.setenv("PRINTGEST_ENV", "dev")
     for ligado in ("true", "1", "yes", "on", "sim", "TRUE"):
         monkeypatch.setenv("PRINTGEST_LICENCA_DESABILITADA", ligado)
         assert mod._licenca_desabilitada() is True
     for desligado in ("false", "0", "no", "", "qualquer-coisa"):
         monkeypatch.setenv("PRINTGEST_LICENCA_DESABILITADA", desligado)
         assert mod._licenca_desabilitada() is False
+
+
+def test_flag_ignorada_fora_de_dev(monkeypatch):
+    """AUD-02: no pacote do cliente a flag não pula a etapa de licença."""
+    from printgest import main as mod
+
+    monkeypatch.setenv("PRINTGEST_LICENCA_DESABILITADA", "true")
+    for env in ("producao", "local", "", "qualquer-coisa"):
+        monkeypatch.setenv("PRINTGEST_ENV", env)
+        assert mod._licenca_desabilitada() is False
+    monkeypatch.delenv("PRINTGEST_ENV", raising=False)
+    assert mod._licenca_desabilitada() is False
 
 
 def test_pos_login_sem_licenca_abre_dashboard_direto(app, monkeypatch):

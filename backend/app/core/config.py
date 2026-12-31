@@ -1,9 +1,13 @@
+import logging
+
 from pydantic_settings import BaseSettings
+
+logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
     app_name: str = "PrintGest Local API Service"
-    version: str = "0.6.42"
+    version: str = "0.6.43"
     # Fail-closed (AUD-01): sem PRINTGEST_ENV explícito, a instalação é
     # tratada como produção — nunca como desenvolvimento. Dev/teste declaram
     # `PRINTGEST_ENV=dev|test` conscientemente (backend/.env.example, suíte).
@@ -116,7 +120,8 @@ class Settings(BaseSettings):
     # ou `.dev/postgres` quando rodando do repositório.
     pg_raiz: str = ""
     # Cofre do SO para a chave de ativação (§9.4): `dpapi` (Windows, escopo de
-    # máquina) ou `nenhum` (grava em texto puro — só para dev/diagnóstico).
+    # máquina) ou `nenhum` (texto puro — AUD-02: só é aceito em dev/test
+    # explícito; fora disso o cofre recusa gravar/ler em texto puro).
     cofre: str = "dpapi"
     # Cópia de recuperação do material de ativação (CNPJ, código e par M2M),
     # fora do banco, para sobreviver à reinstalação/recriação do banco na mesma
@@ -152,7 +157,23 @@ class Settings(BaseSettings):
     # Jitter (±%) aplicado ao backoff para espaçar clientes que caiam juntos
     # (§9.2: "backoff exponencial com jitter"). 0 desliga.
     licenca_backoff_jitter_percentual: int = 20
+    # Bypass de desenvolvimento (pula o licenciamento). AUD-02: só tem efeito
+    # com `PRINTGEST_ENV=dev|test` explícito — em `producao`/`local` (pacote do
+    # cliente) a flag é ignorada com log de erro, nunca desliga a licença.
+    # Leituras devem usar `licenca_desabilitada_efetiva`, não este campo cru.
     licenca_desabilitada: bool = False
+    # Teto de confiança local quando o RedGest não informa `expira_em`
+    # (licença vitalícia do Contrato C / resposta sem vigência no Contrato B):
+    # a instalação opera a partir da ÚLTIMA validação online por no máximo
+    # este prazo (+ tolerância) sem novo contato — nunca "ativa para sempre"
+    # a partir de uma linha local editada (AUD-02). Online, a revalidação
+    # periódica renova a janela e a vitalícia segue ativa normalmente.
+    licenca_vigencia_local_max_dias: int = 90
+    # Tolerância da guarda de relógio (RF-RN-07): retrocesso de até este
+    # limite é tratado como ajuste de NTP e ignorado; acima dele, o cálculo
+    # de estado usa o último instante já visto (o relógio voltado não
+    # prolonga a licença). 10 min é o limiar de alerta do PRD (RF-RN-06).
+    licenca_relogio_tolerancia_minutos: int = 10
 
     # ------------------------------------------------------------------ fiscal
     # O PrintGest NÃO emite NF-e/NFC-e/NFS-e diretamente: um gateway de terceiro
@@ -186,6 +207,16 @@ class Settings(BaseSettings):
     model_config = {"env_prefix": "PRINTGEST_", "env_file": ".env", "extra": "ignore"}
 
     @property
+    def ambiente_desenvolvimento(self) -> bool:
+        """`True` só em dev/test EXPLÍCITO — `local`/desconhecido é produção."""
+        return self.env.strip().lower() in {"dev", "test"}
+
+    @property
+    def licenca_desabilitada_efetiva(self) -> bool:
+        """Bypass de licença válido apenas em desenvolvimento (AUD-02)."""
+        return self.licenca_desabilitada and self.ambiente_desenvolvimento
+
+    @property
     def licenca_backoff(self) -> list[int]:
         """Backoff (segundos) entre tentativas após falhas consecutivas.
 
@@ -212,6 +243,16 @@ class Settings(BaseSettings):
           desconhecido de `env` também cai no guard.
         """
         env = self.env.strip().lower()
+        if self.licenca_desabilitada and not self.ambiente_desenvolvimento:
+            # Não recusa subir (instalação legítima com .env antigo não pode
+            # ficar fora do ar), mas a flag é IGNORADA: o licenciamento vale
+            # normalmente e o erro fica visível no log de subida (AUD-02).
+            logger.error(
+                "PRINTGEST_LICENCA_DESABILITADA=true ignorado fora de dev/test "
+                "(env=%s): o licenciamento permanece ativo. Remova a flag do "
+                ".env desta instalação.",
+                env,
+            )
         if (
             env != "test"
             and not self.admin_inicial_primeiro_acesso
@@ -223,7 +264,7 @@ class Settings(BaseSettings):
                 "ou ligue PRINTGEST_ADMIN_INICIAL_PRIMEIRO_ACESSO=true "
                 "(recomendado; o operador define a senha no primeiro acesso)."
             )
-        if env in {"dev", "test"}:
+        if self.ambiente_desenvolvimento:
             return
         if "printgest:printgest@" in self.database_url:
             raise RuntimeError(
