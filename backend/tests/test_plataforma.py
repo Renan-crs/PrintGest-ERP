@@ -284,7 +284,8 @@ def test_backup_termo_antes_do_espelho_e_dumps(
     )
     resultado = client.post("/v1/plataforma/backup/executar", headers=h).json()["data"]
     assert resultado["ok"] is True and resultado["tamanho"] == 4
-    assert chamadas["cmd"][0].endswith("pg_dump.exe")
+    # AUD-04: binário embarcado (.exe) ou do PATH (Linux/CI: pg_dump)
+    assert chamadas["cmd"][0].endswith(("pg_dump.exe", "pg_dump"))
     assert "shell" not in chamadas
 
     # Rejeita diretório inexistente

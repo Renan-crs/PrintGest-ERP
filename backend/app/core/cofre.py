@@ -105,13 +105,13 @@ def _executar(dados: bytes, *, proteger_dados: bool) -> bytes | None:
         logger.warning(
             "DPAPI falhou ao %s o segredo da licença (erro %s).",
             "proteger" if proteger_dados else "revelar",
-            ctypes.get_last_error(),
+            ctypes.get_last_error(),  # type: ignore[attr-defined]  # só Windows
         )
         return None
     try:
         return ctypes.string_at(saida.pbData, saida.cbData)
     finally:
-        ctypes.windll.kernel32.LocalFree(saida.pbData)
+        ctypes.windll.kernel32.LocalFree(saida.pbData)  # type: ignore[attr-defined]
 
 
 def proteger(texto: str) -> str:

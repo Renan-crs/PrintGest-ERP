@@ -338,7 +338,9 @@ def test_configurar_destino_sem_escrita_rejeita(
     destino = tmp_path / "backups"
     destino.mkdir()
     monkeypatch.setattr(
-        backup_service, "_problema_destino", lambda d, criar, exigir_espaco=True: "sem escrita (teste)"
+        backup_service,
+        "_problema_destino",
+        lambda d, criar, exigir_espaco=True: "sem escrita (teste)",
     )
     h = auth(client, admin_token)
     resp = client.put(
