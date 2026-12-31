@@ -86,7 +86,10 @@ CREATE POLICY conflito_tenant ON consolidado.cliente_conflito_resolucao
 
 -- Relatórios consolidados derivam dos eventos imutáveis (RF-SY-04).
 -- Cancelada (evento posterior com status CANCELADO) não conta nem soma.
-CREATE OR REPLACE VIEW consolidado.vw_vendas WITH (security_invoker = true) AS
+-- security_invoker (RLS do chamador) existe só no PG 15+; no PG 14 a
+-- opção é desconhecida e o script inteiro falha. Cria sem a opção e
+-- liga em seguida onde o servidor suporta (Neon/PG embarcado são 16+).
+CREATE OR REPLACE VIEW consolidado.vw_vendas AS
 SELECT
     e.filial_id,
     e.entidade_id,
@@ -104,3 +107,10 @@ WHERE e.entidade = 'venda_balcao'
         AND c.seq > e.seq
         AND c.payload->>'status' = 'CANCELADO'
   );
+
+DO $$
+BEGIN
+    IF current_setting('server_version_num')::int >= 150000 THEN
+        EXECUTE 'ALTER VIEW consolidado.vw_vendas SET (security_invoker = true)';
+    END IF;
+END $$;

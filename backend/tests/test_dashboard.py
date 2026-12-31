@@ -200,10 +200,12 @@ def test_resumo_dashboard_admin_agrega_dados_reais(client, admin_token, caixa_ad
     dados = _resumo(client, admin_token)
 
     assert dados["filial_nome"] == "Matriz"
-    assert dados["vendas_hoje_qtd"] == base["vendas_hoje_qtd"] + 1
+    # Definição única de venda: balcão OK + O.S. emitidas no dia. Este
+    # teste cria 1 venda de balcão (R$ 25) e 3 O.S. (R$ 50 cada) hoje.
+    assert dados["vendas_hoje_qtd"] == base["vendas_hoje_qtd"] + 4
     assert Decimal(dados["vendas_hoje_valor"]) == Decimal(
         base["vendas_hoje_valor"]
-    ) + Decimal("25.00")
+    ) + Decimal("175.00")
     # compare com ontem
     assert dados["vendas_ontem_qtd"] == base["vendas_ontem_qtd"] + 1
     assert Decimal(dados["vendas_ontem_valor"]) == Decimal(
@@ -240,7 +242,7 @@ def test_resumo_dashboard_admin_agrega_dados_reais(client, admin_token, caixa_ad
     assert len(dados["vendas_7_dias"]) == 7
     assert Decimal(dados["vendas_7_dias"][-1]["valor"]) == Decimal(
         base["vendas_7_dias"][-1]["valor"]
-    ) + Decimal("25.00")
+    ) + Decimal("175.00")
 
     previsto = dados["faturamento_previsto"]
     base_previsto = base["faturamento_previsto"]

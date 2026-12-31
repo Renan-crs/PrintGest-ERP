@@ -42,7 +42,13 @@ de cada tag está indicado para rastreabilidade.
   que criam filial de destino usavam `Empresa.first()` sem `ORDER BY`:
   após os testes multitenant criarem outras empresas, o Postgres devolvia
   uma empresa de outro inquilino e a transferência tomava 403 — ordenação
-  determinística pela empresa do bootstrap.
+  determinística pela empresa do bootstrap. Reproduzindo o CI fielmente
+  (Python 3.11, Postgres 14, UTC): `consolidacao_leitura.sql` usava
+  `security_invoker` (PG 15+) e falhava inteiro no PG 14 do CI — agora a
+  opção é ligada só onde o servidor suporta, preservando a RLS no Neon;
+  `data_emissao` da O.S. vinha de `current_date()` do banco (UTC) em vez
+  do dia local, e o teste do dashboard não contava as O.S. do dia na
+  definição única de venda.
 
 ### Testes
 
