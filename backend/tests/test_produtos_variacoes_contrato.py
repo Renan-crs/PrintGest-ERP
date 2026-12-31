@@ -482,7 +482,7 @@ def test_pai_de_outra_filial_e_rejeitado(client, admin_token):
 
     db = SessionLocal()
     try:
-        empresa = db.query(Empresa).first()
+        empresa = db.query(Empresa).order_by(Empresa.id).first()
         outra = Filial(empresa_id=empresa.id, nome=f"Filial {_u()}")
         db.add(outra)
         db.commit()

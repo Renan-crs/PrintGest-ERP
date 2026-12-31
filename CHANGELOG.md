@@ -38,7 +38,11 @@ de cada tag está indicado para rastreabilidade.
   lê; `data_venda`/`hoje` da listagem de O.S. usavam a data do servidor
   (UTC) em vez do dia local da gráfica. Na suíte, o keep-alive pingava o
   banco da instalação (não o de teste) e cascateava 503 após 120s —
-  desligado no `conftest`, com cobertura própria mantida.
+  desligado no `conftest`, com cobertura própria mantida. Helpers de teste
+  que criam filial de destino usavam `Empresa.first()` sem `ORDER BY`:
+  após os testes multitenant criarem outras empresas, o Postgres devolvia
+  uma empresa de outro inquilino e a transferência tomava 403 — ordenação
+  determinística pela empresa do bootstrap.
 
 ### Testes
 
