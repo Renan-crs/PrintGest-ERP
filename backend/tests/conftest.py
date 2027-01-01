@@ -67,7 +67,12 @@ _URL_CI = os.environ.get("DATABASE_URL", "").strip()
 if _URL_CI.startswith("postgresql"):
     if "://" not in _URL_CI:
         _URL_CI = "postgresql://" + _URL_CI
-    _BASE_CRUA = _URL_CI.rstrip("/")
+    # O workflow pode fornecer a URL com dialeto SQLAlchemy
+    # (`postgresql+psycopg://`); o psycopg.connect não aceita o `+psycopg`
+    # (ProgrammingError: missing "=" after ...). Normaliza para a crua.
+    _BASE_CRUA = _URL_CI.replace("postgresql+psycopg://", "postgresql://", 1).rstrip(
+        "/"
+    )
     _ADMIN_CRUA = None  # o banco do CI já existe
     TEST_DB_URL_CRUA = _BASE_CRUA
 else:
