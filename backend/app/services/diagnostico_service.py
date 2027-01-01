@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.tls_local import ip_lan
 from app.models.plataforma import LicencaEvento
-from app.services import backup_service, licensa_service, tenants
+from app.services import backup_service, filial_service, licensa_service, tenants
 
 _PADRAO_SEGREDO = re.compile(
     r"(client_secret|token|codigo|chave|authorization|senha|password|secret)",
@@ -76,6 +76,16 @@ def eventos(db: Session, *, limit: int = 20) -> list[LicencaEvento]:
         .limit(limit)
         .all()
     )
+
+
+def _resumo_sync(db: Session) -> dict:
+    try:
+        filiais = tenants.filiais_do_tenant(db)
+        if not filiais:
+            return {}
+        return filial_service.defasagem(db, filial_id=filiais[0])
+    except Exception:  # noqa: BLE001 - diagnóstico nunca falha por isso
+        return {}
 
 
 def diagnosticar(db: Session) -> dict:
@@ -180,6 +190,8 @@ def diagnosticar(db: Session) -> dict:
         ],
         # AUD-04: backup/disco no painel de saúde (sem caminho nem segredo).
         **backup_service.status_geral(db),
+        # AUD-05: sync agregado da filial de gravação (sem payload).
+        "sync": _resumo_sync(db),
         # Prova explícita de que nada é exposto (teste automatizado T-23).
         "segredos_mascarados": True,
     }

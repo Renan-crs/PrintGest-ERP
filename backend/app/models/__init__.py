@@ -55,6 +55,8 @@ from app.models.plataforma import (
     Estacao,
     EventoSync,
     LicencaEvento,
+    SyncDeadLetter,
+    SyncEstadoFilial,
     TermoBackup,
 )
 from app.models.precificacao import RegraPreco, TabelaPreco
@@ -112,7 +114,9 @@ __all__ = [
     "StatusOs",
     "StatusPedido",
     "StatusVenda",
+    "SyncDeadLetter",
     "SyncEstado",
+    "SyncEstadoFilial",
     "TabelaPreco",
     "TermoBackup",
     "TipoLista",

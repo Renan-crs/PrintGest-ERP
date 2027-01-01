@@ -22,6 +22,8 @@ from app.schemas.plataforma import (
     FilialUpdate,
     SyncConfigIn,
     SyncConfigOut,
+    SyncDeadLetterOut,
+    SyncReplayIn,
     SyncStatusOut,
     TermoBackupIn,
     TermoBackupOut,
@@ -190,6 +192,71 @@ def status_sync_neon(db: DbDep, filial: FilialDep, _=admin):
 @router.post("/sync/executar", response_model=ItemResponse[dict])
 def executar_sync(db: DbDep, filial: FilialDep, _=admin):
     return ItemResponse(data=sync_service.sincronizar(db, filial_id=filial))
+
+
+# AUD-05: DLQ operacional + replay. Leitura é GET (liberada em modo
+# leitura); reprocessar/replay são escrita e seguem o guard 423 padrão —
+# só o backup tem exceção de licença (RF-BK-05), sync não.
+@router.get("/sync/dlq", response_model=ListaResponse[SyncDeadLetterOut])
+def listar_dlq_sync(
+    db: DbDep,
+    filial: FilialDep,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _=admin,
+):
+    linhas, total = sync_service.listar_dlq(
+        db, filial_id=filial, limit=limit, offset=offset
+    )
+    return ListaResponse(
+        data=linhas, meta=MetaPaginacao(total=total, limit=limit, offset=offset)
+    )
+
+
+@router.get("/sync/dlq/exportar", response_model=ListaResponse[SyncDeadLetterOut])
+def exportar_dlq_sync(
+    db: DbDep,
+    filial: FilialDep,
+    limit: int = Query(default=200, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    _=admin,
+):
+    linhas, total = sync_service.listar_dlq(
+        db, filial_id=filial, limit=limit, offset=offset
+    )
+    return ListaResponse(
+        data=linhas, meta=MetaPaginacao(total=total, limit=limit, offset=offset)
+    )
+
+
+@router.post("/sync/dlq/{item_id}/reprocessar", response_model=ItemResponse[dict])
+def reprocessar_dlq_sync(
+    item_id: int, db: DbDep, filial: FilialDep, usuario: UsuarioDep, _=admin
+):
+    return ItemResponse(
+        data=sync_service.reprocessar_dlq(
+            db, filial_id=filial, dlq_id=item_id, usuario_id=usuario.id
+        )
+    )
+
+
+@router.post("/sync/replay", response_model=ItemResponse[dict])
+def replay_sync(
+    payload: SyncReplayIn,
+    db: DbDep,
+    filial: FilialDep,
+    usuario: UsuarioDep,
+    _=admin,
+):
+    return ItemResponse(
+        data=sync_service.replay_intervalo(
+            db,
+            filial_id=filial,
+            seq_inicio=payload.seq_inicio,
+            seq_fim=payload.seq_fim,
+            usuario_id=usuario.id,
+        )
+    )
 
 
 # ------------------------------------------------------------- consolidação

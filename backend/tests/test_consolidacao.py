@@ -10,7 +10,7 @@ from app.db import SessionLocal
 from app.models.cadastros import Cliente, Produto
 from app.models.consolidacao import SyncEstado
 from app.models.core import Empresa, Filial
-from app.models.plataforma import EventoSync
+from app.models.plataforma import EventoSync, SyncDeadLetter, SyncEstadoFilial
 from app.services import consolidacao_service, filial_service
 from tests.conftest import auth
 
@@ -27,7 +27,11 @@ def _limpar(client, tmp_path, monkeypatch):
     db = SessionLocal()
     try:
         db.query(SyncEstado).delete()
+        db.query(SyncDeadLetter).delete()
         db.query(EventoSync).delete()
+        # AUD-05: contador de seq também zera, senão o seq continua de
+        # onde o teste anterior parou.
+        db.query(SyncEstadoFilial).delete()
         db.commit()
     finally:
         db.close()

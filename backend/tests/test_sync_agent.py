@@ -10,7 +10,7 @@ import pytest
 from app.core import cofre_sync
 from app.core.config import settings
 from app.db import SessionLocal
-from app.models.plataforma import EventoSync
+from app.models.plataforma import EventoSync, SyncDeadLetter, SyncEstadoFilial
 from app.services import filial_service, sync_service
 from tests.conftest import auth
 
@@ -26,7 +26,9 @@ def _limpar(client, tmp_path, monkeypatch):
     cofre_sync.limpar()
     db = SessionLocal()
     try:
+        db.query(SyncDeadLetter).delete()
         db.query(EventoSync).delete()
+        db.query(SyncEstadoFilial).delete()
         db.commit()
     finally:
         db.close()
@@ -102,18 +104,26 @@ def test_envia_lote_com_rls_e_marca_enviados(client, admin_token):
 
     conn = _Conexao()
     resultado = sync_service.sincronizar(db, filial_id=FILIAL, conexao=conn)
-    assert resultado == {"ok": True, "motivo": "ok", "enviados": 3}
+    assert resultado == {
+        "ok": True,
+        "motivo": "ok",
+        "enviados": 3,
+        "retry": 0,
+        "dlq": 0,
+    }
     assert conn.commitado
     assert not conn.fechado  # conexão injetada pertence ao chamador
-    # 1 checagem de coluna empresa_id + 1 set_config (RLS) + 3 INSERTs.
-    assert len(conn.comandos) == 5
+    # 1 checagem de coluna empresa_id + 1 set_config (RLS) + 3 INSERTs,
+    # cada um sob SAVEPOINT (AUD-05: retry/DLQ por evento).
     assert "empresa_id" in conn.comandos[0][0]
+    inserts = [c for c in conn.comandos if "INSERT INTO consolidado" in c[0]]
+    assert len(inserts) == 3
 
     sql_rls, params_rls = conn.comandos[1]
     assert "set_config('app.filial_id'" in sql_rls
     assert params_rls == (str(FILIAL),)
 
-    sql, params = conn.comandos[2]
+    sql, params = inserts[0]
     assert "consolidado.evento_sync" in sql
     assert "ON CONFLICT (uuid) DO NOTHING" in sql
     assert params[1] == FILIAL  # filial_id (após o uuid)
@@ -134,7 +144,7 @@ def test_envia_lote_com_rls_e_marca_enviados(client, admin_token):
 def test_falha_de_rede_nao_marca_como_enviado(client, admin_token):
     cofre_sync.definir_url(FILIAL, URL)
     db = SessionLocal()
-    filial_service.registrar_evento(
+    ev = filial_service.registrar_evento(
         db,
         filial_id=FILIAL,
         entidade="os",
@@ -151,8 +161,12 @@ def test_falha_de_rede_nao_marca_como_enviado(client, admin_token):
     resultado = sync_service.sincronizar(db, filial_id=FILIAL, conexao=_Falha())
     assert resultado["ok"] is False
     assert "nao" in resultado["motivo"] or "Falha" in resultado["motivo"]
+    # AUD-05: permanece pendente com retry agendado (não reenvia antes).
+    db.refresh(ev)
+    assert ev.status == "pendente" and ev.tentativas == 1
+    assert ev.proxima_tentativa_em is not None
     _, total = filial_service.eventos(db, filial_id=FILIAL, pendentes=True)
-    assert total == 1  # permanece para reenvio
+    assert total == 0  # aguardando a próxima tentativa
 
 
 def test_configuracao_url_mascarada_e_admin_only(client, admin_token):
@@ -246,6 +260,7 @@ def test_enviar_lote_refiltra_payload_legado(client, admin_token):
 
 
 def test_backoff_com_jitter():
-    vals = [sync_service.backoff(i) for i in range(4)]
+    # AUD-05: política 1/2/5/15/30/60 min.
+    vals = [sync_service.backoff(i) for i in range(6)]
     assert vals[0] >= 40 and vals[0] <= 80  # 60 ±20%
-    assert vals[3] >= 2880 and vals[3] <= 4320  # 3600 ±20%
+    assert vals[5] >= 2880 and vals[5] <= 4320  # 3600 ±20%

@@ -112,7 +112,7 @@ def test_envio_real_e_ciclo_completo(consolidado):
             )
         finally:
             conn.close()
-        assert resultado == {"enviados": 1, "erro": None}
+        assert resultado == {"enviados": 1, "erro": None, "retry": 0, "dlq": 0}
 
         # Trigger aplicou o mestre no consolidado.
         conn = psycopg.connect(consolidado)

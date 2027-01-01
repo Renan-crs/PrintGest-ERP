@@ -9,6 +9,44 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.45] - 2026-12-31 — Sync com DLQ, cursor e seq único (AUD-05)
+
+### Corrigido
+
+- **AUD-05 (#5) — sequência atômica por filial (RF-SY-10)**: o `seq` do
+  outbox não nasce mais de `max(seq)+1` com corrida; um contador por
+  filial (`sync_estado_filial`) é travado na transação de emissão e há
+  constraint única `(filial_id, seq)`. A migration renumera duplicados
+  pré-existentes preservando a primeira ocorrência, uuid e payload.
+- **Evento completo (RF-SY-08)**: `schema_version`, `tentativas`,
+  `status` (pendente/enviado/dlq), `ultimo_erro`,
+  `proxima_tentativa_em` e `correlation_id`; linhas antigas migram com
+  status derivado de `enviado_em`.
+- **Retry por evento e DLQ (RF-SY-22..24)**: cada INSERT no consolidado
+  roda sob savepoint — evento venenoso não derruba o lote. Erro
+  transitório agenda nova tentativa em 1/2/5/15/30/60 min; erro
+  permanente (SQLSTATE 22/23/42/28/0A) ou tentativas esgotadas move o
+  evento para a DLQ persistente (`sync_dead_letter`) com motivo e
+  payload filtrado pela whitelist, sem segredos.
+- **DLQ operacional e replay**: endpoints admin para listar/exportar a
+  DLQ (paginado), reprocessar item (auditado, idempotente pelo uuid) e
+  replay por intervalo de seq (idempotente no consolidado pelo
+  `ON CONFLICT (uuid)`). Leitura liberada em modo leitura;
+  reprocessar/replay são escrita e seguem o guard 423 padrão.
+- **Cursor e lacuna (RF-SY-13)**: cursor por filial avança só sobre
+  seqs confirmados em ordem; seq ausente ou evento em DLQ bloqueia o
+  avanço e a lacuna fica visível no status do sync e no diagnóstico
+  (pendentes, DLQ, cursor, lacuna, último erro — sem payload).
+
+### Testes
+
+- Novos testes em `backend/tests/test_aud05_sync_dlq.py` (unicidade/
+  concorrência de seq, classificação e backoff, ida para DLQ sem
+  derrubar o lote, reprocessamento idempotente auditado, cursor/lacuna,
+  replay por intervalo e migration com duplicados pré-existentes).
+
+---
+
 ## [0.6.44] - 2026-12-31 — Backup agendado, validado e em qualquer licença (AUD-04)
 
 ### Corrigido
