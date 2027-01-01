@@ -145,10 +145,45 @@ def classificar_erro(exc: Exception) -> str:
     return "transitorio"
 
 
+# Queda de internet não é culpa do evento: falha de rede não consome
+# tentativa nem manda para a DLQ (premissa offline do produto). O evento
+# espera a conexão voltar e drena sozinho, em ordem.
+PREFIXO_ERRO_REDE = "rede: "
+ESPERA_REDE_MINUTOS = 10
+
+
+def eh_falha_rede(exc: Exception) -> bool:
+    """True só para falha de conexão/DNS/timeout, nunca p/ erro do servidor.
+
+    SQLSTATE presente manda: classe 08 (connection exception) e
+    57P01/57P02/57P03 (servidor encerrando/indisponível) são rede;
+    qualquer outro código é resposta do Postgres e segue a
+    classificação permanente/transitório do AUD-05. Sem código, só
+    tipos de rede do Python/psycopg contam.
+    """
+    codigo = str(getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None) or "")
+    if codigo:
+        return codigo[:2] == "08" or codigo in {"57P01", "57P02", "57P03"}
+    return isinstance(
+        exc, (ConnectionError, TimeoutError, OSError, psycopg.OperationalError)
+    )
+
+
 def _registrar_falha(
     db: Session, *, filial_id: int, evento: EventoSync, exc: Exception
 ) -> str:
-    """Aplica retry/DLQ a UM evento; devolve 'retry' ou 'dlq'. Sem commit."""
+    """Aplica espera/retry/DLQ a UM evento. Sem commit.
+
+    Devolve 'aguardando_conexao' (rede: tentativa NÃO consumida),
+    'retry' ou 'dlq'.
+    """
+    if eh_falha_rede(exc):
+        evento.status = "pendente"
+        evento.ultimo_erro = f"{PREFIXO_ERRO_REDE}{type(exc).__name__}: {exc}"[:500]
+        evento.proxima_tentativa_em = datetime.now(UTC) + timedelta(
+            minutes=ESPERA_REDE_MINUTOS
+        )
+        return "aguardando_conexao"
     classificacao = classificar_erro(exc)
     evento.tentativas = int(evento.tentativas or 0) + 1
     evento.ultimo_erro = f"{type(exc).__name__}: {exc}"[:500]
@@ -386,7 +421,27 @@ def enviar_lote(
         return {"enviados": 0, "erro": None, "retry": 0, "dlq": 0}
     url = _url_destino(filial_id)
     dono = conexao is None
-    conn = conexao or _conectar(url)
+    try:
+        conn = conexao or _conectar(url)
+    except Exception as exc:
+        if not eh_falha_rede(exc):
+            raise  # auth/config: comportamento anterior, não mascarar como rede
+        logger.warning("Sync sem conexão com o consolidado: %s", type(exc).__name__)
+        aguardando = 0
+        for ev in eventos:
+            if (
+                _registrar_falha(db, filial_id=filial_id, evento=ev, exc=exc)
+                == "aguardando_conexao"
+            ):
+                aguardando += 1
+        db.commit()
+        return {
+            "enviados": 0,
+            "erro": "Sem conexão com o consolidado; eventos aguardando a rede voltar.",
+            "retry": 0,
+            "dlq": 0,
+            "aguardando_conexao": aguardando,
+        }
     aceitos: list[str] = []
     falhas: list[tuple[EventoSync, Exception]] = []
     erro: str | None = None
@@ -462,10 +517,15 @@ def enviar_lote(
         if dono:
             conn.close()
 
-    retry = dlq = 0
+    retry = dlq = aguardando = 0
     for ev, exc_falha in falhas:
-        if _registrar_falha(db, filial_id=filial_id, evento=ev, exc=exc_falha) == "dlq":
+        resultado_falha = _registrar_falha(
+            db, filial_id=filial_id, evento=ev, exc=exc_falha
+        )
+        if resultado_falha == "dlq":
             dlq += 1
+        elif resultado_falha == "aguardando_conexao":
+            aguardando += 1
         else:
             retry += 1
     if falhas:
@@ -473,9 +533,18 @@ def enviar_lote(
         db.commit()
     if aceitos:
         filial_service.marcar_enviados(db, filial_id=filial_id, uuids=aceitos)
-    if falhas and erro is None:
+    if aguardando and not retry and not dlq:
+        # Só rede: não é falha do evento, é espera — sem alarmar como DLQ.
+        erro = "Sem conexão com o consolidado; eventos aguardando a rede voltar."
+    elif falhas and erro is None:
         erro = f"{len(falhas)} evento(s) com falha ({dlq} para DLQ)."
-    return {"enviados": len(aceitos), "erro": erro, "retry": retry, "dlq": dlq}
+    return {
+        "enviados": len(aceitos),
+        "erro": erro,
+        "retry": retry,
+        "dlq": dlq,
+        "aguardando_conexao": aguardando,
+    }
 
 
 def sincronizar(db: Session, *, filial_id: int, conexao=None) -> dict:
@@ -494,6 +563,7 @@ def sincronizar(db: Session, *, filial_id: int, conexao=None) -> dict:
         "enviados": resultado["enviados"],
         "retry": resultado.get("retry", 0),
         "dlq": resultado.get("dlq", 0),
+        "aguardando_conexao": resultado.get("aguardando_conexao", 0),
     }
 
 

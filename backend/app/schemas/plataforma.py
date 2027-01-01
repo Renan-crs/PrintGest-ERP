@@ -160,6 +160,8 @@ class SyncResumoOut(BaseModel):
     """Resumo do sync no diagnóstico (AUD-05) — só agregados."""
 
     pendentes: int = 0
+    # Pendentes só esperando a internet voltar (não é DLQ nem erro do evento).
+    aguardando_conexao: int = 0
     dlq: int = 0
     cursor_seq: int = 0
     ultimo_seq_emitido: int = 0

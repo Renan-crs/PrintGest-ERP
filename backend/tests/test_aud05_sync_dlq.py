@@ -182,12 +182,14 @@ def test_falha_transitoria_agenda_backoff_e_nao_reenvia_antes(client, admin_toke
     db = SessionLocal()
     ev = _evento(db)
     antes = datetime.now(UTC)
-    conn = _Conexao(falhas={ev.uuid: _ErroPg("08006", "conexão caiu")})
+    conn = _Conexao(
+        falhas={ev.uuid: _ErroPg("40001", "serialização")}
+    )  # transitório do servidor; 08 é rede)
     resultado = sync_service.sincronizar(db, filial_id=FILIAL, conexao=conn)
     assert resultado["enviados"] == 0 and resultado["retry"] == 1
     db.refresh(ev)
     assert ev.status == "pendente" and ev.tentativas == 1
-    assert "08006" not in (ev.ultimo_erro or "")  # tipo+mensagem, sem segredo
+    assert "40001" not in (ev.ultimo_erro or "")  # tipo+mensagem, sem segredo
     assert ev.proxima_tentativa_em is not None
     # 1ª falha agenda +1 min (RF-SY-22).
     delta = ev.proxima_tentativa_em - antes
@@ -232,7 +234,7 @@ def test_tentativas_esgotadas_vai_para_dlq(client, admin_token):
     ev = _evento(db)
     ev.tentativas = sync_service.MAX_TENTATIVAS - 1
     db.commit()
-    conn = _Conexao(falhas={ev.uuid: _ErroPg("08006", "rede fora")})
+    conn = _Conexao(falhas={ev.uuid: _ErroPg("40001", "serialização")})
     resultado = sync_service.sincronizar(db, filial_id=FILIAL, conexao=conn)
     assert resultado["dlq"] == 1
     item = db.query(SyncDeadLetter).one()
