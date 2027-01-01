@@ -95,7 +95,7 @@ if ($empacotar -notmatch 'latest-\$modoItem\.json') {
 if ($empacotar -notmatch 'config-servidor\.txt') {
   $falhas += 'empacotar.ps1 nao gera o template de credenciais do servidor'
 }
-if ($empacotar -notmatch 'PrintGest-Setup-\$versao(\$sufixo)?\.exe') {
+if ($empacotar -notmatch 'PrintGest-Setup-\$versaoComSufixo(\$sufixo)?\.exe') {
   $falhas += 'manifesto nao aponta para o instalador unico'
 }
 
@@ -202,20 +202,20 @@ Exigir 'pagina de destino continua desabilitada' 'DisableDirPage=no'
 Exigir 'caminho digitado pode ganhar \\PrintGest duplicado' 'AppendDefaultDirName=no'
 Exigir 'deteccao da instalacao existente ausente' 'function PastaInstalacaoExistente'
 Exigir 'deteccao nao le o InstallLocation registrado' 'InstallLocation'
-Exigir 'deteccao nao ignora o legado em AppData' "Pos\\('\\\\APPDATA\\\\'"
+Exigir 'deteccao nao ignora o legado em AppData' 'Pos\(.\\APPDATA\\'
 Exigir 'pagina de destino aparece em atualizacao' 'function ShouldSkipPage'
 Exigir 'ShouldSkipPage nao pula a pagina de destino' 'PageID = wpSelectDir'
 Exigir 'validacao de destino ausente' 'function ValidarDestino'
 Exigir 'validacao nao confere disco local fixo' 'GetDriveType'
 Exigir 'validacao nao confere espaco livre' 'GetSpaceOnDisk'
-Exigir 'wizard nao valida o destino na pagina' 'ValidarDestino\\(WizardDirValue'
+Exigir 'wizard nao valida o destino na pagina' 'ValidarDestino\(WizardDirValue'
 $mPrepare2 = [regex]::Match($conteudo, '(?sm)function PrepareToInstall.*?^end;')
 $prepare2 = if ($mPrepare2.Success) { $mPrepare2.Value } else { '' }
 ExigirNo $prepare2 'PrepareToInstall nao aborta destino divergente da instalacao existente' 'PastaInstalacaoExistente'
-ExigirNo $prepare2 'PrepareToInstall nao valida o destino (silencioso /DIR=)' 'ValidarDestino\\(Destino'
+ExigirNo $prepare2 'PrepareToInstall nao valida o destino (silencioso /DIR=)' 'ValidarDestino\(Destino'
 Exigir 'ACL da raiz fora de Program Files ausente' 'procedure RestringirRaizApp'
 Exigir 'ACL da raiz nao restringe heranca' '/inheritance:r'
-Exigir 'ACL da raiz nao concede leitura/execucao a Usuarios' 'S-1-5-32-545:\\(OI\\)\\(CI\\)RX'
+Exigir 'ACL da raiz nao concede leitura/execucao a Usuarios' 'S-1-5-32-545:\(OI\)\(CI\)RX'
 Exigir 'ACL da raiz nao e aplicada antes de copiar' '(?s)CurStep = ssInstall.*?RestringirRaizApp;'
 # O atualizador silencioso mira a pasta atual com /DIR= (outro lado da
 # mesma regra: sem ele, instalacao em D: voltava para o C: na atualizacao).
