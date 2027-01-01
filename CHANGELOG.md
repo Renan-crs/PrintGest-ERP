@@ -9,6 +9,21 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.48] - 2027-01-01 — Sync espera a internet voltar (sem DLQ em queda)
+
+### Corrigido
+
+- **Queda de internet não manda evento para a DLQ**: falha de conexão/DNS/
+  timeout ao consolidado não consome tentativa do evento; ele permanece
+  pendente, com próxima verificação espaçada, e drena sozinho em ordem
+  quando a rede volta. Antes, ~2 h de queda esgotavam o backoff e geravam
+  DLQ em massa com reprocesso manual. Erro retornado pelo servidor segue
+  a classificação permanente/transitório do AUD-05 (evento venenoso
+  continua indo para a DLQ). O diagnóstico passa a mostrar quantos
+  eventos estão só aguardando conexão.
+
+---
+
 ## [0.6.47] - 2027-01-01 — Caminho de instalação customizado (fora do C:)
 
 ### Adicionado

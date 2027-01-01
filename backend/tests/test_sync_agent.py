@@ -110,6 +110,7 @@ def test_envia_lote_com_rls_e_marca_enviados(client, admin_token):
         "enviados": 3,
         "retry": 0,
         "dlq": 0,
+        "aguardando_conexao": 0,
     }
     assert conn.commitado
     assert not conn.fechado  # conexão injetada pertence ao chamador

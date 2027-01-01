@@ -431,6 +431,16 @@ def defasagem(db: Session, *, filial_id: int) -> dict:
         .scalar()
         or 0
     )
+    aguardando_conexao = (
+        db.query(func.count(EventoSync.id))
+        .filter(
+            tenants.criterio_filial(db, EventoSync.filial_id, filial_id),
+            EventoSync.status == "pendente",
+            EventoSync.ultimo_erro.like("rede: %"),
+        )
+        .scalar()
+        or 0
+    )
     ultimo_erro = (
         db.query(EventoSync.ultimo_erro)
         .filter(
@@ -448,6 +458,7 @@ def defasagem(db: Session, *, filial_id: int) -> dict:
     return {
         "ultimo_envio": ultimo,
         "pendentes": int(pendentes),
+        "aguardando_conexao": int(aguardando_conexao),
         "dlq": int(dlq),
         "cursor_seq": int(estado.cursor_seq or 0) if estado else 0,
         "ultimo_seq_emitido": (int(estado.ultimo_seq_emitido or 0) if estado else 0),
