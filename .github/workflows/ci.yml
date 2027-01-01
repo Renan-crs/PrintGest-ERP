@@ -6,16 +6,24 @@ on:
   pull_request:
     branches: [ main ]
 
+# AUD-08: token do workflow com o minimo necessario (leitura do repo).
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   secret-scan:
     runs-on: ubuntu-latest
     name: Secret Scanning
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
     - name: Scan for secrets
-      uses: trufflesecurity/trufflehog@main
+      uses: trufflesecurity/trufflehog@3bd2b5887eb0efb8fa18bfd1d296032924e4ffdc # v3.99.9
       with:
         path: .
         args: --only-verified --fail
@@ -25,19 +33,19 @@ jobs:
     name: Lint & Type Check
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
       with:
         python-version: '3.11'
 
+    # AUD-08: ferramentas pinadas em requirements-dev.txt (raiz), as mesmas
+    # do pre-commit. Nada de `pip install ruff mypy` sem versao.
     - name: Install backend dependencies
       run: |
         cd backend
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install ruff mypy
+        python -m pip install -r requirements.txt -r ../requirements-dev.txt
 
     - name: Run ruff (backend lint)
       run: |
@@ -57,9 +65,7 @@ jobs:
     - name: Install desktop dependencies
       run: |
         cd desktop
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install ruff
+        python -m pip install -r requirements.txt -r ../requirements-dev.txt
 
     - name: Run ruff (desktop lint)
       run: |
@@ -77,10 +83,10 @@ jobs:
 
     services:
       postgres:
-        image: postgres:14
+        image: postgres:14.20
         env:
           POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
+          POSTGRES_PASSWORD: test_password
           POSTGRES_DB: test_db
         ports:
           - 5432:5432
@@ -91,67 +97,126 @@ jobs:
           --health-retries 5
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
       with:
         python-version: '3.11'
 
     - name: Install dependencies
       run: |
         cd backend
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install pytest pytest-cov
+        python -m pip install -r requirements.txt -r ../requirements-dev.txt
 
     - name: Run tests
       env:
-        DATABASE_URL: postgresql://test:test@localhost:5432/test_db
+        DATABASE_URL: postgresql+psycopg://test:test_password@localhost:5432/test_db
       run: |
         cd backend
         pytest -v --tb=short
 
+  # AUD-06: a suite do desktop (PySide6) roda no CI. Windows e o alvo real
+  # do produto e o wheel do Qt ja traz as libs; o conftest forca
+  # QT_QPA_PLATFORM=offscreen. NAO-BLOQUEANTE nesta primeira fase: a suite
+  # nunca rodou em CI e pode ter falhas/flakiness pre-existentes. Remover o
+  # continue-on-error apos rodadas verdes consecutivas na main, virando gate.
+  test-desktop:
+    runs-on: windows-latest
+    name: Desktop Tests
+    continue-on-error: true
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Set up Python
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      run: |
+        cd desktop
+        python -m pip install -r requirements.txt -r ../requirements-dev.txt
+
+    - name: Run desktop tests
+      env:
+        QT_QPA_PLATFORM: offscreen
+        PYTHONPATH: .
+      run: |
+        cd desktop
+        pytest -q --tb=short -p no:cacheprovider --junitxml=desktop-tests.xml
+
+    - name: Upload desktop test report
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: desktop-tests-report
+        path: desktop/desktop-tests.xml
+        if-no-files-found: ignore
+
+  # AUD-07: build pelo MESMO caminho do release (scripts/empacotar.ps1 com
+  # os specs oficiais installer/printgest.spec + printgestapi.spec, Inno
+  # Setup e instaladores por papel + latest*.json). Sem caminho paralelo.
+  # Roda tambem em PR para validar o empacotamento antes do merge; o
+  # artefato so e publicado em push na main.
   build:
     runs-on: windows-latest
     name: Build Installers
     needs: [lint, test-backend]
-    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 60
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
       with:
         python-version: '3.11'
 
-    - name: Install PyInstaller
-      run: |
-        cd desktop
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install pyinstaller
+    # AUD-08: Inno Setup pinado (o empacotar.ps1 localiza o ISCC no
+    # Program Files (x86), onde o chocolatey instala).
+    - name: Install Inno Setup (pinned)
+      run: choco install innosetup -y --no-progress --version=6.7.1
 
-    - name: Build desktop (PyInstaller)
+    # O empacotar.ps1 espera backend/.venv e desktop/.venv com PyInstaller.
+    - name: Create venvs with pinned tools
+      shell: pwsh
       run: |
-        cd desktop
-        pyinstaller --onefile --windowed --name PrintGest printgest/__main__.py
+        python -m venv backend/.venv
+        backend/.venv/Scripts/python -m pip install -r backend/requirements.txt -r requirements-dev.txt
+        python -m venv desktop/.venv
+        desktop/.venv/Scripts/python -m pip install -r desktop/requirements.txt -r requirements-dev.txt
 
-    - name: Compile Inno Setup installer
-      run: |
-        # Instalar Inno Setup via chocolatey (disponível no runner Windows)
-        choco install innosetup -y --no-progress
-        iscc installer/PrintGest.iss
+    # PostgreSQL embarcado (binarios ~320 MB): cache entre rodadas. A chave
+    # acompanha a versao pinada em scripts/setup_postgres.ps1.
+    - name: Cache embedded PostgreSQL
+      id: cache-pg
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .dev/postgres/pgsql
+        key: postgres-embarcado-16.10-windows-x64
+
+    - name: Download embedded PostgreSQL
+      if: steps.cache-pg.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: powershell -ExecutionPolicy Bypass -File scripts/setup_postgres.ps1
 
     - name: Validate installer rules
-      run: powershell -ExecutionPolicy Bypass -File scripts\validar_regra_instalador.ps1
+      shell: pwsh
+      run: powershell -ExecutionPolicy Bypass -File scripts/validar_regra_instalador.ps1
+
+    - name: Package installers (release path)
+      shell: pwsh
+      run: powershell -ExecutionPolicy Bypass -File scripts/empacotar.ps1 -Saida dist_installer
 
     - name: Upload installer artifacts
-      uses: actions/upload-artifact@v4
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: printgest-installer
         path: |
-          desktop/dist/*.exe
-          installer/Output/*.exe
-          installer/Output/*.msi
+          dist_installer/*.exe
+          dist_installer/latest*.json
+        if-no-files-found: error
