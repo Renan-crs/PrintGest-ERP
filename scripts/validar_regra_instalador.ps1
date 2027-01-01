@@ -250,16 +250,35 @@ DisableProgramGroupPage=yes
 
 "@
     $define = [regex]::Match($conteudo, '(?s)#ifndef VersaoApp.*?#endif').Value
-    $codigo = $conteudo.Substring($conteudo.IndexOf('[Code]'))
+    # A secao [Code] e a linha '[Code]' sozinha. IndexOf('[Code]') casava o
+    # comentario "(LimparAutostartLegado, no [Code])" acima de [Run], e o
+    # codigo.iss gerado incluia [Run]/[UninstallRun] com {#NomeExibicao}
+    # indefinido: ISCC "Error on line 16 ... Column 81" (o '}' do define).
+    $mCodigo = [regex]::Match($conteudo, '(?m)^\[Code\]\s*$')
+    if (-not $mCodigo.Success) { throw 'secao [Code] nao encontrada no PrintGest.iss' }
+    $codigo = $conteudo.Substring($mCodigo.Index)
     $issTmp = Join-Path $tmp 'codigo.iss'
     # UTF-8 sem BOM: o mesmo encoding do PrintGest.iss original.
     [System.IO.File]::WriteAllText(
       $issTmp, $cabecalho + $define + "`r`n" + $codigo,
       (New-Object System.Text.UTF8Encoding($false))
     )
-    $saida = & $iscc $issTmp "/O$tmp\out\" 2>&1
-    if ($LASTEXITCODE -ne 0) {
-      $falhas += "o [Code] do instalador nao compila (ISCC): $($saida -join ' ')"
+    # Start-Process com redirecionamento: '& $iscc ... 2>&1' com
+    # ErrorActionPreference=Stop transforma a 1a linha do stderr do ISCC em
+    # NativeCommandError e PERDE a mensagem completa ("Error on line 16 in
+    # <path>: Column 81:" sem o texto do erro). Capturar stdout+stderr
+    # inteiros para o diagnostico nao depender de adivinhacao.
+    $outLog = Join-Path $tmp 'iscc-out.log'
+    $errLog = Join-Path $tmp 'iscc-err.log'
+    $proc = Start-Process -FilePath $iscc -ArgumentList @($issTmp, "/O$tmp\out") `
+      -NoNewWindow -Wait -PassThru `
+      -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    if ($proc.ExitCode -ne 0) {
+      $saida = @()
+      foreach ($log in @($outLog, $errLog)) {
+        if (Test-Path $log) { $saida += Get-Content $log }
+      }
+      $falhas += "o [Code] do instalador nao compila (ISCC exit $($proc.ExitCode)):`n" + ($saida -join "`n")
     }
   } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

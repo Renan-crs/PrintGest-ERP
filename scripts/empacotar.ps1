@@ -152,6 +152,14 @@ $apiChave = ""
         Write-Host "  api_key: ausente da base (Contrato B nao precisa)."
     }
 
+# build\pacote recebe config-servidor.txt e LEIA-ME.txt (passos 3/4) e
+# build\dist recebe os bundles: nenhum dos dois existe num checkout limpo
+# (CI) e Set-Content nao cria diretorio - sem isto o empacotar quebrava no
+# CI depois dos PyInstallers, so nao quebrava na maquina do dev.
+foreach ($dir in @($build, $dist, $pacote)) {
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+}
+
 # ------------------------------------------------------------ 1) limpeza
 foreach ($alvo in @(
     (Join-Path $dist "PrintGest"), (Join-Path $dist "PrintGestAPI"),
