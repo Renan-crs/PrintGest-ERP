@@ -71,6 +71,41 @@ class EventoSyncOut(ORMModel):
     seq: int
     criado_em: datetime
     enviado_em: datetime | None = None
+    # AUD-05 (RF-SY-08): metadados completos do evento.
+    schema_version: int = 1
+    tentativas: int = 0
+    status: str = "pendente"
+    ultimo_erro: str | None = None
+    proxima_tentativa_em: datetime | None = None
+    correlation_id: str | None = None
+
+
+class SyncDeadLetterOut(ORMModel):
+    """Item da DLQ (AUD-05) — payload já filtrado, sem segredos."""
+
+    id: int
+    evento_uuid: str
+    filial_id: int
+    seq: int
+    entidade: str
+    entidade_id: int | None = None
+    operacao: str
+    payload: dict | None = None
+    schema_version: int = 1
+    correlation_id: str | None = None
+    classificacao: str
+    motivo: str
+    tentativas: int = 0
+    status: str = "pendente"
+    evento_criado_em: datetime | None = None
+    movido_em: datetime
+    reprocessado_em: datetime | None = None
+    reprocessado_por: int | None = None
+
+
+class SyncReplayIn(BaseModel):
+    seq_inicio: int = Field(ge=1)
+    seq_fim: int = Field(ge=1)
 
 
 class EventoSyncIn(BaseModel):
@@ -121,6 +156,19 @@ class DiscoOut(BaseModel):
     nivel: str = "desconhecido"
 
 
+class SyncResumoOut(BaseModel):
+    """Resumo do sync no diagnóstico (AUD-05) — só agregados."""
+
+    pendentes: int = 0
+    dlq: int = 0
+    cursor_seq: int = 0
+    ultimo_seq_emitido: int = 0
+    lacuna_inicio: int | None = None
+    lacuna_fim: int | None = None
+    ultimo_erro: str | None = None
+    ultimo_envio: datetime | None = None
+
+
 class DiagnosticoOut(BaseModel):
     estado: str
     modo_leitura: bool
@@ -151,6 +199,8 @@ class DiagnosticoOut(BaseModel):
     alerta_backup: str = "critico"
     idade_ultimo_backup_horas: float | None = None
     disco: DiscoOut | None = None
+    # AUD-05: pendentes/DLQ/cursor/lacuna do sync (sem payload).
+    sync: SyncResumoOut | None = None
     # Nunca preenchido com valor real (RF-DG-02 / RF-SG-04).
     segredos_mascarados: bool = True
 
@@ -211,6 +261,13 @@ class SyncStatusOut(BaseModel):
     configurado: bool
     intervalo_segundos: int
     ultima_verificacao: datetime | None = None
+    # AUD-05: DLQ, cursor e lacuna (agregado, sem payload).
+    dlq: int = 0
+    cursor_seq: int = 0
+    ultimo_seq_emitido: int = 0
+    lacuna_inicio: int | None = None
+    lacuna_fim: int | None = None
+    ultimo_erro: str | None = None
 
 
 class TermoBackupIn(BaseModel):

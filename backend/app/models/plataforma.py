@@ -35,7 +35,17 @@ class EventoSync(Base):
     __tablename__ = "evento_sync"
     __table_args__ = (
         UniqueConstraint("uuid", name="uq_evento_sync_uuid"),
+        # AUD-05 (RF-SY-10): seq é único por filial — a corrida do
+        # max(seq)+1 vira erro visível, nunca dois eventos com o mesmo seq.
+        UniqueConstraint("filial_id", "seq", name="uq_evento_sync_filial_seq"),
         Index("idx_evento_sync_fila", "filial_id", "seq", "enviado_em"),
+        Index(
+            "idx_evento_sync_retry",
+            "filial_id",
+            "status",
+            "proxima_tentativa_em",
+            "seq",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -54,6 +64,103 @@ class EventoSync(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     enviado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # AUD-05 (RF-SY-08): metadados completos do evento. Linhas antigas são
+    # migradas com schema_version=1 e status derivado de enviado_em.
+    schema_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="1", default=1
+    )
+    tentativas: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0", default=0
+    )
+    # pendente | enviado | dlq
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="pendente", default="pendente"
+    )
+    ultimo_erro: Mapped[str | None] = mapped_column(Text)
+    proxima_tentativa_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    correlation_id: Mapped[str | None] = mapped_column(String(64))
+
+
+class SyncEstadoFilial(Base):
+    """Contador de seq + cursor confirmado por filial (AUD-05/RF-SY-10/13).
+
+    Uma linha por filial, travada com SELECT ... FOR UPDATE na alocação do
+    seq: emissões concorrentes serializam na linha, sem corrida e sem
+    buraco por rollback (o contador volta junto com a transação).
+    `cursor_seq` é o maior seq tal que todos os anteriores foram
+    confirmados no consolidado; lacuna_* registra o intervalo que bloqueia
+    o avanço (seq ausente ou evento em DLQ), visível no status.
+    """
+
+    __tablename__ = "sync_estado_filial"
+
+    filial_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("filial.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    ultimo_seq_emitido: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default="0", default=0
+    )
+    cursor_seq: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default="0", default=0
+    )
+    lacuna_inicio: Mapped[int | None] = mapped_column(BigInteger)
+    lacuna_fim: Mapped[int | None] = mapped_column(BigInteger)
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class SyncDeadLetter(Base):
+    """DLQ persistente do sync (AUD-05/RF-SY-22..24).
+
+    Evento permanente ou que esgotou as tentativas é copiado para cá com
+    motivo e payload já filtrado pela whitelist (sem segredos) — nunca
+    some sem trilha. O reprocessamento é auditado (quem/quando) e
+    idempotente pelo uuid do evento original.
+    """
+
+    __tablename__ = "sync_dead_letter"
+    __table_args__ = (
+        UniqueConstraint("evento_uuid", name="uq_sync_dlq_evento_uuid"),
+        Index("idx_sync_dlq_fila", "filial_id", "status", "movido_em"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    evento_uuid: Mapped[str] = mapped_column(String(36), nullable=False)
+    filial_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("filial.id", ondelete="CASCADE"), nullable=False
+    )
+    seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    entidade: Mapped[str] = mapped_column(String(60), nullable=False)
+    entidade_id: Mapped[int | None] = mapped_column(BigInteger)
+    operacao: Mapped[str] = mapped_column(String(20), nullable=False)
+    payload: Mapped[dict | None] = mapped_column(JSONB)
+    schema_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="1", default=1
+    )
+    correlation_id: Mapped[str | None] = mapped_column(String(64))
+    # permanente | tentativas_esgotadas
+    classificacao: Mapped[str] = mapped_column(String(30), nullable=False)
+    motivo: Mapped[str] = mapped_column(Text, nullable=False)
+    tentativas: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0", default=0
+    )
+    # pendente | reprocessado
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="pendente", default="pendente"
+    )
+    evento_criado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    movido_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    reprocessado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reprocessado_por: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("usuario.id")
+    )
 
 
 class Estacao(Base):

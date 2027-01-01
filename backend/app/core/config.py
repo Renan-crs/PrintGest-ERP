@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 
 class Settings(BaseSettings):
     app_name: str = "PrintGest Local API Service"
-    version: str = "0.6.44"
+    version: str = "0.6.45"
     # Fail-closed (AUD-01): sem PRINTGEST_ENV explícito, a instalação é
     # tratada como produção — nunca como desenvolvimento. Dev/teste declaram
     # `PRINTGEST_ENV=dev|test` conscientemente (backend/.env.example, suíte).
@@ -198,7 +198,8 @@ class Settings(BaseSettings):
     # Nunca contém segredos em texto; override em testes/diagnóstico.
     cofre_integracoes_arquivo: str = ""
     # Sync Agent (PRD v3.3 §5.4): envio do outbox ao Neon em lotes, com
-    # backoff (60/300/900/3600 s) e jitter. URL por filial fica no cofre.
+    # backoff por evento (1/2/5/15/30/60 min, AUD-05) e jitter.
+    # URL por filial fica no cofre.
     sync_intervalo_segundos: int = 60
     # AUD-04: agendador diário de backup (horário por filial em
     # backup_config, padrão 02:00 local). Ligado por padrão — instalação
@@ -207,7 +208,7 @@ class Settings(BaseSettings):
     backup_agendador_habilitado: bool = True
     backup_intervalo_segundos: int = 60
     sync_lote: int = 100
-    sync_backoff_segundos: str = "60,300,900,3600"
+    sync_backoff_segundos: str = "60,120,300,900,1800,3600"
     sync_jitter_percentual: int = 20
 
     model_config = {"env_prefix": "PRINTGEST_", "env_file": ".env", "extra": "ignore"}

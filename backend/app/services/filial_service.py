@@ -17,12 +17,13 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import cnpj as cnpj_util
 from app.models.core import Filial
-from app.models.plataforma import EventoSync
+from app.models.plataforma import EventoSync, SyncDeadLetter, SyncEstadoFilial
 from app.services import tenants
 
 PAPEL_MATRIZ = "MATRIZ"
@@ -199,13 +200,110 @@ def vincular_instalacao(
     db.commit()
 
 
-def _proximo_seq(db: Session, filial_id: int) -> int:
+def _estado_filial(db: Session, filial_id: int, *, travar: bool = False):
+    """Linha contador/cursor da filial, semeada do max(seq) existente.
+
+    Com `travar=True`, SELECT ... FOR UPDATE serializa emissões
+    concorrentes na linha (AUD-05/RF-SY-10) — o max(seq)+1 antigo tinha
+    corrida e gerava seq duplicado sob concorrência.
+    """
+    consulta = db.query(SyncEstadoFilial).filter(
+        SyncEstadoFilial.filial_id == filial_id
+    )
+    if travar:
+        consulta = consulta.with_for_update()
+    estado = consulta.first()
+    if estado is not None:
+        return estado
     atual = (
         db.query(func.coalesce(func.max(EventoSync.seq), 0))
-        .filter(tenants.criterio_filial(db, EventoSync.filial_id, filial_id))
+        .filter(EventoSync.filial_id == filial_id)
         .scalar()
     )
-    return int(atual or 0) + 1
+    estado = SyncEstadoFilial(
+        filial_id=filial_id,
+        ultimo_seq_emitido=int(atual or 0),
+        cursor_seq=0,
+    )
+    try:
+        with db.begin_nested():
+            db.add(estado)
+            db.flush()
+    except IntegrityError:
+        # Outra transação semeou primeiro: relê travando a linha dela.
+        consulta = db.query(SyncEstadoFilial).filter(
+            SyncEstadoFilial.filial_id == filial_id
+        )
+        if travar:
+            consulta = consulta.with_for_update()
+        estado = consulta.first()
+    return estado
+
+
+def _proximo_seq(db: Session, filial_id: int) -> int:
+    estado = _estado_filial(db, filial_id, travar=True)
+    estado.ultimo_seq_emitido = int(estado.ultimo_seq_emitido or 0) + 1
+    estado.atualizado_em = datetime.now(UTC)
+    db.flush()
+    return int(estado.ultimo_seq_emitido)
+
+
+def atualizar_cursor(db: Session, *, filial_id: int) -> dict:
+    """Avança o cursor sobre seqs confirmados e registra lacuna (RF-SY-13).
+
+    Cursor = maior seq tal que todos os anteriores estão `enviado`.
+    Seq ausente ou evento em DLQ bloqueia o avanço e a lacuna fica
+    gravada/visível; pendente comum apenas aguarda envio (não é lacuna).
+    Não faz commit — a transação é do chamador.
+    """
+    # SessionLocal é autoflush=False: sem flush, o populate_existing
+    # abaixo recarregaria o evento do banco e apagaria status/tentativas
+    # recém-gravados na mesma transação (ex.: ida para DLQ).
+    db.flush()
+    filial_id = tenants.filial_de_gravacao(db, filial_id) or filial_id
+    estado = _estado_filial(db, filial_id, travar=True)
+    cursor = int(estado.cursor_seq or 0)
+    while True:
+        proximo = (
+            db.query(EventoSync)
+            .execution_options(populate_existing=True)
+            .filter(EventoSync.filial_id == filial_id, EventoSync.seq == cursor + 1)
+            .first()
+        )
+        if proximo is None or proximo.status != "enviado":
+            break
+        cursor += 1
+    estado.cursor_seq = cursor
+    maior = (
+        db.query(func.coalesce(func.max(EventoSync.seq), 0))
+        .filter(EventoSync.filial_id == filial_id)
+        .scalar()
+    )
+    maior = int(maior or 0)
+    lacuna_inicio: int | None = None
+    lacuna_fim: int | None = None
+    if maior > cursor:
+        seguinte = (
+            db.query(EventoSync)
+            .execution_options(populate_existing=True)
+            .filter(EventoSync.filial_id == filial_id, EventoSync.seq > cursor)
+            .order_by(EventoSync.seq)
+            .first()
+        )
+        if seguinte is not None and seguinte.seq > cursor + 1:
+            lacuna_inicio, lacuna_fim = cursor + 1, int(seguinte.seq) - 1
+        elif seguinte is not None and seguinte.status == "dlq":
+            lacuna_inicio = lacuna_fim = int(seguinte.seq)
+    estado.lacuna_inicio = lacuna_inicio
+    estado.lacuna_fim = lacuna_fim
+    estado.atualizado_em = datetime.now(UTC)
+    db.flush()
+    return {
+        "cursor_seq": cursor,
+        "ultimo_seq_emitido": int(estado.ultimo_seq_emitido or 0),
+        "lacuna_inicio": lacuna_inicio,
+        "lacuna_fim": lacuna_fim,
+    }
 
 
 def registrar_evento(
@@ -217,6 +315,7 @@ def registrar_evento(
     operacao: str,
     payload: dict | None = None,
     uuid: str | None = None,
+    correlation_id: str | None = None,
 ) -> EventoSync:
     """Enfileira um evento (sem commit) — a transação é do chamador.
 
@@ -227,15 +326,22 @@ def registrar_evento(
     existente = db.query(EventoSync).filter(EventoSync.uuid == chave).first()
     if existente is not None:
         return existente
+    gravacao = tenants.filial_de_gravacao(db, filial_id) or filial_id
     evento = EventoSync(
         uuid=chave,
-        filial_id=tenants.filial_de_gravacao(db, filial_id),
+        filial_id=gravacao,
         entidade=entidade,
         entidade_id=entidade_id,
         operacao=operacao,
         payload=payload_sincronizavel(entidade, payload),
-        seq=_proximo_seq(db, filial_id),
+        # Seq alocado na filial de GRAVAÇÃO (antes era na pedida, que pode
+        # divergir no tenant) com lock no contador — sem corrida.
+        seq=_proximo_seq(db, gravacao),
         criado_em=datetime.now(UTC),
+        schema_version=1,
+        tentativas=0,
+        status="pendente",
+        correlation_id=(correlation_id or str(uuid4()))[:64],
     )
     db.add(evento)
     return evento
@@ -253,7 +359,16 @@ def eventos(
         tenants.criterio_filial(db, EventoSync.filial_id, filial_id)
     )
     if pendentes is True:
-        query = query.filter(EventoSync.enviado_em.is_(None))
+        # Pendente enviável: status pendente e retry vencido (AUD-05).
+        agora = datetime.now(UTC)
+        query = query.filter(
+            EventoSync.status == "pendente",
+            EventoSync.enviado_em.is_(None),
+            or_(
+                EventoSync.proxima_tentativa_em.is_(None),
+                EventoSync.proxima_tentativa_em <= agora,
+            ),
+        )
     elif pendentes is False:
         query = query.filter(EventoSync.enviado_em.isnot(None))
     total = query.count()
@@ -274,14 +389,24 @@ def marcar_enviados(db: Session, *, filial_id: int, uuids: list[str]) -> int:
             EventoSync.uuid.in_(uuids),
             EventoSync.enviado_em.is_(None),
         )
-        .update({EventoSync.enviado_em: agora}, synchronize_session=False)
+        .update(
+            {
+                EventoSync.enviado_em: agora,
+                EventoSync.status: "enviado",
+                EventoSync.ultimo_erro: None,
+                EventoSync.proxima_tentativa_em: None,
+            },
+            synchronize_session=False,
+        )
     )
+    atualizar_cursor(db, filial_id=filial_id)
     db.commit()
     return n
 
 
 def defasagem(db: Session, *, filial_id: int) -> dict:
-    """Último evento enviado — usado no painel de saúde."""
+    """Resumo do sync p/ painel de saúde (AUD-05): agregado, sem payload."""
+    gravacao = tenants.filial_de_gravacao(db, filial_id)
     ultimo = (
         db.query(func.max(EventoSync.enviado_em))
         .filter(tenants.criterio_filial(db, EventoSync.filial_id, filial_id))
@@ -291,9 +416,42 @@ def defasagem(db: Session, *, filial_id: int) -> dict:
         db.query(func.count(EventoSync.id))
         .filter(
             tenants.criterio_filial(db, EventoSync.filial_id, filial_id),
+            EventoSync.status == "pendente",
             EventoSync.enviado_em.is_(None),
         )
         .scalar()
         or 0
     )
-    return {"ultimo_envio": ultimo, "pendentes": int(pendentes)}
+    dlq = (
+        db.query(func.count(SyncDeadLetter.id))
+        .filter(
+            SyncDeadLetter.filial_id == gravacao,
+            SyncDeadLetter.status == "pendente",
+        )
+        .scalar()
+        or 0
+    )
+    ultimo_erro = (
+        db.query(EventoSync.ultimo_erro)
+        .filter(
+            tenants.criterio_filial(db, EventoSync.filial_id, filial_id),
+            EventoSync.ultimo_erro.isnot(None),
+        )
+        .order_by(EventoSync.seq.desc())
+        .first()
+    )
+    estado = (
+        db.query(SyncEstadoFilial)
+        .filter(SyncEstadoFilial.filial_id == gravacao)
+        .first()
+    )
+    return {
+        "ultimo_envio": ultimo,
+        "pendentes": int(pendentes),
+        "dlq": int(dlq),
+        "cursor_seq": int(estado.cursor_seq or 0) if estado else 0,
+        "ultimo_seq_emitido": (int(estado.ultimo_seq_emitido or 0) if estado else 0),
+        "lacuna_inicio": estado.lacuna_inicio if estado else None,
+        "lacuna_fim": estado.lacuna_fim if estado else None,
+        "ultimo_erro": ultimo_erro[0] if ultimo_erro else None,
+    }
