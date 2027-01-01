@@ -16,7 +16,7 @@
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.45"
+  #define VersaoApp "0.6.46"
 #endif
 
 #ifndef ModoInstalacao
@@ -122,12 +122,14 @@ Name: "{group}\{#NomeExibicao}"; Filename: "{app}\PrintGest\PrintGest.exe"; Work
 Name: "{group}\Desinstalar {#NomeExibicao}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#NomeExibicao}"; Filename: "{app}\PrintGest\PrintGest.exe"; WorkingDir: "{app}\PrintGest"; Tasks: icone_area_trabalho
 
-[Registry]
-; Inicializacao com o Windows no padrao LIGADO (0.6.39) - desligavel em
-; Personalizacao (o app respeita a escolha a cada boot). HKA = usuario que
-; executou o instalador mesmo sob UAC (HKCU do admin elevado seria outra
-; conta). uninsdeletevalue remove junto na desinstalacao.
-Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PrintGest"; ValueData: """{app}\PrintGest\PrintGest.exe"""; Flags: uninsdeletevalue
+; SEM [Registry] de autostart (0.6.46): o dono unico da inicializacao com
+; o Windows e o proprio app, na entrada HKCU do usuario (padrao ligado,
+; desligavel em Personalizacao). Ate a 0.6.45 o instalador gravava aqui
+; com Root: HKA achando que era o usuario que instalou — mas em modo
+; administrativo (PrivilegesRequired=admin) HKA e HKLM, entao o logon
+; executava HKLM + HKCU e abria DOIS PrintGest.exe. A atualizacao apaga o
+; valor legado em HKLM (LimparAutostartLegado, no [Code]); usuario que
+; nunca abriu o app nao recebe autostart herdado ate abrir a primeira vez.
 
 [Run]
 ; Sem `skipifsilent`: na atualizacao silenciosa (Fase 2) o app e reaberto.
@@ -859,9 +861,10 @@ end;
 
 { Autostart do daemon no modo SERVIDOR: tarefa agendada ONSTART como SYSTEM
   sobe o PrintGestAPI.exe no boot, antes de qualquer login — as estacoes nao
-  dependem de alguem abrir o desktop na maquina servidora. O desktop segue
-  podendo derrubar/subir via garantir quando a sonda falha. Best-effort:
-  falha so vai para o log (o desktop continua subindo sob demanda). }
+  dependem de alguem abrir o desktop na maquina servidora. Esta tarefa e a
+  DONA do daemon; o desktop e so contingencia e nunca mata o processo
+  SYSTEM (daemon.py: espera a sonda /health). Best-effort: falha so vai
+  para o log (o desktop continua subindo sob demanda). }
 procedure GarantirTarefaDaemon;
 var
   Codigo: Integer;
@@ -971,6 +974,37 @@ begin
   end;
 end;
 
+{ Limpa o autostart legado em HKLM gravado pelo instalador ate a 0.6.45
+  (Root: HKA em modo admin = HKLM): sem isto, instalacao ja duplicada
+  continuaria abrindo dois PrintGest.exe a cada logon. A entrada HKCU do
+  usuario NAO e tocada aqui — ela e a que deve ficar (dono unico = app).
+  Best-effort: falha so vai para o log. }
+procedure LimparAutostartLegado;
+begin
+  if RegDeleteValue(HKLM,
+    'Software\Microsoft\Windows\CurrentVersion\Run', 'PrintGest') then
+    Log('PrintGest: autostart legado removido de HKLM\...\Run (duplicava com o HKCU do app).');
+  { Visao 32-bit, se alguma versao antiga tiver gravado nela. }
+  if RegDeleteValue(HKLM,
+    'Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run',
+    'PrintGest') then
+    Log('PrintGest: autostart legado removido de HKLM\WOW6432Node\...\Run.');
+end;
+
+{ Desinstalacao: nao deixar autostart orfao. HKLM legado (todas as visoes)
+  e a HKCU do usuario que esta desinstalando. HKCU de outros perfis nao e
+  alcancavel daqui — sobra entrada apontando para exe removido, inofensiva
+  (o Windows ignora) e some se o usuario reinstalar/abrir o app. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  LimparAutostartLegado;
+  if RegDeleteValue(HKCU,
+    'Software\Microsoft\Windows\CurrentVersion\Run', 'PrintGest') then
+    Log('PrintGest: autostart removido de HKCU\...\Run na desinstalacao.');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   EnvPath: String;
@@ -989,6 +1023,10 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
+
+  { Antes de qualquer Exit de ramo: instalacao/atualizacao sempre limpa o
+    autostart legado em HKLM (ver LimparAutostartLegado). }
+  LimparAutostartLegado;
 
 #if ModoInstalacao == "estacao"
   ModoEstacaoFinal := True;

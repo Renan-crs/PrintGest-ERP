@@ -11,6 +11,13 @@ verifica o `/health` e, quando o daemon não responde, sobe o
 O exe do daemon cuida do resto: migrations Alembic e o uvicorn em 127.0.0.1:8765.
 O modulo é deliberadamente sem Qt (testavel puro); o `main.py` desenha o dialogo de espera.
 
+Dono do daemon no perfil Servidor é a tarefa agendada ONSTART/SYSTEM do
+instalador; o desktop é só contingência. Por isso `garantir` nunca mata
+processo SYSTEM nem processo que não seja o `PrintGestAPI.exe`: na corrida
+do logon logo após o boot, o daemon SYSTEM pode estar em migrations/cold
+start e a sonda falhar — matar e substituir por um daemon do usuário faria
+o servidor morrer no logoff e as estações perderem o acesso.
+
 NOTA: A partir da v0.3.5, o sistema usa Neon como banco de dados gerenciado.
 PostgreSQL embarcado foi removido do instalador.
 """
@@ -29,6 +36,10 @@ from printgest.core.api import PORTA_PADRAO, porta_api
 
 SAUDE_URL = "http://127.0.0.1:8765/health"
 TEMPO_LIMITE_SUBIDA_SEGUNDOS = 120.0  # Aumentado de 90s para 2min (Neon cold start)
+NOME_TAREFA_AGENDADA = "PrintGest Local API"  # mesma do instalador (ONSTART/SYSTEM)
+# Com a tarefa presente, quanto esperar a sonda antes de decidir que o
+# daemon do boot morreu e a contingência pode subir (porta livre).
+ESPERA_TAREFA_SEGUNDOS = 30.0
 
 
 def url_saude() -> str:
@@ -134,19 +145,25 @@ def caminho_do_backend() -> Path | None:
     return None
 
 
-def encerrar_na_porta(porta: int) -> None:
-    """Encerra o processo que ESCUTA na porta do daemon (best-effort, Windows).
-
-    Usado antes de subir o daemon empacotado quando a sonda falhou: um daemon
-    antigo (outra instalação/versão, outra pasta) sobrevive desanexado ao
-    desktop e seguiria segurando a 8765 — o novo subiria em vão e o cliente
-    falaria com o protocolo da versão velha (erro WRONG_VERSION_NUMBER).
-    """
+def tarefa_agendada_existe() -> bool:
+    """True quando a tarefa ONSTART/SYSTEM do instalador existe (dono do daemon)."""
     if sys.platform != "win32":
-        return
-    import logging
+        return False
+    try:
+        resultado = subprocess.run(
+            ["schtasks", "/Query", "/TN", NOME_TAREFA_AGENDADA],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return resultado.returncode == 0
 
-    logger = logging.getLogger("printgest.daemon")
+
+def _pid_na_porta(porta: int) -> str | None:
+    """PID que ESCUTA na porta (netstat -ano), ou None se a porta está livre."""
     try:
         saida = subprocess.run(
             [
@@ -163,29 +180,108 @@ def encerrar_na_porta(porta: int) -> None:
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
-        return
+        return None
     marca = f":{porta} "
     for linha in (saida.stdout or "").splitlines():
         if marca not in linha or "LISTENING" not in linha.upper():
             continue
         partes = linha.split()
-        if not partes or not partes[-1].isdigit():
-            continue
-        pid = partes[-1]
-        if pid == "0":
-            continue
-        logger.info("Encerrando daemon antigo na porta %s (PID %s)", porta, pid)
-        try:
-            subprocess.run(
-                ["taskkill", "/PID", pid, "/F"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            pass
-        return
+        if partes and partes[-1].isdigit() and partes[-1] != "0":
+            return partes[-1]
+    return None
+
+
+def _nome_do_processo(pid: str) -> str | None:
+    """Nome da imagem do PID (tasklist), ou None se não der para confirmar."""
+    try:
+        saida = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    primeira = (saida.stdout or "").strip().splitlines()
+    if not primeira:
+        return None
+    nome = primeira[0].split('","')[0].strip().strip('"')
+    # tasklist sem resultado devolve uma frase localizada, não CSV.
+    return nome if nome.lower().endswith(".exe") else None
+
+
+def _processo_eh_system(pid: str) -> bool:
+    """True quando o PID roda como SYSTEM (daemon da tarefa ONSTART)."""
+    try:
+        saida = subprocess.run(
+            [
+                "tasklist",
+                "/FI",
+                f"PID eq {pid}",
+                "/FI",
+                r"USERNAME eq NT AUTHORITY\SYSTEM",
+                "/FO",
+                "CSV",
+                "/NH",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "printgestapi.exe" in (saida.stdout or "").lower()
+
+
+def encerrar_na_porta(porta: int) -> bool:
+    """Encerra um daemon PrintGestAPI antigo que ESCUTA na porta (Windows).
+
+    Só mata com identidade confirmada: PID cuja imagem é
+    ``PrintGestAPI.exe`` e que NÃO roda como SYSTEM. Processo alheio na
+    porta, daemon SYSTEM (dono = tarefa ONSTART) e PID não confirmado
+    nunca são mortos — o chamador decide esperar ou desistir. Retorna
+    True quando encerrou alguém (ou a porta já estava livre).
+    """
+    if sys.platform != "win32":
+        return True
+    import logging
+
+    logger = logging.getLogger("printgest.daemon")
+    pid = _pid_na_porta(porta)
+    if pid is None:
+        return True
+    nome = _nome_do_processo(pid)
+    if nome is None or nome.lower() != "printgestapi.exe":
+        logger.warning(
+            "Porta %s ocupada por processo não confirmado como PrintGestAPI "
+            "(PID %s, imagem %r) — não vou encerrar processo alheio.",
+            porta,
+            pid,
+            nome,
+        )
+        return False
+    if _processo_eh_system(pid):
+        logger.warning(
+            "Daemon SYSTEM na porta %s (PID %s) ainda subindo — não vou "
+            "derrubar o dono da tarefa ONSTART.",
+            porta,
+            pid,
+        )
+        return False
+    logger.info("Encerrando daemon antigo na porta %s (PID %s)", porta, pid)
+    try:
+        subprocess.run(
+            ["taskkill", "/PID", pid, "/F"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
 
 
 def subir(caminho: Path) -> None:
@@ -201,6 +297,28 @@ def subir(caminho: Path) -> None:
     )
 
 
+def _aguardar_saude(segundos: float, a_cada_iteracao=None) -> bool:
+    """Sonda o /health até responder ou estourar o prazo."""
+    import logging
+
+    logger = logging.getLogger("printgest.daemon")
+    limite = time.monotonic() + segundos
+    tentativas = 0
+    while time.monotonic() < limite:
+        if a_cada_iteracao is not None:
+            a_cada_iteracao()
+        if saude(timeout=1.0):
+            elapsed = time.monotonic() - (limite - segundos)
+            logger.info("Daemon pronto apos %.1f segundos", elapsed)
+            return True
+        tentativas += 1
+        if tentativas % 4 == 0:  # Log a cada 1 segundo
+            elapsed = time.monotonic() - (limite - segundos)
+            logger.debug("Aguardando daemon... %.0fs de %ds", elapsed, int(segundos))
+        time.sleep(0.25)
+    return False
+
+
 def garantir(
     segundos: float = TEMPO_LIMITE_SUBIDA_SEGUNDOS, a_cada_iteracao=None
 ) -> bool:
@@ -208,6 +326,13 @@ def garantir(
 
     `a_cada_iteracao` e chamado a cada volta do laço de espera (o `main.py`
     passa `QApplication.processEvents` para manter o dialogo vivo).
+
+    Dono único: com a tarefa ONSTART/SYSTEM presente, espera a sonda —
+    nunca mata o processo SYSTEM nem sobe um segundo por cima. A
+    contingência do desktop só sobe se a porta estiver livre (daemon do
+    boot realmente morreu). Sem tarefa (estação/servidor sem autostart),
+    mantém o comportamento anterior, mas só encerra PrintGestAPI.exe
+    confirmado e fora de SYSTEM.
     """
     import logging
 
@@ -224,25 +349,50 @@ def garantir(
 
     if a_cada_iteracao is not None:
         a_cada_iteracao()
-    # Sonda falhou com o empacotado presente: pode haver daemon antigo de
-    # outra instalação segurando a porta (protocolo/versão velha). Encerra
-    # quem escuta nela antes de subir o nosso — senão o novo nem sobe.
-    encerrar_na_porta(porta_api())
+
+    if tarefa_agendada_existe():
+        # Corrida do logon pós-boot: o daemon SYSTEM pode estar em
+        # migrations/cold start. Esperar a sonda é o comportamento certo;
+        # matar/substituir faria o servidor morrer no logoff.
+        espera = min(segundos, ESPERA_TAREFA_SEGUNDOS)
+        logger.info(
+            "Tarefa '%s' presente: aguardando o daemon SYSTEM responder "
+            "(até %.0fs) em vez de subir um segundo.",
+            NOME_TAREFA_AGENDADA,
+            espera,
+        )
+        if _aguardar_saude(espera, a_cada_iteracao):
+            return True
+        if sys.platform == "win32" and _pid_na_porta(porta_api()) is not None:
+            # Algo escuta na porta (provavelmente o SYSTEM ainda subindo,
+            # ou processo alheio): não matar, não duplicar. Segue sondando
+            # pelo restante do prazo e desiste sem tocar no processo.
+            restante = max(0.0, segundos - espera)
+            if restante > 0 and _aguardar_saude(restante, a_cada_iteracao):
+                return True
+            logger.warning(
+                "Porta %s ocupada sem /health e com tarefa SYSTEM presente "
+                "— não vou matar nem duplicar o daemon.",
+                porta_api(),
+            )
+            return False
+        logger.warning(
+            "Daemon da tarefa SYSTEM não respondeu e a porta está livre — "
+            "subindo contingência pelo desktop."
+        )
+    elif not encerrar_na_porta(porta_api()):
+        # Porta ocupada por processo alheio/SYSTEM/não confirmado: subir
+        # morreria no bind e matar seria errado. Erro visível no log.
+        logger.warning(
+            "Não foi possível liberar a porta %s com segurança — daemon "
+            "não será subido por cima de outro processo.",
+            porta_api(),
+        )
+        return False
+
     logger.info("Subindo PrintGestAPI.exe de %s", caminho)
     subir(caminho)
-    limite = time.monotonic() + segundos
-    tentativas = 0
-    while time.monotonic() < limite:
-        if a_cada_iteracao is not None:
-            a_cada_iteracao()
-        if saude(timeout=1.0):
-            elapsed = time.monotonic() - (limite - segundos)
-            logger.info("Daemon pronto apos %.1f segundos", elapsed)
-            return True
-        tentativas += 1
-        if tentativas % 4 == 0:  # Log a cada 1 segundo
-            elapsed = time.monotonic() - (limite - segundos)
-            logger.debug("Aguardando daemon... %.0fs de %ds", elapsed, int(segundos))
-        time.sleep(0.25)
+    if _aguardar_saude(segundos, a_cada_iteracao):
+        return True
     logger.warning("Timeout (%ds) aguardando daemon", int(segundos))
     return False

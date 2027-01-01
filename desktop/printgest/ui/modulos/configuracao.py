@@ -412,7 +412,7 @@ class PaginaPersonalizacao(PaginaFicha):
         coluna_init.setSpacing(6)
         coluna_init.addWidget(rotulo_secao("Inicialização"))
         self._inicio_windows = QCheckBox("Iniciar o PrintGest junto com o Windows")
-        # Padrão LIGADO (instalador cria a entrada); a escolha aqui manda.
+        # Padrão LIGADO (o app cria a entrada HKCU); a escolha aqui manda.
         self._inicio_windows.setChecked(inicializacao.esta_habilitada())
         self._inicio_windows.toggled.connect(inicializacao.definir)
         coluna_init.addWidget(self._inicio_windows)

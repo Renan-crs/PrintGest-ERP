@@ -65,24 +65,124 @@ def test_saude_desconexao_sem_resposta_nao_usa_fallback_tcp(monkeypatch):
     assert daemon.saude() is False
 
 
-def test_encerrar_na_porta_mata_quem_escuta(monkeypatch):
-    import sys
+def _run_fake_porta(chamadas, imagem="PrintGestAPI.exe", system=False):
+    """netstat + tasklist controlados para os testes de encerrar_na_porta."""
     import types
 
-    chamadas: list[list[str]] = []
-
     def run_fake(cmd, **_k):
-        chamadas.append([str(c) for c in cmd])
-        if any("netstat" in str(c) for c in cmd):
+        cmd = [str(c) for c in cmd]
+        chamadas.append(cmd)
+        if any("netstat" in c for c in cmd):
             return types.SimpleNamespace(
-                stdout="  TCP    0.0.0.0:8765    0.0.0.0:0    LISTENING    4242\n"
+                stdout="  TCP    0.0.0.0:8765    0.0.0.0:0    LISTENING    4242\n",
+                returncode=0,
             )
-        return types.SimpleNamespace(stdout="")
+        if cmd[0] == "tasklist" and any("USERNAME" in c for c in cmd):
+            stdout = f'"{imagem}","4242"\n' if system else "INFO: nenhum\n"
+            return types.SimpleNamespace(stdout=stdout, returncode=0)
+        if cmd[0] == "tasklist":
+            return types.SimpleNamespace(
+                stdout=f'"{imagem}","4242","Console","1","10.000 K"\n',
+                returncode=0,
+            )
+        return types.SimpleNamespace(stdout="", returncode=0)
 
+    return run_fake
+
+
+def test_encerrar_na_porta_mata_daemon_antigo_confirmado(monkeypatch):
+    import sys
+
+    chamadas: list[list[str]] = []
     monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setattr(daemon.subprocess, "run", run_fake)
-    daemon.encerrar_na_porta(8765)
+    monkeypatch.setattr(daemon.subprocess, "run", _run_fake_porta(chamadas))
+    assert daemon.encerrar_na_porta(8765) is True
     assert any(c[0] == "taskkill" and "4242" in c for c in chamadas)
+
+
+def test_encerrar_na_porta_nao_mata_processo_alheio(monkeypatch):
+    """0.6.46: PID na 8765 que não é PrintGestAPI.exe nunca é encerrado."""
+    import sys
+
+    chamadas: list[list[str]] = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(
+        daemon.subprocess, "run", _run_fake_porta(chamadas, imagem="outro.exe")
+    )
+    assert daemon.encerrar_na_porta(8765) is False
+    assert not any(c[0] == "taskkill" for c in chamadas)
+
+
+def test_encerrar_na_porta_nao_mata_daemon_system(monkeypatch):
+    """Daemon da tarefa ONSTART/SYSTEM é o dono: desktop não derruba."""
+    import sys
+
+    chamadas: list[list[str]] = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(
+        daemon.subprocess, "run", _run_fake_porta(chamadas, system=True)
+    )
+    assert daemon.encerrar_na_porta(8765) is False
+    assert not any(c[0] == "taskkill" for c in chamadas)
+
+
+def test_garantir_com_tarefa_system_espera_sonda_sem_matar_ou_duplicar(
+    monkeypatch, tmp_path
+):
+    """Corrida pós-boot: tarefa presente + porta ocupada = só espera a sonda."""
+    monkeypatch.setattr(daemon, "saude", lambda timeout=1.0: False)
+    exe = tmp_path / "PrintGestAPI" / "PrintGestAPI.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    monkeypatch.setattr(daemon, "caminho_do_backend", lambda: exe)
+    monkeypatch.setattr(daemon, "tarefa_agendada_existe", lambda: True)
+    monkeypatch.setattr(daemon, "ESPERA_TAREFA_SEGUNDOS", 0.05)
+    monkeypatch.setattr(daemon.sys, "platform", "win32")
+    monkeypatch.setattr(daemon, "_pid_na_porta", lambda porta: "4242")
+    proibido = []
+    monkeypatch.setattr(
+        daemon, "encerrar_na_porta", lambda porta: proibido.append("kill")
+    )
+    monkeypatch.setattr(daemon, "subir", lambda c: proibido.append("subir"))
+
+    assert daemon.garantir(segundos=0.1) is False
+    assert proibido == []
+
+
+def test_garantir_com_tarefa_system_e_porta_livre_sobe_contingencia(
+    monkeypatch, tmp_path
+):
+    """Daemon do boot morreu (porta livre): contingência do desktop sobe."""
+    respostas = iter([False, False, True])
+    monkeypatch.setattr(daemon, "saude", lambda timeout=1.0: next(respostas))
+    exe = tmp_path / "PrintGestAPI" / "PrintGestAPI.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    monkeypatch.setattr(daemon, "caminho_do_backend", lambda: exe)
+    monkeypatch.setattr(daemon, "tarefa_agendada_existe", lambda: True)
+    monkeypatch.setattr(daemon, "ESPERA_TAREFA_SEGUNDOS", 0.05)
+    monkeypatch.setattr(daemon.sys, "platform", "win32")
+    monkeypatch.setattr(daemon, "_pid_na_porta", lambda porta: None)
+    subidas: list[Path] = []
+    monkeypatch.setattr(daemon, "subir", lambda c: subidas.append(c))
+
+    assert daemon.garantir(segundos=5.0) is True
+    assert subidas == [exe]
+
+
+def test_garantir_sem_tarefa_nao_sobe_sobre_processo_alheio(monkeypatch, tmp_path):
+    monkeypatch.setattr(daemon, "saude", lambda timeout=1.0: False)
+    exe = tmp_path / "PrintGestAPI" / "PrintGestAPI.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    monkeypatch.setattr(daemon, "caminho_do_backend", lambda: exe)
+    monkeypatch.setattr(daemon, "tarefa_agendada_existe", lambda: False)
+    monkeypatch.setattr(daemon, "encerrar_na_porta", lambda porta: False)
+    subidas: list[Path] = []
+    monkeypatch.setattr(daemon, "subir", lambda c: subidas.append(c))
+
+    assert daemon.garantir(segundos=0.1) is False
+    assert subidas == []
 
 
 def test_garantir_curto_circuito_quando_saudavel(monkeypatch):

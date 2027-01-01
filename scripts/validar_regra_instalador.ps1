@@ -176,6 +176,21 @@ Exigir 'tarefa de autostart nao usa schtasks ONSTART/SYSTEM' '/SC ONSTART /RU SY
 Exigir 'desinstalacao nao remove a tarefa de autostart' 'RemoveTarefaDaemon'
 Exigir 'elevacao nao e suprimida em instalacao silenciosa' 'if WizardSilent then'
 
+# 8d) Inicializacao duplicada (0.6.46): o instalador NAO grava autostart do
+#     desktop. Root: HKA em modo admin e HKLM (nao o usuario que instalou);
+#     somado a entrada HKCU que o app grava, o logon abria dois PrintGest.exe.
+#     Dono unico = app em HKCU; o instalador so limpa o legado em HKLM na
+#     atualizacao e nao deixa orfao na desinstalacao.
+if ($conteudo -match '(?m)^Root:\s*(HKA|HKLM)[^\r\n]*CurrentVersion\\Run') {
+  $falhas += 'instalador grava autostart em HKA/HKLM (duplica com o HKCU do app)'
+}
+Exigir 'limpeza do autostart legado em HKLM ausente' 'procedure LimparAutostartLegado'
+Exigir 'LimparAutostartLegado nao apaga o valor em HKLM' "RegDeleteValue\(HKLM,"
+Exigir 'LimparAutostartLegado nao cobre a visao WOW6432Node' 'WOW6432Node'
+Exigir 'atualizacao nao chama LimparAutostartLegado' '(?s)CurStepChanged.*?LimparAutostartLegado;'
+Exigir 'desinstalacao nao limpa autostart (CurUninstallStepChanged)' 'procedure CurUninstallStepChanged'
+Exigir 'desinstalacao nao apaga a entrada HKCU do usuario atual' "RegDeleteValue\(HKCU,"
+
 # 9) O [Code] do instalador COMPILA (quando o Inno Setup esta disponivel).
 #    Sem este check, um erro de Pascal Script (ou de preprocessor) so
 #    apareceria no build do instalador - ou pior, numa release.
