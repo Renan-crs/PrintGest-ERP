@@ -201,7 +201,10 @@ jobs:
     - name: Download embedded PostgreSQL
       if: steps.cache-pg.outputs.cache-hit != 'true'
       shell: pwsh
-      run: powershell -ExecutionPolicy Bypass -File scripts/setup_postgres.ps1
+      # Somente binarios: o instalador embarca .dev/postgres/pgsql e o
+      # initdb roda na 1a execucao no cliente. Sem cluster no CI (a conta
+      # admin do runner nao restringe permissoes do data dir p/ initdb).
+      run: powershell -ExecutionPolicy Bypass -File scripts/setup_postgres.ps1 -SomenteBinarios
 
     - name: Validate installer rules
       shell: pwsh
