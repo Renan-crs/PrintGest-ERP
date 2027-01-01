@@ -199,3 +199,49 @@ def test_fluxo_completo_de_instalacao(app, monkeypatch, tmp_path):
 
     tela._instalar_atualizacao(dict(INFO))
     assert iniciados == [tmp_path / "setup.exe"]
+
+
+def test_pasta_instalacao_atual_fora_do_c(monkeypatch):
+    """0.6.47: {app} derivado do exe, mesmo em D: com espaços/acentos."""
+    monkeypatch.setattr(ia.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(
+        ia.sys,
+        "executable",
+        r"D:\Pasta Com Acentos\PrintGest\PrintGest\PrintGest.exe",
+    )
+    assert ia.pasta_instalacao_atual() == Path(r"D:\Pasta Com Acentos\PrintGest")
+
+
+def test_pasta_instalacao_atual_none_fora_do_pacote(monkeypatch):
+    monkeypatch.setattr(ia.sys, "frozen", False, raising=False)
+    assert ia.pasta_instalacao_atual() is None
+
+
+def test_comando_instalador_mira_pasta_atual():
+    """Atualização silenciosa nunca pode voltar para o C: sozinha."""
+    comando = ia.comando_instalador(Path("setup.exe"), Path(r"D:\PrintGest"))
+    assert comando == ["setup.exe", "/VERYSILENT", "/NORESTART", r"/DIR=D:\PrintGest"]
+    assert ia.comando_instalador(Path("setup.exe")) == [
+        "setup.exe",
+        "/VERYSILENT",
+        "/NORESTART",
+    ]
+
+
+def test_iniciar_instalador_passa_dir_da_instalacao(monkeypatch):
+    chamados: dict = {}
+
+    class FalsoProcesso:
+        pid = 4243
+
+    monkeypatch.setattr(
+        ia.subprocess,
+        "Popen",
+        lambda args, **kwargs: chamados.update(args=args) or FalsoProcesso(),
+    )
+    monkeypatch.setattr(ia, "pasta_instalacao_atual", lambda: Path(r"D:\PrintGest"))
+    caminho = ia.diretorio_downloads() / INFO["arquivo"]
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    caminho.write_bytes(CONTEUDO)
+    assert ia.iniciar_instalador(caminho) == 4243
+    assert chamados["args"][-1] == r"/DIR=D:\PrintGest"

@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 
 class Settings(BaseSettings):
     app_name: str = "PrintGest Local API Service"
-    version: str = "0.6.46"
+    version: str = "0.6.47"
     # Fail-closed (AUD-01): sem PRINTGEST_ENV explícito, a instalação é
     # tratada como produção — nunca como desenvolvimento. Dev/teste declaram
     # `PRINTGEST_ENV=dev|test` conscientemente (backend/.env.example, suíte).

@@ -9,6 +9,39 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.47] - 2027-01-01 — Caminho de instalação customizado (fora do C:)
+
+### Adicionado
+
+- **Instalação nova pode escolher a pasta** (Servidor e Estação): a página
+  de destino aparece só na instalação nova, com padrão
+  `C:\Program Files\PrintGest` e outro disco local fixo aceito (ex.:
+  `D:\PrintGest`, inclusive com espaços/acentos) — útil quando o disco do
+  sistema é pequeno e o banco/backups devem ficar no disco de dados.
+  Destino validado no wizard e no silencioso: disco local fixo (rede/UNC,
+  removível e letra mapeada são recusados — a tarefa SYSTEM sobe no boot e
+  o PostgreSQL embarcado exige disco local), espaço livre mínimo (4 GB no
+  Servidor novo, 1 GB na Estação/atualização), sem raiz de disco, pasta do
+  Windows ou perfil do usuário, com mensagem clara ao operador.
+- **Atualização nunca muda de pasta**: o instalador lê o `InstallLocation`
+  registrado e mira a instalação existente (página de destino pulada), o
+  atualizador silencioso passa `/DIR=` com a pasta atual e destino
+  divergente **aborta com orientação** em vez de criar uma segunda
+  instalação vazia e orfanar os dados — o risco que impedia liberar a
+  página de destino. Mudar de disco continua sendo backup → desinstalar
+  (dados preservados) → instalar no destino → restaurar; migração
+  assistida de instalação existente não faz parte desta versão.
+- **ACL da raiz fora de Program Files**: binários somente leitura para
+  usuários comuns (SYSTEM/Administradores/instalador com controle total,
+  Usuários leitura/execução herdado), mantendo `users-modify` só nos
+  diretórios de dados e as restrições de postgres/tls/.env. Sem isso, num
+  disco de dados típico um usuário comum poderia trocar o executável que a
+  tarefa roda como SYSTEM no boot. Em Program Files nada muda.
+- Validador do instalador e teste estático espelho ganham as regras novas
+  (destino, detecção, validação, ACL e `/DIR=` no atualizador).
+
+---
+
 ## [0.6.46] - 2027-01-01 — Inicialização duplicada no Windows corrigida
 
 ### Corrigido

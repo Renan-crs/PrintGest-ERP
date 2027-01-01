@@ -17,7 +17,8 @@ import logging
 import os
 import re
 import subprocess
-from pathlib import Path
+import sys
+from pathlib import Path, PureWindowsPath
 
 import httpx
 
@@ -117,6 +118,31 @@ def baixar_instalador(info: dict, cliente: httpx.Client | None = None) -> Path:
     return destino
 
 
+def pasta_instalacao_atual() -> Path | None:
+    """Pasta ``{app}`` desta instalação, ou ``None`` fora do pacote.
+
+    No pacote o desktop vive em ``{app}\\PrintGest\\PrintGest.exe``; a
+    atualização silenciosa precisa mirar essa pasta (``/DIR=``) — sem isso,
+    numa instalação fora do C: (ex.: ``D:\\PrintGest``) o Setup criaria uma
+    segunda instalação vazia em Program Files e os dados reais ficariam
+    órfãos no disco escolhido (0.6.47).
+    """
+    if not getattr(sys, "frozen", False):
+        return None
+    exe = PureWindowsPath(sys.executable)
+    if exe.parent.name.lower() != "printgest":
+        return None
+    return Path(str(exe.parent.parent))
+
+
+def comando_instalador(caminho: Path, pasta: Path | None = None) -> list[str]:
+    """Linha de comando do Setup silencioso, sempre na pasta atual."""
+    comando = [str(caminho), "/VERYSILENT", "/NORESTART"]
+    if pasta is not None:
+        comando.append(f"/DIR={pasta}")
+    return comando
+
+
 def iniciar_instalador(caminho: Path) -> int:
     """Dispara o Setup em processo destacado e devolve o PID."""
     if not caminho.is_file() or caminho.suffix.lower() != ".exe":
@@ -129,7 +155,7 @@ def iniciar_instalador(caminho: Path) -> int:
     ):
         flags |= getattr(subprocess, nome, 0)
     processo = subprocess.Popen(
-        [str(caminho), "/VERYSILENT", "/NORESTART"],
+        comando_instalador(caminho, pasta_instalacao_atual()),
         creationflags=flags,
         close_fds=True,
         cwd=str(caminho.parent),

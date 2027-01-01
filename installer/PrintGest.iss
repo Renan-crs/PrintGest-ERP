@@ -11,12 +11,14 @@
 ;             grava PRINTGEST_API_URL / PRINTGEST_MODO_ESTACAO no .env do
 ;             desktop. Nenhuma credencial do backend e gravada.
 ;
-; Instalacao por maquina em Program Files (UAC), com desinstalador e dados
-; preservados. Diretorios de dados mutaveis tem ACL users-modify via [Dirs].
+; Instalacao por maquina (UAC), com desinstalador e dados preservados.
+; Pasta padrao Program Files, mas instalacao NOVA pode escolher outro disco
+; local (ex.: D:\PrintGest, 0.6.47); atualizacao sempre mira a pasta da
+; instalacao existente. Diretorios de dados mutaveis tem ACL users-modify.
 ; Powershell de build: scripts\empacotar.ps1 (sem -Modo).
 
 #ifndef VersaoApp
-  #define VersaoApp "0.6.46"
+  #define VersaoApp "0.6.47"
 #endif
 
 #ifndef ModoInstalacao
@@ -43,13 +45,21 @@
 ; o payload/papel. Trocar de papel por cima e ABORTADO em PrepareToInstall
 ; (0.6.27): desinstalar o papel atual antes de instalar o outro.
 AppId={{9B3D4C0E-6D2A-4D47-8C11-3C79AB5F01A4}
-DefaultDirName={pf}\PrintGest
+; Caminho customizado (0.6.47): instalacao NOVA escolhe a pasta (padrao
+; Program Files; outro disco local fixo, ex.: D:\PrintGest, e aceito apos
+; ValidarDestino). Atualizacao NUNCA muda de pasta: PastaDestinoPadrao le o
+; InstallLocation registrado e a pagina de destino e pulada quando ja ha
+; instalacao (ShouldSkipPage); destino divergente ABORTA em
+; PrepareToInstall em vez de criar uma segunda instalacao vazia.
+; UsePreviousAppDir continua "no" de proposito: quem detecta a instalacao
+; anterior e PastaInstalacaoExistente, que ignora o legado em AppData
+; (migracao 0.6.6) — o mecanismo do Inno reaproveitaria aquela pasta.
+DefaultDirName={code:PastaDestinoPadrao}
 UsePreviousAppDir=no
-; Pasta fixa em Program Files (0.6.30): sem pagina de destino e sem o prompt
-; generico "A Pasta Existe" do Inno ao reinstalar/atualizar — trocar de papel
-; na mesma maquina cai direto na guarda de papel de PrepareToInstall, com a
-; mensagem certa, em vez do dialogo padrao do Inno.
-DisableDirPage=yes
+DisableDirPage=no
+; O caminho digitado e o caminho final: sem acrescentar "\PrintGest" por
+; conta propria quando o operador escolhe D:\PrintGest na pagina.
+AppendDefaultDirName=no
 DefaultGroupName=PrintGest ERP
 AppName={#NomeExibicao}
 AppVersion={#VersaoApp}
@@ -179,6 +189,195 @@ const
     preprocessor do Inno Setup trata qualquer LINHA iniciada por "#" como uma
     diretiva (e "#13#10" no comeco da linha quebra a compilacao). }
   LinhaDupla = #13#10 + #13#10;
+
+{ ---------------------------------------------------------------------------
+  Caminho de instalacao customizado (0.6.47). Instalacao nova pode ir para
+  outro disco local fixo (ex.: D:\PrintGest); atualizacao sempre na pasta
+  registrada. Sem estes guardrails, liberar a pagina de destino quebraria
+  a atualizacao silenciosa (segunda instalacao vazia no C:) e deixaria os
+  binarios executados como SYSTEM gravaveis por usuarios comuns num disco
+  de dados tipico (ACL herdada). Migracao de instalacao existente para
+  outro disco NAO e suportada aqui: backup -> desinstalar -> instalar no
+  destino -> restaurar.
+  --------------------------------------------------------------------------- }
+function GetDriveType(RootPathName: String): Cardinal;
+  external 'GetDriveTypeW@kernel32.dll stdcall';
+
+{ Sem barra final (exceto raiz), para comparar caminhos. }
+function NormalizarCaminho(const Caminho: String): String;
+begin
+  Result := Trim(Caminho);
+  while (Length(Result) > 3) and (Result[Length(Result)] = '\') do
+    Delete(Result, Length(Result), 1);
+end;
+
+{ Pasta da instalacao registrada (InstallLocation do desinstalador deste
+  AppId), ou '' quando nao ha instalacao aproveitavel. O legado por-usuario
+  em AppData NAO conta: ele e migrado, nao atualizado no lugar (0.6.6). }
+function PastaInstalacaoExistente: String;
+var
+  Registrada: String;
+  Chave: String;
+begin
+  Result := '';
+  Registrada := '';
+  Chave := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' +
+    '{9B3D4C0E-6D2A-4D47-8C11-3C79AB5F01A4}_is1';
+  if not RegQueryStringValue(HKLM, Chave, 'InstallLocation', Registrada) then
+    RegQueryStringValue(HKLM,
+      'Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\' +
+      '{9B3D4C0E-6D2A-4D47-8C11-3C79AB5F01A4}_is1',
+      'InstallLocation', Registrada);
+  Registrada := NormalizarCaminho(Registrada);
+  if Registrada = '' then
+    Exit;
+  if Pos('\APPDATA\', Uppercase(Registrada)) > 0 then
+  begin
+    Log('PrintGest: instalacao legada em AppData ignorada como destino: ' +
+      Registrada);
+    Exit;
+  end;
+  if DirExists(Registrada) then
+    Result := Registrada
+  else
+    Log('PrintGest: InstallLocation registrado nao existe mais: ' +
+      Registrada);
+end;
+
+{ Destino padrao: a pasta da instalacao existente (atualizacao no lugar,
+  inclusive silenciosa sem /DIR) ou Program Files na instalacao nova. }
+function PastaDestinoPadrao(Param: String): String;
+begin
+  Result := PastaInstalacaoExistente;
+  if Result = '' then
+    Result := ExpandConstant('{pf}\PrintGest');
+end;
+
+{ Pagina de destino so em instalacao nova. Com instalacao existente o
+  destino e fixo nela: mudar de pasta e desinstalar + reinstalar. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpSelectDir) and (PastaInstalacaoExistente <> '');
+end;
+
+{ Valida o destino escolhido. Devolve '' quando aceito, ou a mensagem de
+  erro (pt-BR) para o operador. Vale no wizard e no silencioso (/DIR=). }
+function ValidarDestino(const DestinoBruto: String;
+  const Atualizacao: Boolean): String;
+var
+  Destino: String;
+  Maiusculo: String;
+  TipoDisco: Cardinal;
+  LivreMB: Cardinal;
+  TotalMB: Cardinal;
+  MinimoMB: Cardinal;
+begin
+  Result := '';
+  Destino := NormalizarCaminho(DestinoBruto);
+  Maiusculo := Uppercase(Destino);
+  if Pos('\\', Destino) = 1 then
+  begin
+    Result := 'Destino de rede (UNC) nao e suportado: a tarefa do servidor ' +
+      'roda como SYSTEM no boot, antes de qualquer letra mapeada existir, ' +
+      'e o banco embarcado nao pode ficar em compartilhamento de rede.' +
+      LinhaDupla + 'Escolha uma pasta num disco local fixo, por exemplo ' +
+      'D:\PrintGest.';
+    Exit;
+  end;
+  if (Length(Destino) < 4) or (Destino[2] <> ':') or (Destino[3] <> '\') or
+     (not (((Destino[1] >= 'A') and (Destino[1] <= 'Z')) or
+           ((Destino[1] >= 'a') and (Destino[1] <= 'z')))) then
+  begin
+    Result := 'Informe o caminho completo numa pasta de disco local, por ' +
+      'exemplo D:\PrintGest (nao a raiz do disco).';
+    Exit;
+  end;
+  if Length(Destino) > 180 then
+  begin
+    Result := 'Caminho muito longo (' + IntToStr(Length(Destino)) +
+      ' caracteres). Escolha uma pasta mais curta, por exemplo ' +
+      'D:\PrintGest, para nao estourar o limite de caminho do Windows ' +
+      'nas subpastas do programa.';
+    Exit;
+  end;
+  if (Pos(Uppercase(ExpandConstant('{win}')) + '\', Maiusculo) = 1) or
+     (Maiusculo = Uppercase(ExpandConstant('{pf}'))) or
+     (Maiusculo = Uppercase(ExpandConstant('{pf32}'))) or
+     (Pos('\APPDATA\', Maiusculo) > 0) or
+     (Pos(':\USERS\', Maiusculo) = 2) then
+  begin
+    Result := 'Esta pasta nao pode receber a instalacao (pasta do Windows, ' +
+      'do perfil do usuario ou a raiz do Program Files). Escolha uma ' +
+      'pasta propria, por exemplo ' +
+      ExpandConstant('{pf}\PrintGest') + ' ou D:\PrintGest.';
+    Exit;
+  end;
+  { 3 = DRIVE_FIXED. Rede (4), removivel (2), CD (5) e RAM (6) fora: o
+    daemon SYSTEM no boot e o PostgreSQL embarcado exigem disco local. }
+  TipoDisco := GetDriveType(Copy(Destino, 1, 3));
+  if TipoDisco <> 3 then
+  begin
+    Result := 'O disco ' + Copy(Destino, 1, 2) + ' nao e um disco local ' +
+      'fixo (rede, removivel ou midia removivel nao servem: o servidor ' +
+      'sobe como SYSTEM no boot e o banco precisa de disco local).' +
+      LinhaDupla + 'Escolha uma pasta num disco local fixo, por exemplo ' +
+      'D:\PrintGest.';
+    Exit;
+  end;
+  if Atualizacao then
+    MinimoMB := 1024
+  else
+#if ModoInstalacao == "estacao"
+    MinimoMB := 1024;
+#else
+    { Servidor novo: pacote + PostgreSQL + crescimento do banco/backups. }
+    MinimoMB := 4096;
+#endif
+  if GetSpaceOnDisk(Copy(Destino, 1, 3), True, LivreMB, TotalMB) and
+     (LivreMB < MinimoMB) then
+  begin
+    Result := 'Espaco livre insuficiente no disco ' + Copy(Destino, 1, 2) +
+      ': ' + IntToStr(LivreMB div 1024) + ' GB livres, minimo de ' +
+      IntToStr(MinimoMB div 1024) + ' GB para esta instalacao.' +
+      LinhaDupla + 'Libere espaco ou escolha outro disco local.';
+    Exit;
+  end;
+end;
+
+{ ACL da raiz {app} fora de Program Files: num disco de dados tipico a
+  heranca concede Modify a Usuarios em toda a arvore — e a tarefa do
+  daemon executa {app}\PrintGestAPI\PrintGestAPI.exe como SYSTEM, entao
+  usuario comum poderia trocar o binario e ganhar SYSTEM no boot. Aqui a
+  raiz perde a heranca e fica SYSTEM/Administradores/instalador com
+  controle total e Usuarios so leitura/execucao (herdado); os diretorios
+  de dados mantem o users-modify explicito do [Dirs] e as restricoes de
+  postgres/tls/.env continuam aplicadas depois. Em Program Files a ACL da
+  plataforma ja faz isso e nada muda. Best-effort com log, como as demais
+  restricoes; chamada no ssInstall (antes de copiar) e no ssPostInstall. }
+procedure RestringirRaizApp;
+var
+  Raiz: String;
+  Maiusculo: String;
+  Codigo: Integer;
+begin
+  Raiz := ExpandConstant('{app}');
+  Maiusculo := Uppercase(Raiz);
+  if (Pos(Uppercase(ExpandConstant('{pf}')) + '\', Maiusculo) = 1) or
+     (Pos(Uppercase(ExpandConstant('{pf32}')) + '\', Maiusculo) = 1) then
+    Exit;
+  ForceDirectories(Raiz);
+  if Exec(ExpandConstant('{sys}\icacls.exe'),
+    '"' + Raiz + '" /inheritance:r /grant:r ' +
+    '*S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F "' +
+    ExpandConstant('{username}') + ':(OI)(CI)F ' +
+    '*S-1-5-32-545:(OI)(CI)RX',
+    '', SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0) then
+    Log('PrintGest: ACL da raiz ' + Raiz +
+      ' restrita (binarios somente leitura para usuarios comuns).')
+  else
+    Log('PrintGest: NAO foi possivel restringir a ACL da raiz ' + Raiz +
+      ' (codigo ' + IntToStr(Codigo) + ').');
+end;
 
 { Encerra o processo pelo NOME do executavel.
   Devolve True quando o processo foi encerrado (ou nao estava em execucao).
@@ -364,8 +563,37 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Porta: Integer;
+  Existente: String;
+  Destino: String;
+  ErroDestino: String;
 begin
   Result := '';
+  { Caminho customizado (0.6.47), ANTES de encerrar qualquer processo:
+    com instalacao registrada, o destino tem de ser ela mesma. Destino
+    divergente (wizard, /DIR= ou atualizador antigo) ABORTA com orientacao
+    em vez de criar uma segunda instalacao vazia e orfanar os dados.
+    Mudar de pasta e desinstalar (dados preservados) + instalar no destino
+    + restaurar o backup. }
+  Existente := PastaInstalacaoExistente;
+  Destino := NormalizarCaminho(ExpandConstant('{app}'));
+  if (Existente <> '') and
+     (Uppercase(Destino) <> Uppercase(Existente)) then
+  begin
+    Result := 'Ja existe uma instalacao do PrintGest ERP em:' + LinhaDupla +
+      Existente + LinhaDupla +
+      'Este instalador nao cria uma segunda instalacao em outra pasta ' +
+      '(os dados ficariam divididos). Para atualizar, execute o instalador ' +
+      'sem trocar a pasta. Para mudar de disco/pasta: faca backup, ' +
+      'desinstale a instalacao atual (os dados sao preservados), instale ' +
+      'no destino desejado e restaure o backup.';
+    Exit;
+  end;
+  ErroDestino := ValidarDestino(Destino, Existente <> '');
+  if ErroDestino <> '' then
+  begin
+    Result := ErroDestino;
+    Exit;
+  end;
   { Guarda de papel (0.6.27): os DOIS instaladores usam a MESMA pasta/AppId
     (upgrade no lugar do mesmo produto). Instalar a Estacao por cima de um
     Servidor (ou vice-versa) convertia a maquina pela metade: modo.txt
@@ -742,8 +970,21 @@ end;
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   EnderecoDigitado: String;
+  ErroDestino: String;
 begin
   Result := True;
+  { Pagina de destino (instalacao nova): valida na hora, com a mensagem
+    certa, em vez de deixar o PrepareToInstall abortar no fim. }
+  if CurPageID = wpSelectDir then
+  begin
+    ErroDestino := ValidarDestino(WizardDirValue, False);
+    if ErroDestino <> '' then
+    begin
+      MsgBox(ErroDestino, mbError, MB_OK);
+      Result := False;
+    end;
+    Exit;
+  end;
   if CurPageID <> PaginaModo.ID then
     Exit;
   if (RbServidor <> nil) and RbServidor.Checked and
@@ -1021,12 +1262,21 @@ var
   CodigoSaida: Integer;
   Linhas: TStringList;
 begin
+  { Antes de copiar os arquivos: raiz fora de Program Files ja nasce com a
+    ACL restrita (ver RestringirRaizApp). }
+  if CurStep = ssInstall then
+  begin
+    RestringirRaizApp;
+    Exit;
+  end;
   if CurStep <> ssPostInstall then
     Exit;
 
   { Antes de qualquer Exit de ramo: instalacao/atualizacao sempre limpa o
-    autostart legado em HKLM (ver LimparAutostartLegado). }
+    autostart legado em HKLM (ver LimparAutostartLegado) e reafirma a ACL
+    da raiz (idempotente; cobre pastas criadas depois do ssInstall). }
   LimparAutostartLegado;
+  RestringirRaizApp;
 
 #if ModoInstalacao == "estacao"
   ModoEstacaoFinal := True;
