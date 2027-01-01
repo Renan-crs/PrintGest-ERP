@@ -1,9 +1,13 @@
 """Inicialização do PrintGest junto com o Windows (0.6.39).
 
-Padrão **LIGADO**: o instalador cria a entrada em
-``HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run`` e o app a garante
-no boot. A preferência local (QSettings, por usuário do Windows) pode
-desligar, e é respeitada a cada execução (nunca religa sozinha).
+Padrão **LIGADO**, com dono único: só o app grava a entrada em
+``HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run`` (por usuário
+do Windows). O instalador NÃO grava autostart — até a 0.6.45 ele gravava
+via Inno ``HKA``, que em modo administrativo é HKLM, e o logon abria dois
+``PrintGest.exe`` (HKLM + HKCU); a atualização apaga o valor legado em
+HKLM. A preferência local (QSettings) pode desligar, e é respeitada a
+cada execução (nunca religa sozinha). Usuário que nunca abriu o app não
+recebe autostart herdado da máquina — recebe ao abrir a primeira vez.
 
 Em desenvolvimento (executável não empacotado) nada é gravado no registro:
 registrar o ``python.exe`` do venv no boot do Windows seria um efeito

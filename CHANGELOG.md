@@ -9,6 +9,38 @@ de cada tag está indicado para rastreabilidade.
 
 ---
 
+## [0.6.46] - 2027-01-01 — Inicialização duplicada no Windows corrigida
+
+### Corrigido
+
+- **Desktop abria duas vezes no logon**: o instalador gravava o autostart
+  com `Root: HKA` achando que era o usuário que instalou, mas em modo
+  administrativo HKA é **HKLM**; somado à entrada **HKCU** que o app grava,
+  o Windows executava as duas. Agora o dono único é o app em HKCU (padrão
+  ligado, desligável em Personalização — desligar passa a desligar de
+  verdade), o instalador não grava autostart e a atualização apaga o valor
+  legado em `HKLM\...\Run` (inclusive visão WOW6432Node), limpando
+  instalações já duplicadas. A desinstalação remove HKLM legado e a HKCU do
+  usuário que desinstala. Usuário secundário que herdava o autostart pela
+  máquina só passa a receber depois de abrir o app uma vez.
+- **Instância única do desktop** por sessão do Windows (mutex
+  `Local\PrintGestERP-Desktop`, só no pacote): segunda abertura foca a
+  janela existente e sai, sem tocar no registro nem no daemon. Outro
+  usuário logado na mesma máquina não é bloqueado.
+- **Daemon com dono único**: no perfil Servidor quem manda é a tarefa
+  ONSTART/SYSTEM; o desktop é só contingência. `garantir` espera a sonda
+  `/health` em vez de matar/substituir o daemon SYSTEM na corrida do logon
+  pós-boot (que faria o servidor morrer no logoff), nunca mata processo
+  SYSTEM e nunca faz `taskkill` em PID sem confirmar que é
+  `PrintGestAPI.exe` — processo alheio na porta 8765 não é mais encerrado.
+  Sem a tarefa, o comportamento anterior continua, com a mesma confirmação
+  de identidade.
+- Validador do instalador (`validar_regra_instalador.ps1`) ganha regra
+  contra regressão: sem autostart HKA/HKLM no `[Registry]`, com limpeza do
+  legado na atualização e na desinstalação.
+
+---
+
 ## [0.6.45] - 2026-12-31 — Sync com DLQ, cursor e seq único (AUD-05)
 
 ### Corrigido

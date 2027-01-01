@@ -550,8 +550,22 @@ def main() -> None:
     )
     sys.excepthook = _erro_inesperado
     _carregar_env_do_executavel()  # estação: endereço do servidor (antes de tudo)
+    # Instância única por sessão (só no pacote; dev pode abrir quantas
+    # quiser): a segunda abertura foca a janela existente e sai, sem tocar
+    # no registro nem no daemon. É a rede de segurança contra qualquer
+    # duplicidade residual de autostart/atalho/update.
+    if getattr(sys, "frozen", False):
+        from printgest.core import instancia_unica
+
+        if not instancia_unica.adquirir():
+            logging.getLogger("printgest.desktop").info(
+                "PrintGest já aberto nesta sessão — focando a janela existente."
+            )
+            instancia_unica.focar_existente(APP_NAME)
+            return
     # Inicialização com o Windows: padrão ligado; a preferência local
-    # (Personalização) manda e nunca é religada sozinha (0.6.39).
+    # (Personalização) manda e nunca é religada sozinha (0.6.39). Dono
+    # único é esta entrada HKCU — o instalador não grava autostart.
     from printgest.core import inicializacao
 
     inicializacao.aplicar_padrao()
