@@ -4,9 +4,20 @@
 <#
 .SYNOPSIS
   Bootstraps PostgreSQL portable under .dev/postgres (phase 1 / embedded pg strategy).
+.PARAMETER SomenteBinarios
+  Baixa/extrai apenas os binários, sem initdb nem subir o serviço. É o que
+  o empacotamento precisa: o instalador embarca só .dev/postgres/pgsql e o
+  initdb de produção roda na primeira execução no cliente
+  (backend/app/core/postgres_embarcado.py). Usado pelo CI, onde a conta
+  admin do runner não consegue restringir as permissões do data dir.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts/setup_postgres.ps1
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts/setup_postgres.ps1 -SomenteBinarios
 #>
+param(
+    [switch]$SomenteBinarios
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -34,6 +45,12 @@ if (-not (Test-Path $pgctl)) {
     Write-Host "[2/4] Extraindo..."
     Expand-Archive -Path $zipPath -DestinationPath $pgDir -Force
     Remove-Item $zipPath -Force
+}
+
+if ($SomenteBinarios) {
+    if (-not (Test-Path $pgctl)) { throw "Binários do PostgreSQL não encontrados em $binDir" }
+    Write-Host "OK. Somente binários do PostgreSQL $version em $binDir (sem initdb/serviço)."
+    return
 }
 
 if (-not (Test-Path (Join-Path $dataDir "PG_VERSION"))) {
