@@ -137,7 +137,9 @@ if ($empacotar -notmatch '"PRINTGEST_PG_EMBARCADO"\s*=\s*"true"') {
 }
 
 # 8bb) Program Files (0.6.6+): instalacao por maquina com dados migrados de AppData.
-Exigir 'instalador nao usa mais Program Files' 'DefaultDirName=\{pf\}\\PrintGest'
+#      Desde a 0.6.47 o padrao continua Program Files, mas via
+#      PastaDestinoPadrao (instalacao existente manda no destino).
+Exigir 'destino padrao nao resolve instalacao existente/Program Files' 'DefaultDirName=\{code:PastaDestinoPadrao\}'
 Exigir 'upgrade pode reutilizar o AppDir antigo (AppData)' 'UsePreviousAppDir=no'
 Exigir 'instalador nao roda elevado (admin)' 'PrivilegesRequired=admin'
 Exigir 'dados mutaveis sem ACL users-modify' 'users-modify'
@@ -190,6 +192,40 @@ Exigir 'LimparAutostartLegado nao cobre a visao WOW6432Node' 'WOW6432Node'
 Exigir 'atualizacao nao chama LimparAutostartLegado' '(?s)CurStepChanged.*?LimparAutostartLegado;'
 Exigir 'desinstalacao nao limpa autostart (CurUninstallStepChanged)' 'procedure CurUninstallStepChanged'
 Exigir 'desinstalacao nao apaga a entrada HKCU do usuario atual' "RegDeleteValue\(HKCU,"
+
+# 8e) Caminho customizado (0.6.47): instalacao nova pode ir para outro
+#     disco local (ex.: D:\PrintGest), mas atualizacao sempre na pasta
+#     registrada e destino validado — sem isso a atualizacao silenciosa
+#     criava uma segunda instalacao vazia no C: e os binarios SYSTEM
+#     ficavam gravaveis por usuarios comuns no disco de dados.
+Exigir 'pagina de destino continua desabilitada' 'DisableDirPage=no'
+Exigir 'caminho digitado pode ganhar \\PrintGest duplicado' 'AppendDefaultDirName=no'
+Exigir 'deteccao da instalacao existente ausente' 'function PastaInstalacaoExistente'
+Exigir 'deteccao nao le o InstallLocation registrado' 'InstallLocation'
+Exigir 'deteccao nao ignora o legado em AppData' "Pos\\('\\\\APPDATA\\\\'"
+Exigir 'pagina de destino aparece em atualizacao' 'function ShouldSkipPage'
+Exigir 'ShouldSkipPage nao pula a pagina de destino' 'PageID = wpSelectDir'
+Exigir 'validacao de destino ausente' 'function ValidarDestino'
+Exigir 'validacao nao confere disco local fixo' 'GetDriveType'
+Exigir 'validacao nao confere espaco livre' 'GetSpaceOnDisk'
+Exigir 'wizard nao valida o destino na pagina' 'ValidarDestino\\(WizardDirValue'
+$mPrepare2 = [regex]::Match($conteudo, '(?sm)function PrepareToInstall.*?^end;')
+$prepare2 = if ($mPrepare2.Success) { $mPrepare2.Value } else { '' }
+ExigirNo $prepare2 'PrepareToInstall nao aborta destino divergente da instalacao existente' 'PastaInstalacaoExistente'
+ExigirNo $prepare2 'PrepareToInstall nao valida o destino (silencioso /DIR=)' 'ValidarDestino\\(Destino'
+Exigir 'ACL da raiz fora de Program Files ausente' 'procedure RestringirRaizApp'
+Exigir 'ACL da raiz nao restringe heranca' '/inheritance:r'
+Exigir 'ACL da raiz nao concede leitura/execucao a Usuarios' 'S-1-5-32-545:\\(OI\\)\\(CI\\)RX'
+Exigir 'ACL da raiz nao e aplicada antes de copiar' '(?s)CurStep = ssInstall.*?RestringirRaizApp;'
+# O atualizador silencioso mira a pasta atual com /DIR= (outro lado da
+# mesma regra: sem ele, instalacao em D: voltava para o C: na atualizacao).
+$atualizador = Get-Content (Join-Path $PSScriptRoot '..\desktop\printgest\core\instalador_atualizacao.py') -Raw
+if ($atualizador -notmatch 'pasta_instalacao_atual') {
+  $falhas += 'atualizador nao resolve a pasta da instalacao atual'
+}
+if ($atualizador -notmatch '/DIR=') {
+  $falhas += 'atualizador silencioso nao passa /DIR= (voltaria para o C:)'
+}
 
 # 9) O [Code] do instalador COMPILA (quando o Inno Setup esta disponivel).
 #    Sem este check, um erro de Pascal Script (ou de preprocessor) so
