@@ -20,13 +20,18 @@ jobs:
     name: Secret Scanning
 
     steps:
+    # fetch-depth 0: sem historico o trufflehog nao resolve o commit base
+    # do PR e escaneia 0 chunks (verde vazio, visto no log do PR #17).
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        fetch-depth: 0
 
     - name: Scan for secrets
       uses: trufflesecurity/trufflehog@3bd2b5887eb0efb8fa18bfd1d296032924e4ffdc # v3.99.9
       with:
         path: .
-        args: --only-verified --fail
+        # O input e extra_args; 'args' era ignorado com warning.
+        extra_args: --only-verified
 
   lint:
     runs-on: windows-latest
@@ -180,6 +185,13 @@ jobs:
     - name: Install Inno Setup (pinned)
       run: choco install innosetup -y --no-progress --version=6.7.1
 
+    # Fail-fast: validar regras + compilar o [Code] custa ~1 s; antes ele
+    # rodava DEPOIS de venvs e do download do PostgreSQL (~11 min), entao
+    # cada erro de instalador custava uma rodada inteira para aparecer.
+    - name: Validate installer rules
+      shell: pwsh
+      run: powershell -ExecutionPolicy Bypass -File scripts/validar_regra_instalador.ps1
+
     # O empacotar.ps1 espera backend/.venv e desktop/.venv com PyInstaller.
     - name: Create venvs with pinned tools
       shell: pwsh
@@ -197,6 +209,9 @@ jobs:
       with:
         path: .dev/postgres/pgsql
         key: postgres-embarcado-16.10-windows-x64
+        # Sem isto o cache so salva em job verde: cada rodada vermelha
+        # rebaixava ~320 MB e reextraia (~11 min no log do PR #17).
+        save-always: true
 
     - name: Download embedded PostgreSQL
       if: steps.cache-pg.outputs.cache-hit != 'true'
@@ -205,10 +220,6 @@ jobs:
       # initdb roda na 1a execucao no cliente. Sem cluster no CI (a conta
       # admin do runner nao restringe permissoes do data dir p/ initdb).
       run: powershell -ExecutionPolicy Bypass -File scripts/setup_postgres.ps1 -SomenteBinarios
-
-    - name: Validate installer rules
-      shell: pwsh
-      run: powershell -ExecutionPolicy Bypass -File scripts/validar_regra_instalador.ps1
 
     - name: Package installers (release path)
       shell: pwsh
