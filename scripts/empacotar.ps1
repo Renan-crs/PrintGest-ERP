@@ -48,7 +48,16 @@ $pacote    = Join-Path $build "pacote"
 $installer = Join-Path $raiz "installer"
 $pyApi     = Join-Path $raiz "backend\.venv\Scripts\pyinstaller.exe"
 $pyDesktop = Join-Path $raiz "desktop\.venv\Scripts\pyinstaller.exe"
-$iscc      = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
+# ISCC: PRINTGEST_ISCC explicito, instalacao por usuario (LOCALAPPDATA) ou
+# chocolatey/Program Files (CI, AUD-07).
+$iscc = $env:PRINTGEST_ISCC
+if (-not $iscc -or -not (Test-Path $iscc)) {
+    foreach ($candidato in @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+        (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+        (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+    )) { if (Test-Path $candidato) { $iscc = $candidato; break } }
+}
 
 $sufixo = ""  # sufixo livre do nome do Setup (vazio nos builds atuais)
 
