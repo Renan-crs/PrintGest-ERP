@@ -31,7 +31,7 @@ $logFile = Join-Path $pgDir "postgres.log"
 $version   = "16.10"
 $zipUrl    = "https://get.enterprisedb.com/postgresql/postgresql-$version-1-windows-x64-binaries.zip"
 $zipPath   = Join-Path $dist "postgresql.zip"
-$zipSha256 = "REPLACE_WITH_OFFICIAL_SHA256_FOR_postgresql-16.10-1-windows-x64-binaries.zip"
+$zipSha256 = "EBB3B6AF4FA69DEA9951B66855BC4D42DC04E56CCB9AA7024CE3C58BD89D6B0C"
 $binDir    = Join-Path $pgDir "pgsql\bin"
 $pgctl     = Join-Path $binDir "pg_ctl.exe"
 $initdb    = Join-Path $binDir "initdb.exe"
@@ -43,17 +43,11 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 if (-not (Test-Path $pgctl)) {
     Write-Host "[1/4] Baixando PostgreSQL $version (~320MB)..."
     Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing
-
-    if (-not (Test-Path $zipPath)) {
-        throw "Falha no download: arquivo não encontrado em $zipPath"
-    }
-
     $downloadedHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
     if ($downloadedHash.ToUpperInvariant() -ne $zipSha256.ToUpperInvariant()) {
         Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
-        throw "SHA256 do ZIP do PostgreSQL inválido. Esperado: $zipSha256 | Obtido: $downloadedHash"
+        throw "SHA256 do ZIP do PostgreSQL invalido. Esperado: $zipSha256 | Obtido: $downloadedHash"
     }
-
     Write-Host "[2/4] Extraindo..."
     Expand-Archive -Path $zipPath -DestinationPath $pgDir -Force
     Remove-Item $zipPath -Force
