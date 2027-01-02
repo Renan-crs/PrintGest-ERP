@@ -344,9 +344,9 @@ begin
   end;
 end;
 
-{ ACL da raiz {app} fora de Program Files: num disco de dados tipico a
+{ ACL da raiz da pasta de instalacao fora de Program Files: num disco de dados tipico a
   heranca concede Modify a Usuarios em toda a arvore — e a tarefa do
-  daemon executa {app}\PrintGestAPI\PrintGestAPI.exe como SYSTEM, entao
+  daemon executa PrintGestAPI\PrintGestAPI.exe como SYSTEM, entao
   usuario comum poderia trocar o binario e ganhar SYSTEM no boot. Aqui a
   raiz perde a heranca e fica SYSTEM/Administradores/instalador com
   controle total e Usuarios so leitura/execucao (herdado); os diretorios
