@@ -1,0 +1,9 @@
+# Ferramentas de desenvolvimento/CI pinadas (AUD-08, issue #8).
+# Fonte unica das versoes: CI, pre-commit (.pre-commit-config.yaml) e
+# empacotamento (PyInstaller) usam ESTAS versoes. Atualizar aqui e no
+# pre-commit juntos, validando ruff/mypy/pytest no codigo atual antes.
+ruff==0.17.8
+mypy==2.5.0
+pytest==9.2.0
+pytest-cov==7.1.0
+pyinstaller==6.22.3

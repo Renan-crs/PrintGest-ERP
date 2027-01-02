@@ -1,2 +1,3 @@
 -r requirements.txt
-pytest==8.*
+# Ferramentas pinadas compartilhadas (AUD-08): ruff/mypy/pytest/pyinstaller
+-r ../requirements-dev.txt

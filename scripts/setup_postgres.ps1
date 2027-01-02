@@ -4,9 +4,20 @@
 <#
 .SYNOPSIS
   Bootstraps PostgreSQL portable under .dev/postgres (phase 1 / embedded pg strategy).
+.PARAMETER SomenteBinarios
+  Baixa/extrai apenas os binários, sem initdb nem subir o serviço. É o que
+  o empacotamento precisa: o instalador embarca só .dev/postgres/pgsql e o
+  initdb de produção roda na primeira execução no cliente
+  (backend/app/core/postgres_embarcado.py). Usado pelo CI, onde a conta
+  admin do runner não consegue restringir as permissões do data dir.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts/setup_postgres.ps1
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts/setup_postgres.ps1 -SomenteBinarios
 #>
+param(
+    [switch]$SomenteBinarios
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -20,6 +31,7 @@ $logFile = Join-Path $pgDir "postgres.log"
 $version   = "16.10"
 $zipUrl    = "https://get.enterprisedb.com/postgresql/postgresql-$version-1-windows-x64-binaries.zip"
 $zipPath   = Join-Path $dist "postgresql.zip"
+$zipSha256 = "EBB3B6AF4FA69DEA9951B66855BC4D42DC04E56CCB9AA7024CE3C58BD89D6B0C"
 $binDir    = Join-Path $pgDir "pgsql\bin"
 $pgctl     = Join-Path $binDir "pg_ctl.exe"
 $initdb    = Join-Path $binDir "initdb.exe"
@@ -31,9 +43,20 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 if (-not (Test-Path $pgctl)) {
     Write-Host "[1/4] Baixando PostgreSQL $version (~320MB)..."
     Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing
+    $downloadedHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
+    if ($downloadedHash.ToUpperInvariant() -ne $zipSha256.ToUpperInvariant()) {
+        Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+        throw "SHA256 do ZIP do PostgreSQL invalido. Esperado: $zipSha256 | Obtido: $downloadedHash"
+    }
     Write-Host "[2/4] Extraindo..."
     Expand-Archive -Path $zipPath -DestinationPath $pgDir -Force
     Remove-Item $zipPath -Force
+}
+
+if ($SomenteBinarios) {
+    if (-not (Test-Path $pgctl)) { throw "Binários do PostgreSQL não encontrados em $binDir" }
+    Write-Host "OK. Somente binários do PostgreSQL $version em $binDir (sem initdb/serviço)."
+    return
 }
 
 if (-not (Test-Path (Join-Path $dataDir "PG_VERSION"))) {

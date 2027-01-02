@@ -50,6 +50,21 @@ def _pagina():
     return _Pagina(_api())
 
 
+def _confirmar(monkeypatch, resposta):
+    """Mock da confirmação de exclusão.
+
+    A produção monta `QMessageBox(self)` e chama `exec()` (para rotular
+    Sim/Não em PT-BR), não o estático `QMessageBox.question`. Sem mock do
+    `exec`, o diálogo modal real abre — no CI Windows offscreen isso aborta
+    o processo (Fatal Python error: Aborted em pagina_crud._excluir).
+    """
+    from printgest.ui.modulos import pagina_crud as modulo
+
+    monkeypatch.setattr(modulo.QMessageBox, "exec", lambda _self: resposta)
+    monkeypatch.setattr(modulo.QMessageBox, "information", lambda *_a, **_k: None)
+    return modulo
+
+
 def test_botao_excluir_existe_e_nasce_desabilitado(app):
     pagina = _pagina()
     botao = pagina._btn_excluir
@@ -73,12 +88,7 @@ def test_excluir_confirmado_chama_delete(app, monkeypatch):
 
     pagina = _pagina()
     pagina._tabela.selectRow(0)
-    monkeypatch.setattr(
-        modulo.QMessageBox,
-        "question",
-        lambda *_a, **_k: modulo.QMessageBox.StandardButton.Yes,
-    )
-    monkeypatch.setattr(modulo.QMessageBox, "information", lambda *_a, **_k: None)
+    _confirmar(monkeypatch, modulo.QMessageBox.StandardButton.Yes)
     monkeypatch.setattr(
         modulo.tarefas, "rodar", lambda fn, on_ok, on_erro, dono=None: on_ok(fn())
     )
@@ -93,11 +103,7 @@ def test_excluir_sem_confirmacao_nao_chama_delete(app, monkeypatch):
 
     pagina = _pagina()
     pagina._tabela.selectRow(0)
-    monkeypatch.setattr(
-        modulo.QMessageBox,
-        "question",
-        lambda *_a, **_k: modulo.QMessageBox.StandardButton.No,
-    )
+    _confirmar(monkeypatch, modulo.QMessageBox.StandardButton.No)
     pagina._excluir()
     assert _CHAMADAS == []
 
@@ -135,12 +141,7 @@ def test_linha_de_estoque_usa_produto_id(app, monkeypatch):
             pass
 
     pagina._tabela = _Tabela()
-    monkeypatch.setattr(
-        modulo.QMessageBox,
-        "question",
-        lambda *_a, **_k: modulo.QMessageBox.StandardButton.Yes,
-    )
-    monkeypatch.setattr(modulo.QMessageBox, "information", lambda *_a, **_k: None)
+    _confirmar(monkeypatch, modulo.QMessageBox.StandardButton.Yes)
     monkeypatch.setattr(
         modulo.tarefas, "rodar", lambda fn, on_ok, on_erro, dono=None: on_ok(fn())
     )

@@ -95,7 +95,7 @@ if ($empacotar -notmatch 'latest-\$modoItem\.json') {
 if ($empacotar -notmatch 'config-servidor\.txt') {
   $falhas += 'empacotar.ps1 nao gera o template de credenciais do servidor'
 }
-if ($empacotar -notmatch 'PrintGest-Setup-\$versao(\$sufixo)?\.exe') {
+if ($empacotar -notmatch 'PrintGest-Setup-\$versaoComSufixo(\$sufixo)?\.exe') {
   $falhas += 'manifesto nao aponta para o instalador unico'
 }
 
@@ -202,20 +202,20 @@ Exigir 'pagina de destino continua desabilitada' 'DisableDirPage=no'
 Exigir 'caminho digitado pode ganhar \\PrintGest duplicado' 'AppendDefaultDirName=no'
 Exigir 'deteccao da instalacao existente ausente' 'function PastaInstalacaoExistente'
 Exigir 'deteccao nao le o InstallLocation registrado' 'InstallLocation'
-Exigir 'deteccao nao ignora o legado em AppData' "Pos\\('\\\\APPDATA\\\\'"
+Exigir 'deteccao nao ignora o legado em AppData' 'Pos\(.\\APPDATA\\'
 Exigir 'pagina de destino aparece em atualizacao' 'function ShouldSkipPage'
 Exigir 'ShouldSkipPage nao pula a pagina de destino' 'PageID = wpSelectDir'
 Exigir 'validacao de destino ausente' 'function ValidarDestino'
 Exigir 'validacao nao confere disco local fixo' 'GetDriveType'
 Exigir 'validacao nao confere espaco livre' 'GetSpaceOnDisk'
-Exigir 'wizard nao valida o destino na pagina' 'ValidarDestino\\(WizardDirValue'
+Exigir 'wizard nao valida o destino na pagina' 'ValidarDestino\(WizardDirValue'
 $mPrepare2 = [regex]::Match($conteudo, '(?sm)function PrepareToInstall.*?^end;')
 $prepare2 = if ($mPrepare2.Success) { $mPrepare2.Value } else { '' }
 ExigirNo $prepare2 'PrepareToInstall nao aborta destino divergente da instalacao existente' 'PastaInstalacaoExistente'
-ExigirNo $prepare2 'PrepareToInstall nao valida o destino (silencioso /DIR=)' 'ValidarDestino\\(Destino'
+ExigirNo $prepare2 'PrepareToInstall nao valida o destino (silencioso /DIR=)' 'ValidarDestino\(Destino'
 Exigir 'ACL da raiz fora de Program Files ausente' 'procedure RestringirRaizApp'
 Exigir 'ACL da raiz nao restringe heranca' '/inheritance:r'
-Exigir 'ACL da raiz nao concede leitura/execucao a Usuarios' 'S-1-5-32-545:\\(OI\\)\\(CI\\)RX'
+Exigir 'ACL da raiz nao concede leitura/execucao a Usuarios' 'S-1-5-32-545:\(OI\)\(CI\)RX'
 Exigir 'ACL da raiz nao e aplicada antes de copiar' '(?s)CurStep = ssInstall.*?RestringirRaizApp;'
 # O atualizador silencioso mira a pasta atual com /DIR= (outro lado da
 # mesma regra: sem ele, instalacao em D: voltava para o C: na atualizacao).
@@ -250,16 +250,35 @@ DisableProgramGroupPage=yes
 
 "@
     $define = [regex]::Match($conteudo, '(?s)#ifndef VersaoApp.*?#endif').Value
-    $codigo = $conteudo.Substring($conteudo.IndexOf('[Code]'))
+    # A secao [Code] e a linha '[Code]' sozinha. IndexOf('[Code]') casava o
+    # comentario "(LimparAutostartLegado, no [Code])" acima de [Run], e o
+    # codigo.iss gerado incluia [Run]/[UninstallRun] com {#NomeExibicao}
+    # indefinido: ISCC "Error on line 16 ... Column 81" (o '}' do define).
+    $mCodigo = [regex]::Match($conteudo, '(?m)^\[Code\]\s*$')
+    if (-not $mCodigo.Success) { throw 'secao [Code] nao encontrada no PrintGest.iss' }
+    $codigo = $conteudo.Substring($mCodigo.Index)
     $issTmp = Join-Path $tmp 'codigo.iss'
     # UTF-8 sem BOM: o mesmo encoding do PrintGest.iss original.
     [System.IO.File]::WriteAllText(
       $issTmp, $cabecalho + $define + "`r`n" + $codigo,
       (New-Object System.Text.UTF8Encoding($false))
     )
-    $saida = & $iscc $issTmp "/O$tmp\out\" 2>&1
-    if ($LASTEXITCODE -ne 0) {
-      $falhas += "o [Code] do instalador nao compila (ISCC): $($saida -join ' ')"
+    # Start-Process com redirecionamento: '& $iscc ... 2>&1' com
+    # ErrorActionPreference=Stop transforma a 1a linha do stderr do ISCC em
+    # NativeCommandError e PERDE a mensagem completa ("Error on line 16 in
+    # <path>: Column 81:" sem o texto do erro). Capturar stdout+stderr
+    # inteiros para o diagnostico nao depender de adivinhacao.
+    $outLog = Join-Path $tmp 'iscc-out.log'
+    $errLog = Join-Path $tmp 'iscc-err.log'
+    $proc = Start-Process -FilePath $iscc -ArgumentList @($issTmp, "/O$tmp\out") `
+      -NoNewWindow -Wait -PassThru `
+      -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    if ($proc.ExitCode -ne 0) {
+      $saida = @()
+      foreach ($log in @($outLog, $errLog)) {
+        if (Test-Path $log) { $saida += Get-Content $log }
+      }
+      $falhas += "o [Code] do instalador nao compila (ISCC exit $($proc.ExitCode)):`n" + ($saida -join "`n")
     }
   } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
